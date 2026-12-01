@@ -41,7 +41,7 @@ struct PlayerImpl {
   uint8_t *song = nullptr; // our copy of the (canonicalized) v2m data
   size_t songLen = 0;
   uint64_t seed = 0;
-  Era era = Era::v(V2_VER_MAX);
+  Era era = Era::Auto();
   bool opened = false;
 
   ~PlayerImpl() { free(song); }
@@ -102,6 +102,7 @@ Result Player::open(const void *v2mData, size_t length, int forceBehaviorVersion
 }
 
 int Player::fileVersion() const { return detectedVersion_; }
+Era Player::era() const { return impl_->opened ? impl_->era : Era::Auto(); }
 
 void Player::play(uint32_t fromMs)
 {

@@ -87,6 +87,10 @@ public:
   // detected. -1 if nothing has been detected yet.
   int fileVersion() const;
 
+  // Resolved Era actively used by the engine after open() (or Era::Auto()
+  // before a successful open()).
+  Era era() const;
+
   // Start playback at the given song position. Implies a full synth reset.
   void play(uint32_t fromMs = 0);
   bool isPlaying() const; // false once the song end was reached (tail may ring)

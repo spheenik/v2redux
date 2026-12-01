@@ -18,6 +18,7 @@ Player p;
 Result r = p.open(data, length);          // detect version, canonicalize, prepare
 if (r != Result::OK) { /* BadFile | UnsupportedVersion | FpEnvBroken */ }
 int v = p.fileVersion();                   // detected format version 0..6
+Era e = p.era();                           // resolved engine identity
 
 p.setSeed(0);                              // deterministic default (replaces rdtsc)
 p.play();                                  // from the start (full synth reset)
@@ -41,9 +42,10 @@ Key contracts:
   - `Era::Auto()` (default) — use the detected version. Correct for every clean
     case (byte-identical to before this knob existed).
   - `eras::xxx` — a named build profile when the format can't express the build,
-    e.g. `eras::kkrieger2004` (a format-v5 file rendered by a near-v6 engine:
-    polynomial sine/FM + fastatan, but still v5 DC-offset and voice pool). Each
-    catalog entry is one disassembled binary.
+    e.g. `eras::kkrieger2004` (format-v5 file on a 2004 fastsin/fastatan engine)
+    or `eras::werkkzeug3` (format-v6 hybrid with `POLY=32`, no Moog/DCF, `rdtsc`
+    seeds, OSC-only keysync, and no SVF `-fcdcoffset` undo). Each catalog entry
+    is one disassembled binary.
   - `Era::v(n)` / `.with(DELTA_X, Era::New)` — a raw version baseline or a
     refined research override. The resolved base must lie in the compiled range.
   - A back-compat `open(data, len, int)` overload remains (`-1` == Auto,
@@ -93,11 +95,15 @@ build wrote a file, so the caller supplies it via `Era`:
 
 - **`Era::Auto()`** (default) resolves to the detected version and is correct
   for every clean case.
-- **`eras::` catalog** entries pin a known straddler. The shipped one is
-  `eras::kkrieger2004`: the *.kkrieger* beta is a format-v5 file whose 2004
-  engine already used the polynomial sine/FM and fastatan of the later builds,
-  while keeping v5's DC-offset and 32-voice pool — a mixed intermediate build
-  the version number alone cannot name.
+- **`eras::` catalog** entries pin known straddlers:
+  - `eras::kkrieger2004`: the *.kkrieger* beta is a format-v5 file whose 2004
+    engine already used the polynomial sine/FM and fastatan of the later builds,
+    while keeping v5's DC-offset and 32-voice pool.
+  - `eras::werkkzeug3`: format-v6 hybrid (*fr-048*, *fr-052*, *ELEKTROSPACK*,
+    *Short Stuff*) with AuxA/B, fastsin/fastatan, and 14 `fcdcoffset` sites,
+    but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,
+    OSC-only keysync, and no SVF `-fcdcoffset` undo (compose with
+    `.with(DELTA_NO_RONAN_CHANNEL, Era::Old)` for no-Ronan builds).
 - Each `eras::` entry is `constexpr` (two 32-bit masks) and folds every era gate
   at compile time.
 
@@ -160,7 +166,7 @@ ctest --test-dir build
 | `mathcheck` | owned transcendentals vs genuine x87 at PC=24 (0 mismatches over 25 M+ points) |
 | `tablecheck` | per-version parameter size/offset tables vs the original `sounddef.h` |
 | `twoinstance` | two concurrent `Player`s are independent; render-before-open is silent |
-| `forcecheck` | `Era` / `forceBehaviorVersion` resolution both ways + out-of-range rejection |
+| `forcecheck` | `Era` / `forceBehaviorVersion` / `eras::werkkzeug3` resolution + out-of-range rejection |
 | `corpus_hashes` | renders the corpus and checks per-file SHA-256 against `test/baselines.sha256` — the **cross-host determinism gate** |
 
 `corpus_hashes` (via `test/check.py`) is a *determinism* gate: the same bytes on

@@ -78,6 +78,25 @@ int main(int argc, char **argv)
   CHECK(p5.open(data, len, 99) == Result::UnsupportedVersion,
         "force=99 did not error");
 
+  // named v6 hybrid era (eras::werkkzeug3): opens cleanly, deterministic, and
+  // differs from release2004 in multi-version builds
+#if V2_VER_MIN <= 6 && V2_VER_MAX >= 6
+  Player pWk3a, pWk3b;
+  CHECK(pWk3a.open(data, len, eras::werkkzeug3) == Result::OK, "werkkzeug3 open failed");
+  CHECK(pWk3a.fileVersion() == 6, "werkkzeug3 must not change detected version");
+  CHECK(pWk3a.era() == eras::werkkzeug3, "werkkzeug3 era not recorded");
+  float *wk3a = renderOpened(pWk3a);
+  CHECK(pWk3b.open(data, len, eras::werkkzeug3) == Result::OK, "werkkzeug3 reopen failed");
+  float *wk3b = renderOpened(pWk3b);
+  CHECK(memcmp(wk3a, wk3b, sizeof(float) * 2 * kFrames) == 0,
+        "werkkzeug3 render not deterministic");
+#if V2_VER_MIN != V2_VER_MAX
+  CHECK(memcmp(ref, wk3a, sizeof(float) * 2 * kFrames) != 0,
+        "werkkzeug3 render identical to release2004");
+#endif
+  free(wk3a); free(wk3b);
+#endif
+
   free(ref); free(same); free(data);
   if (fails) { printf("forcecheck: %d FAILURES\n", fails); return 1; }
   printf("PASS: forceBehaviorVersion works both ways\n");
