@@ -2609,6 +2609,8 @@ struct V2Boost
 
     COVER("BOOST render");
 
+    const sF32 dco = inst->old(DELTA_NO_DCOFFSET) ? 0.0f : fcdcoffset;
+
     for (sInt ch=0; ch < 2; ch++)
     {
       sF32 xm1 = x1[ch], xm2 = x2[ch];
@@ -2616,7 +2618,7 @@ struct V2Boost
 
       for (sInt i=0; i < nsamples; i++)
       {
-        sF32 x = buf[i].ch[ch] + fcdcoffset;
+        sF32 x = buf[i].ch[ch] + dco;
 
         // Second-order IIR filter. Match syBoostProcChan's accumulation grouping
         // EXACTLY: b0*x + ((b1*x1 - a1*y1) + (b2*x2 - a2*y2)). The biquad is
@@ -2942,6 +2944,11 @@ struct V2Comp
 
     COVER("COMP render");
 
+    // era: pre-v6 builds (DELTA_NO_DCOFFSET) do not inject fcdcoffset in the
+    // compressor level detectors (issue #4: in stereo RMS mode an un-subtracted
+    // bias accumulates in the running sum every sample, attenuating over time).
+    const sF32 dco = inst->old(DELTA_NO_DCOFFSET) ? 0.0f : fcdcoffset;
+
     // Step 1: level detect (fills LD buffers)
     StereoSample *levels = inst->levelbuf;
     switch (mode & (MODE_BIT_RMS | MODE_BIT_STEREO))
@@ -2949,7 +2956,7 @@ struct V2Comp
     case MODE_BIT_PEAK | MODE_BIT_MONO:
       COVER("COMP level peak mono");
       for (sInt i=0; i < nsamples; i++)
-        levels[i].l = levels[i].r = invol * doPeak(0.5f * (buf[i].l + buf[i].r), 0);
+        levels[i].l = levels[i].r = invol * doPeak(0.5f * (buf[i].l + buf[i].r), 0, dco);
       break;
 
     case MODE_BIT_RMS | MODE_BIT_MONO:
@@ -2957,7 +2964,7 @@ struct V2Comp
       for (sInt i=0; i < nsamples; i++)
       {
         // mono: dcoffset on the input (asm syCompLDMonoRMS), not the accumulator
-        levels[i].l = levels[i].r = invol * doRMS(0.5f * (buf[i].l + buf[i].r) + fcdcoffset, 0, 0.0f);
+        levels[i].l = levels[i].r = invol * doRMS(0.5f * (buf[i].l + buf[i].r) + dco, 0, 0.0f);
         rmscnt = (rmscnt + 1) & (RMSLEN - 1);
       }
       break;
@@ -2966,8 +2973,8 @@ struct V2Comp
       COVER("COMP level peak stereo");
       for (sInt i=0; i < nsamples; i++)
       {
-        levels[i].l = invol * doPeak(buf[i].l, 0);
-        levels[i].r = invol * doPeak(buf[i].r, 1);
+        levels[i].l = invol * doPeak(buf[i].l, 0, dco);
+        levels[i].r = invol * doPeak(buf[i].r, 1, dco);
       }
       break;
 
@@ -2975,8 +2982,8 @@ struct V2Comp
       COVER("COMP level rms stereo");
       for (sInt i=0; i < nsamples; i++)
       {
-        levels[i].l = invol * doRMS(buf[i].l, 0, fcdcoffset);
-        levels[i].r = invol * doRMS(buf[i].r, 1, fcdcoffset);
+        levels[i].l = invol * doRMS(buf[i].l, 0, dco);
+        levels[i].r = invol * doRMS(buf[i].r, 1, dco);
         rmscnt = (rmscnt + 1) & (RMSLEN - 1);
       }
       break;
@@ -3019,9 +3026,9 @@ struct V2Comp
   
 private:
   // level detection variants
-  inline sF32 doPeak(sF32 in, sInt ch)
+  inline sF32 doPeak(sF32 in, sInt ch, sF32 dco)
   {
-    peakval[ch] = max(peakval[ch] * fccpdfalloff + fcdcoffset, fabsf(in));
+    peakval[ch] = max(peakval[ch] * fccpdfalloff + dco, fabsf(in));
     return peakval[ch];
   }
 
