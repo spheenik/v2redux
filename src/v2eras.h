@@ -181,6 +181,15 @@ enum V2Delta {
                            // ch15 -> ronanCBProcess, so candytron/kkrieger
                            // speech articulates.
 
+  DELTA_SVF_NO_DCO_UNDO,   // SVF 2x-oversampled step adds fcdcoffset to input
+                           // but omits the `- fcdcoffset` undo on `l` in step 1.
+                           // PROVEN in v6 hybrid binaries (fr-052 @0x803c39,
+                           // ELEKTROSPACK, Short Stuff): `fld [esi]; fadd dco`
+                           // without `fsub dco` before `faddp st(4)`. Only
+                           // observable when DELTA_NO_DCOFFSET is New (so
+                           // dco != 0). In release2004 (synth.asm), `fsub dco`
+                           // was added alongside the V2DCF DC blockers.
+
   DELTA_COUNT
 };
 
@@ -394,6 +403,9 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // unobserved (no v1-v4 song
                                                      // uses ch15 speech) -> proxy
                                                      // at 5, ASSUMED.
+  /* DELTA_SVF_NO_DCO_UNDO    */ { 6, EV_PROVEN  }, // v6 hybrid SVF omits the
+                                                     // `- fcdcoffset` undo on l;
+                                                     // release2004 added it.
 };
 
 // Does the OLD (pre-flip) behavior apply at this behavior version?
@@ -542,6 +554,17 @@ struct Era {
   constexpr int poolSize() const {
     return old(DELTA_POLY_16) ? 16 : old(DELTA_POLY_32) ? 32 : 64;
   }
+
+  // Behavioral equality: two Auto eras are equal; two concrete eras are equal
+  // iff every ledger row resolves to the same Old/New behavior (ignoring
+  // redundant explicit overrides).
+  constexpr bool operator==(const Era &o) const {
+    if (isAuto() || o.isAuto()) return isAuto() == o.isAuto();
+    for (int d = 0; d < DELTA_COUNT; d++)
+      if (old((V2Delta)d) != o.old((V2Delta)d)) return false;
+    return true;
+  }
+  constexpr bool operator!=(const Era &o) const { return !(*this == o); }
 };
 
 // The catalog: each entry is ONE disassembled period binary. The clean cases
@@ -573,8 +596,53 @@ namespace eras {
                                         .with(DELTA_NATIVE_FSIN,   Era::New)
                                         .with(DELTA_NATIVE_FPATAN, Era::New);
 
+  // Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff (2005-2008):
+  // a format-v6 file rendered by an intermediate v6 hybrid engine (pre-Moog,
+  // pre-DCF, POLY=32). PROVEN by disassembly + 180s deterministic x86 oracle A/B
+  // across all 3 canonical hybrid clusters (1a0732f9b106, 8f33b0abf340,
+  // 6447b96ad9d4):
+  //   - v6 format (AuxA/B), fastsin/fastatan, folded crusher, fcdcoffset (14
+  //     sites), voice-private channel mods, DECAY runout, no CC6 hicut.
+  //   - POLY=32, NO Moog ladder, NO voice/chan/master DCF, rdtsc noise/LFO seeds.
+  //   - KEYSYNC_OSC_ONLY: noteOn zeroes osc phase counters only (no SYNC_FULL
+  //     path; proven at fr-052 @0x804362, ELEKTROSPACK @0x4034e8, Short Stuff
+  //     @0x40389c).
+  //   - SVF_NO_DCO_UNDO: SVF 2x step adds +fcdcoffset to input but omits the
+  //     `- fcdcoffset` undo on `l` (proven at fr-052 @0x803c39, ELEKTROSPACK
+  //     @0x402d60, Short Stuff @0x403114).
+  // Ronan is enabled by default (ELEKTROSPACK, Short Stuff, Unsuspecting); for
+  // no-Ronan builds (fr-052: platinum, fr-048: Precision) compose with
+  // `.with(DELTA_NO_RONAN_CHANNEL, Era::Old)`.
+  inline constexpr Era werkkzeug3 = Era::v(6)
+                                      .with(DELTA_POLY_32,          Era::Old)
+                                      .with(DELTA_NO_MOOG,          Era::Old)
+                                      .with(DELTA_NO_VOICE_DCF,     Era::Old)
+                                      .with(DELTA_NO_CHAN_DCF,      Era::Old)
+                                      .with(DELTA_NO_MASTER_DCF,    Era::Old)
+                                      .with(DELTA_RDTSC_SEED,       Era::Old)
+                                      .with(DELTA_KEYSYNC_OSC_ONLY, Era::Old)
+                                      .with(DELTA_SVF_NO_DCO_UNDO,  Era::Old);
+
   inline constexpr Era release2004 = Era::v(6); // 2004 synth.asm
 }
+
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6
+static_assert(eras::werkkzeug3.poolSize() == 32, "werkkzeug3 pool is 32");
+static_assert(eras::werkkzeug3.old(DELTA_NO_MOOG), "werkkzeug3 has no moog");
+static_assert(eras::werkkzeug3.old(DELTA_NO_VOICE_DCF), "werkkzeug3 has no voice DCF");
+static_assert(eras::werkkzeug3.old(DELTA_NO_CHAN_DCF), "werkkzeug3 has no chan DCF");
+static_assert(eras::werkkzeug3.old(DELTA_NO_MASTER_DCF), "werkkzeug3 has no master DCF");
+static_assert(eras::werkkzeug3.old(DELTA_RDTSC_SEED), "werkkzeug3 uses rdtsc seeds");
+static_assert(eras::werkkzeug3.old(DELTA_KEYSYNC_OSC_ONLY), "werkkzeug3 keysync is osc-only");
+static_assert(eras::werkkzeug3.old(DELTA_SVF_NO_DCO_UNDO), "werkkzeug3 SVF omits -fcdcoffset undo");
+static_assert(!eras::werkkzeug3.old(DELTA_NO_DCOFFSET), "werkkzeug3 injects fcdcoffset");
+static_assert(!eras::werkkzeug3.old(DELTA_NO_AUX_BUSSES), "werkkzeug3 has v6 aux busses");
+static_assert(!eras::werkkzeug3.old(DELTA_CHANMOD_NO_VOICE_SRC), "werkkzeug3 applies all chan mod srcs");
+static_assert(!eras::werkkzeug3.old(DELTA_NO_RONAN_CHANNEL), "werkkzeug3 enables Ronan by default");
+static_assert(!eras::release2004.old(DELTA_SVF_NO_DCO_UNDO), "release2004 SVF undoes fcdcoffset");
+static_assert(Era::v(6).with(DELTA_NO_MOOG, Era::New) == Era::v(6), "Era::operator== checks effective behavior");
+static_assert(eras::werkkzeug3 != eras::release2004, "werkkzeug3 differs behaviorally from release2004");
+#endif
 
 } // namespace v2redux
 

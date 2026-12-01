@@ -445,10 +445,10 @@ typedef float flcalc; // EXPERIMENT: per-op 24-bit rounding like the asm
 // the asm .process). Updates l,b in place; returns the high-pass output h.
 // dco = the denormal-prevention DC bias (fcdcoffset normally; 0 for era <v1,
 // where the 2000 syFltRender injects no bias -- DELTA.md delta 6).
-static inline flcalc lrc_step_2x(flcalc &l, flcalc &b, flcalc in, flcalc freq, flcalc reso, flcalc dco)
+static inline flcalc lrc_step_2x(flcalc &l, flcalc &b, flcalc in, flcalc freq, flcalc reso, flcalc dco, flcalc undoDco)
 {
   in += dco;
-  l += freq * b - dco;
+  l += freq * b - undoDco;
   b += freq * (in - b*reso - l);
   l += freq * b;
   flcalc h = in - b*reso - l;
@@ -1648,7 +1648,9 @@ struct V2Flt
     V2LRC flt;
     V2Moog m;
     // era <v1 (fr08): the 2000 SVF render injects no denormal DC bias.
-    const flcalc dco = inst->old(DELTA_NO_DCOFFSET) ? (flcalc)0 : (flcalc)fcdcoffset;
+    // v6 hybrid (DELTA_SVF_NO_DCO_UNDO): injects +dco on input, omits -dco undo on l.
+    const flcalc dco     = inst->old(DELTA_NO_DCOFFSET) ? (flcalc)0 : (flcalc)fcdcoffset;
+    const flcalc undoDco = inst->old(DELTA_SVF_NO_DCO_UNDO) ? (flcalc)0 : dco;
 
     sInt m7 = mode & 7;
     // era: VCF modes 6/7 (MoogL/H) post-date the 2000 engine -- alias to
@@ -1679,7 +1681,7 @@ struct V2Flt
       { flcalc l = lrc.l, b = lrc.b;
         for (sInt i=0; i < nsamples; i++)
         {
-          lrc_step_2x(l, b, src[i*step], cfreq, res, dco);
+          lrc_step_2x(l, b, src[i*step], cfreq, res, dco, undoDco);
           dest[i*step] = (sF32)l;
         }
         lrc.l = (sF32)l; lrc.b = (sF32)b; }
@@ -1690,7 +1692,7 @@ struct V2Flt
       { flcalc l = lrc.l, b = lrc.b;
         for (sInt i=0; i < nsamples; i++)
         {
-          lrc_step_2x(l, b, src[i*step], cfreq, res, dco);
+          lrc_step_2x(l, b, src[i*step], cfreq, res, dco, undoDco);
           dest[i*step] = (sF32)b;
         }
         lrc.l = (sF32)l; lrc.b = (sF32)b; }
@@ -1701,7 +1703,7 @@ struct V2Flt
       { flcalc l = lrc.l, b = lrc.b;
         for (sInt i=0; i < nsamples; i++)
         {
-          flcalc h = lrc_step_2x(l, b, src[i*step], cfreq, res, dco);
+          flcalc h = lrc_step_2x(l, b, src[i*step], cfreq, res, dco, undoDco);
           dest[i*step] = (sF32)h;
         }
         lrc.l = (sF32)l; lrc.b = (sF32)b; }
@@ -1712,7 +1714,7 @@ struct V2Flt
       { flcalc l = lrc.l, b = lrc.b;
         for (sInt i=0; i < nsamples; i++)
         {
-          flcalc h = lrc_step_2x(l, b, src[i*step], cfreq, res, dco);
+          flcalc h = lrc_step_2x(l, b, src[i*step], cfreq, res, dco, undoDco);
           dest[i*step] = (sF32)(l + h);
         }
         lrc.l = (sF32)l; lrc.b = (sF32)b; }
@@ -1729,7 +1731,7 @@ struct V2Flt
       { flcalc l = lrc.l, b = lrc.b;
         for (sInt i=0; i < nsamples; i++)
         {
-          flcalc h = lrc_step_2x(l, b, src[i*step], cfreq, res, dco);
+          flcalc h = lrc_step_2x(l, b, src[i*step], cfreq, res, dco, undoDco);
           dest[i*step] = (sF32)(h + b + l);
         }
         lrc.l = (sF32)l; lrc.b = (sF32)b; }

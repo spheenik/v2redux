@@ -1,12 +1,14 @@
-// portrender -- render a v2m through the v2redux port at a named era profile,
-// to raw interleaved stereo float32 (the lab's .f32 format), for oracle A/B.
+// portrender -- render a v2m through the v2redux port at a named era profile
+// (or custom delta-override expression), to raw interleaved stereo float32
+// (the lab's .f32 format), for oracle A/B.
 //
-//   portrender <file.v2m> <out.f32> <seconds> [era]
+//   portrender <file.v2m> <out.f32> <seconds> [era_spec] [chan_mask_hex]
 //
-// era (default auto): auto | fr08 | flybye | fr014 | fr019 | candytron |
-//                     kkrieger2004   -- see eras:: in v2eras.h. The named
-// profiles are needed where the format version under-resolves the build
-// (kkrieger2004 = v5 file, near-v6 FM-float engine).
+// era_spec (default auto):
+//   auto | fr08 | flybye | fr014 | fr019 | candytron | kkrieger2004 |
+//   werkkzeug3 | release2004 | v0..v6
+//   Optionally suffixed with "+DELTA_NAME=old|new" overrides, e.g.:
+//   v6+DELTA_POLY_32=old+DELTA_NO_MOOG=old+DELTA_NO_VOICE_DCF=old
 #include "v2redux.h"
 
 #include <stdio.h>
@@ -15,7 +17,50 @@
 
 using namespace v2redux;
 
-static Era pickEra(const char *name)
+struct DeltaName { const char *name; V2Delta d; };
+static const DeltaName kDeltaNames[] = {
+  { "ENV_CURVES",           DELTA_ENV_CURVES },
+  { "FRAME256",             DELTA_FRAME256 },
+  { "ENV_CLAMP_SUSREL",     DELTA_ENV_CLAMP_SUSREL },
+  { "OSC_BOXFILTER",        DELTA_OSC_BOXFILTER },
+  { "NOISE_LCG_MSVC",       DELTA_NOISE_LCG_MSVC },
+  { "NATIVE_FSIN",          DELTA_NATIVE_FSIN },
+  { "NATIVE_FPATAN",        DELTA_NATIVE_FPATAN },
+  { "OSC_FREQ_CONST",       DELTA_OSC_FREQ_CONST },
+  { "NO_DCOFFSET",          DELTA_NO_DCOFFSET },
+  { "CRUSHER_SPLIT_GAIN1",  DELTA_CRUSHER_SPLIT_GAIN1 },
+  { "PGMCHANGE_V0",         DELTA_PGMCHANGE_V0 },
+  { "TICK_BEFORE_SET",      DELTA_TICK_BEFORE_SET },
+  { "SUBFRAME_RENDER",      DELTA_SUBFRAME_RENDER },
+  { "NO_VOICE_DCF",         DELTA_NO_VOICE_DCF },
+  { "NO_MASTER_DCF",        DELTA_NO_MASTER_DCF },
+  { "NO_MOOG",              DELTA_NO_MOOG },
+  { "KEYSYNC_OSC_ONLY",     DELTA_KEYSYNC_OSC_ONLY },
+  { "RVB_E_FULLPREC",       DELTA_RVB_E_FULLPREC },
+  { "NO_COMP_BOOST",        DELTA_NO_COMP_BOOST },
+  { "NO_AUX_BUSSES",        DELTA_NO_AUX_BUSSES },
+  { "NO_RVB_LOWCUT",        DELTA_NO_RVB_LOWCUT },
+  { "CC6_HICUT",            DELTA_CC6_HICUT },
+  { "RDTSC_SEED",           DELTA_RDTSC_SEED },
+  { "NO_FM_OSC",            DELTA_NO_FM_OSC },
+  { "NO_CHAN_DCF",          DELTA_NO_CHAN_DCF },
+  { "POLY_16",              DELTA_POLY_16 },
+  { "POLY_32",              DELTA_POLY_32 },
+  { "CHANMOD_NO_VOICE_SRC", DELTA_CHANMOD_NO_VOICE_SRC },
+  { "NO_RONAN_CHANNEL",     DELTA_NO_RONAN_CHANNEL },
+  { "SVF_NO_DCO_UNDO",      DELTA_SVF_NO_DCO_UNDO },
+};
+
+static bool findDelta(const char *s, V2Delta &out)
+{
+  if (!strncmp(s, "DELTA_", 6)) s += 6;
+  for (size_t i = 0; i < sizeof(kDeltaNames) / sizeof(kDeltaNames[0]); i++) {
+    if (!strcmp(s, kDeltaNames[i].name)) { out = kDeltaNames[i].d; return true; }
+  }
+  return false;
+}
+
+static Era pickBaseEra(const char *name)
 {
   if (!strcmp(name, "fr08"))         return eras::fr08;
   if (!strcmp(name, "flybye"))       return eras::flybye;
@@ -23,18 +68,47 @@ static Era pickEra(const char *name)
   if (!strcmp(name, "fr019"))        return eras::fr019;
   if (!strcmp(name, "candytron"))    return eras::candytron;
   if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004;
-  return Era::Auto();
+  if (!strcmp(name, "werkkzeug3"))   return eras::werkkzeug3;
+  if (!strcmp(name, "release2004"))  return eras::release2004;
+  if (!strcmp(name, "auto"))         return Era::Auto();
+  if (name[0] == 'v' && name[1] >= '0' && name[1] <= '6' && name[2] == '\0')
+    return Era::v(name[1] - '0');
+  fprintf(stderr, "portrender: unknown base era '%s'\n", name);
+  exit(4);
+}
+
+static Era pickEra(const char *spec)
+{
+  char *copy = strdup(spec);
+  char *tok = strtok(copy, "+");
+  Era era = tok ? pickBaseEra(tok) : Era::Auto();
+  while ((tok = strtok(NULL, "+")) != NULL) {
+    char *eq = strchr(tok, '=');
+    if (!eq) { fprintf(stderr, "portrender: bad override '%s'\n", tok); exit(4); }
+    *eq = '\0';
+    const char *val = eq + 1;
+    V2Delta d;
+    if (!findDelta(tok, d)) { fprintf(stderr, "portrender: unknown delta '%s'\n", tok); exit(4); }
+    if (!strcmp(val, "old") || !strcmp(val, "Old") || !strcmp(val, "0"))
+      era = era.with(d, Era::Old);
+    else if (!strcmp(val, "new") || !strcmp(val, "New") || !strcmp(val, "1"))
+      era = era.with(d, Era::New);
+    else { fprintf(stderr, "portrender: bad delta value '%s'\n", val); exit(4); }
+  }
+  free(copy);
+  return era;
 }
 
 int main(int argc, char **argv)
 {
   if (argc < 4) {
-    fprintf(stderr, "usage: portrender <file.v2m> <out.f32> <seconds> [era]\n");
+    fprintf(stderr, "usage: portrender <file.v2m> <out.f32> <seconds> [era_spec] [chan_mask_hex]\n");
     return 1;
   }
   const char *in = argv[1], *out = argv[2];
   long total = (long)(atof(argv[3]) * 44100.0);
   Era era = (argc > 4) ? pickEra(argv[4]) : Era::Auto();
+  uint32_t chanMask = (argc > 5) ? (uint32_t)strtoul(argv[5], NULL, 0) : 0xFFFFu;
 
   FILE *f = fopen(in, "rb");
   if (!f) { fprintf(stderr, "cannot open %s\n", in); return 1; }
@@ -52,6 +126,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "%s: open failed (result %d, v%d)\n", in, (int)r, p.fileVersion());
     return 3;
   }
+  p.setChannelMask(chanMask);
   p.play(0);
 
   FILE *o = fopen(out, "wb");
