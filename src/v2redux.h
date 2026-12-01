@@ -69,11 +69,13 @@ public:
   // The data is copied; the caller's buffer may be freed after open().
   //
   // era: which engine identity to render with (see v2eras.h).
-  //   Era::Auto()  (default) -- use the detected format version. Correct for
-  //                every clean case; for an ambiguous version (v5) it picks
-  //                the documented newest-in-range default.
-  //   eras::xxx    -- a named build profile, e.g. eras::kkrieger2004, when the
-  //                file's format version cannot express the build that wrote it.
+  //   Era::Auto()  (default) -- resolve automatically using the built-in
+  //                sha256_nospeech exception table (early v5 candytron tracks
+  //                and v6 werkkzeug3 hybrids) and detected format version
+  //                (defaulting v5 to eras::kkrieger2004 and v6 to
+  //                eras::release2004).
+  //   eras::xxx    -- a named build profile, e.g. eras::kkrieger2004 or
+  //                eras::werkkzeug3, overriding auto resolution.
   //   Era::v(n)/.with(..) -- a raw version or a refined research override.
   // The resolved base must lie within the compiled [V2_VER_MIN, V2_VER_MAX].
   Result open(const void *v2mData, size_t length, const Era &era = Era::Auto());

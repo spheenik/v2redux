@@ -39,11 +39,14 @@ Key contracts:
   identity** (`Era`, see `v2eras.h`). The format version is a lossy proxy for
   the build that rendered a song (the score, not the orchestra); a few
   behaviours flip mid-version on a build-date timeline the format can't see.
-  - `Era::Auto()` (default) — use the detected version. Correct for every clean
-    case (byte-identical to before this knob existed).
-  - `eras::xxx` — a named build profile when the format can't express the build,
-    e.g. `eras::kkrieger2004` (format-v5 file on a 2004 fastsin/fastatan engine)
-    or `eras::werkkzeug3` (format-v6 hybrid with `POLY=32`, no Moog/DCF, `rdtsc`
+  - `Era::Auto()` (default) — resolves automatically via the built-in
+    `sha256_nospeech` exception table (`v2eradb.h`, covering pre-2004 `v5`
+    `candytron` releases and `v6` `werkkzeug3` hybrids) and detected format
+    version (defaulting `v5` to `eras::kkrieger2004` and `v6` to
+    `eras::release2004`).
+  - `eras::xxx` — a named build profile overriding auto resolution, e.g.
+    `eras::kkrieger2004` (format-v5 file on a 2004 fastsin/fastatan engine) or
+    `eras::werkkzeug3` (format-v6 hybrid with `POLY=32`, no Moog/DCF, `rdtsc`
     seeds, OSC-only keysync, and no SVF `-fcdcoffset` undo). Each catalog entry
     is one disassembled binary.
   - `Era::v(n)` / `.with(DELTA_X, Era::New)` — a raw version baseline or a
@@ -93,12 +96,15 @@ Most behaviours key off the format version directly. A few flip on the engine
 *build date* within a single format version — the format can't express which
 build wrote a file, so the caller supplies it via `Era`:
 
-- **`Era::Auto()`** (default) resolves to the detected version and is correct
-  for every clean case.
+- **`Era::Auto()`** (default) hashes raw song bytes up to the end of the patch
+  block (`sha256_nospeech`) against the built-in exception table (`v2eradb.h`)
+  to identify early `v5` `eras::candytron` releases and `v6` `eras::werkkzeug3`
+  hybrids; unmatched `v5` songs default to `eras::kkrieger2004` and all other
+  versions resolve to `Era::v(detectedVersion)`.
 - **`eras::` catalog** entries pin known straddlers:
-  - `eras::kkrieger2004`: the *.kkrieger* beta is a format-v5 file whose 2004
-    engine already used the polynomial sine/FM and fastatan of the later builds,
-    while keeping v5's DC-offset and 32-voice pool.
+  - `eras::kkrieger2004`: format-v5 file on a 2004+ engine (polynomial sine/FM,
+    fastatan, folded crusher, no CC6 hicut, while keeping v5's no-DC-offset,
+    32-voice pool, and channel-mod source filter).
   - `eras::werkkzeug3`: format-v6 hybrid (*fr-048*, *fr-052*, *ELEKTROSPACK*,
     *Short Stuff*) with AuxA/B, fastsin/fastatan, and 14 `fcdcoffset` sites,
     but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,
@@ -184,6 +190,7 @@ ctest --test-dir build
 | `tablecheck` | per-version parameter size/offset tables vs the original `sounddef.h` |
 | `twoinstance` | two concurrent `Player`s are independent; render-before-open is silent |
 | `forcecheck` | `Era` / `forceBehaviorVersion` / `eras::werkkzeug3` resolution + out-of-range rejection |
+| `eracheck` | SHA-256 self-check + `Era::Auto()` DB (`candytron`, `kkrieger`, `pzero_new`, all 5 `v6` hybrids) + `eras::werkkzeug3` |
 | `corpus_hashes` | renders the corpus and checks per-file SHA-256 against `test/baselines.sha256` — the **cross-host determinism gate** |
 
 `corpus_hashes` (via `test/check.py`) is a *determinism* gate: the same bytes on

@@ -181,7 +181,7 @@ if(V2_BUILD_TESTS)
   # songs. loadcheck is build-only: it needs a *converted* file, and the
   # converted corpus was removed by design (the player renders originals).
   set(V2M_DIR ${CMAKE_CURRENT_SOURCE_DIR}/corpus)
-  foreach(t twoinstance loadcheck forcecheck)
+  foreach(t twoinstance loadcheck forcecheck eracheck)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test/${t}.cpp)
       add_executable(${t} test/${t}.cpp)
       target_link_libraries(${t} PRIVATE v2redux v2_flags)
@@ -199,6 +199,12 @@ if(V2_BUILD_TESTS)
   endif()
   if(TARGET forcecheck)
     add_test(NAME forcecheck COMMAND forcecheck ${V2M_DIR}/pzero_new.v2m)
+  endif()
+  if(TARGET eracheck)
+    add_test(NAME eracheck COMMAND eracheck
+      ${V2M_DIR}/embedded/candytron.v2m
+      ${V2M_DIR}/embedded/kkrieger.v2m
+      ${V2M_DIR}/pzero_new.v2m)
   endif()
 
   # the corpus determinism gate: hashes of v2dump renders vs baselines.sha256.

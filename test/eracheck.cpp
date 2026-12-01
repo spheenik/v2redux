@@ -1,0 +1,173 @@
+// eracheck -- verify Era::Auto() resolution, built-in sha256_nospeech exception
+// table, and eras::werkkzeug3 behavior through the public Player API.
+//
+// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m>
+
+#include "../src/v2redux.h"
+#include "../src/v2eradb.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+using namespace v2redux;
+
+static int fails = 0;
+#define CHECK(cond, ...) do { \
+    if (!(cond)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } \
+  } while (0)
+
+static unsigned char *loadFile(const char *path, size_t &lenOut)
+{
+  FILE *f = fopen(path, "rb");
+  if (!f) { printf("cannot open %s\n", path); return nullptr; }
+  fseek(f, 0, SEEK_END);
+  long len = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  unsigned char *buf = (unsigned char *)malloc((size_t)len);
+  if (!buf || fread(buf, 1, (size_t)len, f) != (size_t)len) {
+    fclose(f); free(buf); return nullptr;
+  }
+  fclose(f);
+  lenOut = (size_t)len;
+  return buf;
+}
+
+static float *renderFrames(Player &pl, uint32_t frames)
+{
+  float *buf = (float *)malloc(sizeof(float) * 2u * frames);
+  pl.play(0);
+  pl.render(buf, frames);
+  return buf;
+}
+
+int main(int argc, char **argv)
+{
+  if (argc != 4) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m>\n", argv[0]);
+    return 2;
+  }
+
+  // 1. NIST FIPS 180-4 SHA-256 self-check
+  {
+    uint8_t d[32];
+    detail::sha256("", 0, d);
+    CHECK(detail::hexEqualsDigest(
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", d),
+          "sha256(\"\") mismatch");
+    detail::sha256("abc", 3, d);
+    CHECK(detail::hexEqualsDigest(
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", d),
+          "sha256(\"abc\") mismatch");
+    const char *msg56 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    detail::sha256(msg56, strlen(msg56), d);
+    CHECK(detail::hexEqualsDigest(
+              "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", d),
+          "sha256(56-byte boundary) mismatch");
+  }
+
+  // 2. Unopened Player reports Era::Auto()
+  {
+    Player p;
+    CHECK(p.era() == Era::Auto(), "unopened Player::era() != Era::Auto()");
+  }
+
+  size_t candyLen = 0, kkLen = 0, pzLen = 0;
+  unsigned char *candy = loadFile(argv[1], candyLen);
+  unsigned char *kk    = loadFile(argv[2], kkLen);
+  unsigned char *pz    = loadFile(argv[3], pzLen);
+  if (!candy || !kk || !pz) return 2;
+
+  const uint32_t kFrames = 44100 * 2; // 2 seconds
+
+#if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
+  // 3. v5 exception table: candytron.v2m resolves to eras::candytron under Era::Auto()
+  //    and preserves any caller-supplied hostFpu mode.
+  {
+    Player p, pFpu;
+    CHECK(p.open(candy, candyLen, Era::Auto()) == Result::OK, "candytron Auto open failed");
+    CHECK(p.fileVersion() == 5, "candytron detected version %d != 5", p.fileVersion());
+    CHECK(p.era() == eras::candytron, "candytron Auto did not resolve to eras::candytron");
+
+    CHECK(pFpu.open(candy, candyLen, Era::Auto().withHostFpu(HOSTFPU_PC24_DOWN)) == Result::OK,
+          "candytron Auto+hostFpu open failed");
+    CHECK(pFpu.era() == eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN),
+          "candytron Auto did not preserve hostFpu");
+  }
+
+  // 4. v5 default: kkrieger.v2m resolves to eras::kkrieger2004 under Era::Auto(),
+  //    and explicit eras::candytron override still works and renders differently.
+  {
+    Player pAuto, pCandy;
+    CHECK(pAuto.open(kk, kkLen, Era::Auto()) == Result::OK, "kkrieger Auto open failed");
+    CHECK(pAuto.fileVersion() == 5, "kkrieger detected version %d != 5", pAuto.fileVersion());
+    CHECK(pAuto.era() == eras::kkrieger2004, "kkrieger Auto did not resolve to eras::kkrieger2004");
+
+    CHECK(pCandy.open(kk, kkLen, eras::candytron) == Result::OK, "kkrieger candytron open failed");
+    CHECK(pCandy.era() == eras::candytron, "explicit eras::candytron not honored");
+
+    float *bAuto  = renderFrames(pAuto, kFrames);
+    float *bCandy = renderFrames(pCandy, kFrames);
+    CHECK(memcmp(bAuto, bCandy, sizeof(float) * 2u * kFrames) != 0,
+          "kkrieger kkrieger2004 vs candytron render unexpectedly identical");
+    free(bAuto); free(bCandy);
+  }
+#endif
+
+#if V2_VER_MIN <= 6 && V2_VER_MAX >= 6
+  // 5. v6 default + eras::werkkzeug3 profile verification
+  {
+    Player pAuto, pWk3a, pWk3b;
+    CHECK(pAuto.open(pz, pzLen, Era::Auto()) == Result::OK, "pzero Auto open failed");
+    CHECK(pAuto.fileVersion() == 6, "pzero detected version %d != 6", pAuto.fileVersion());
+    CHECK(pAuto.era() == eras::release2004, "pzero Auto did not resolve to eras::release2004");
+
+    CHECK(pWk3a.open(pz, pzLen, eras::werkkzeug3) == Result::OK, "pzero werkkzeug3 open failed");
+    CHECK(pWk3a.era() == eras::werkkzeug3, "explicit eras::werkkzeug3 not honored");
+    CHECK(pWk3b.open(pz, pzLen, eras::werkkzeug3) == Result::OK, "pzero werkkzeug3 reopen failed");
+
+    float *bRel  = renderFrames(pAuto, kFrames);
+    float *bWk3a = renderFrames(pWk3a, kFrames);
+    float *bWk3b = renderFrames(pWk3b, kFrames);
+#if V2_VER_MIN != V2_VER_MAX
+    CHECK(memcmp(bRel, bWk3a, sizeof(float) * 2u * kFrames) != 0,
+          "pzero werkkzeug3 render identical to release2004");
+#endif
+    CHECK(memcmp(bWk3a, bWk3b, sizeof(float) * 2u * kFrames) == 0,
+          "pzero werkkzeug3 render not deterministic");
+    free(bRel); free(bWk3a); free(bWk3b);
+
+    Era wk3NoRonan = eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
+    CHECK(wk3NoRonan.old(DELTA_NO_RONAN_CHANNEL), "werkkzeug3 no-Ronan override failed");
+    CHECK(!eras::werkkzeug3.old(DELTA_NO_RONAN_CHANNEL), "werkkzeug3 default Ronan changed");
+    CHECK(Era::v(6).with(DELTA_NO_MOOG, Era::New) == Era::v(6),
+          "Era::operator== must compare effective behavior");
+
+    // 6. Verify all 5 v6 hybrid entries in kEraExceptions[] (Ronan ON and OFF)
+    struct HybridCase { const char *hex; Era expected; const char *label; };
+    const HybridCase kHybrids[] = {
+      { "edd4c4bbcb9f30b0767402916961095648b8b797e299ac47b652b2961213897f", eras::werkkzeug3, "ELEKTROSPACK" },
+      { "9d80fd9ece718e2b5cfb4bbc9b8e987144e9f3611b0f69c684618c70aa7252f6", eras::werkkzeug3, "Short Stuff" },
+      { "42b86a232715ead6dbd7e4d1e34e8ddc542b0acf405bcc462fb50ab1934f433c", eras::werkkzeug3, "Unsuspecting" },
+      { "f27703f59238bf4051e230bdfda1de5dcb37e42f414ae5e68e38c2bad33675d5", wk3NoRonan,       "fr-052 platinum" },
+      { "b616826cd4144f47da6f38798a4b51ca3afe8e0d75520054f52720149130fe01", wk3NoRonan,       "fr-048 Precision" },
+    };
+    for (const HybridCase &hc : kHybrids) {
+      uint8_t dig[32];
+      Era got = Era::Auto();
+      CHECK(detail::parseHexDigest(hc.hex, dig), "bad hex digest for %s", hc.label);
+      CHECK(detail::lookupEraByDigest(dig, got), "missing v6 hybrid exception for %s", hc.label);
+      CHECK(got == hc.expected, "wrong era resolved for v6 hybrid %s", hc.label);
+    }
+    // Non-matching v6 input falls back to eras::release2004
+    const char *nonMatch = "not-a-known-v2m-song";
+    CHECK(detail::resolveAutoEra(6, nonMatch, strlen(nonMatch)) == eras::release2004,
+          "non-matching v6 fallback != release2004");
+  }
+#endif
+
+  free(candy); free(kk); free(pz);
+  if (fails) { printf("eracheck: %d FAILURES\n", fails); return 1; }
+  printf("PASS: Era::Auto() DB + eras::werkkzeug3 verified\n");
+  return 0;
+}

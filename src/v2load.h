@@ -177,6 +177,8 @@ struct V2LoadResult {
   unsigned char *data; // canonicalized NEWEST-layout v2m (malloc'd; caller
                        // frees). Non-null only when result == OK.
   size_t size;
+  size_t nospeechSize; // byte offset of the end of the patch block in the
+                       // original input buffer (used for sha256_nospeech).
 };
 
 // Detect the v2m format version by structural fingerprint (globals size +

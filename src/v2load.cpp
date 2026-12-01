@@ -225,7 +225,7 @@ int detectVersion(const Container &c)
 
 V2LoadResult v2loadCanonicalize(const void *v2m, size_t length)
 {
-  V2LoadResult r = { Result::BadFile, -1, nullptr, 0 };
+  V2LoadResult r = { Result::BadFile, -1, nullptr, 0, 0 };
   if (!v2m || length < 16 || length > (size_t)1 << 30)
     return r;
 
@@ -244,6 +244,7 @@ V2LoadResult v2loadCanonicalize(const void *v2m, size_t length)
     return r; // no structural fingerprint match: not a known v2m layout
 
   r.version = ver;
+  r.nospeechSize = c.patchPos + c.patchSize;
   if (!behaviorVersionValid(ver))
   {
     r.result = Result::UnsupportedVersion; // outside the compiled range

@@ -3,6 +3,7 @@
 
 #include "v2redux.h"
 #include "v2eras.h"
+#include "v2eradb.h"
 #include "v2load.h"
 #include "v2seq.h"
 
@@ -75,9 +76,13 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
   if (lr.result != Result::OK)
     return lr.result;
 
-  // resolve Auto to the detected format version; otherwise honor the caller's
-  // era (base already validated above).
-  im->era = era.isAuto() ? Era::v(detectedVersion_).withHostFpu(era.hostFpu) : era;
+  // resolve Auto via sha256_nospeech exception table + version default
+  // (preserving any requested hostFpu mode); otherwise honor the caller's
+  // explicit era (base already validated above).
+  im->era = era.isAuto()
+                ? detail::resolveAutoEra(detectedVersion_, v2mData, lr.nospeechSize)
+                      .withHostFpu(era.hostFpu)
+                : era;
 
   // the loader's canonical copy is ours; V2MPlayer keeps pointers into it
   // for the song's lifetime
