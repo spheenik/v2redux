@@ -1559,7 +1559,10 @@ struct V2Env
     else if (state >= ATTACK && !gate) // gate off
       state = RELEASE;
 
-    // process current state
+    // process current state (remember which handler ran: under
+    // DELTA_ENV_CLAMP_SUSREL, DECAY returns directly without running the
+    // LOWEST->OFF check even on the tick it transitions state -> SUSTAIN)
+    const sInt runState = state;
     switch (state)
     {
     case OFF:
@@ -1612,7 +1615,7 @@ struct V2Env
     // here either way: atd >= 2^-4 > fclowest.) Gate: skip the clamp in
     // DECAY/ATTACK under eraV0. (DELTA.md "syEnvTick clamp placement")
     if (val <= fclowest
-        && !(inst->old(DELTA_ENV_CLAMP_SUSREL) && (state == DECAY || state == ATTACK)))
+        && !(inst->old(DELTA_ENV_CLAMP_SUSREL) && (runState == DECAY || runState == ATTACK)))
     {
       val = 0.0f;
       state = OFF;
@@ -4302,16 +4305,15 @@ private:
     {
       const V2Mod *mod = &patch->modmatrix[i];
 
-      // era <v5: the CHANNEL mod loop only applies sources < 8 -- velocity (0) +
+      // era <v6: the CHANNEL mod loop only applies sources < 8 -- velocity (0) +
       // ctl1..7 (1..7). Sources >= 8 (aenv/env2, lfo1/lfo2, note) are voice-
-      // PRIVATE and have no channel-level meaning, so the v3/v4 store skips them
-      // for channel params (fr014 syChanSet @0x40fe39 `cmp al,8; jae`; fr019 v4
-      // @0x429900). The modern-core v5+ store applies ALL sources. Without this
-      // gate, fr-014 ch8 (pgm7) wrongly let `aenv -> comp.outgain` push outgain
-      // 98 -> 128 (clamp) for ~3.7x extra compressor makeup, plus `lfo1 ->
-      // chorus.amount` -- the ~5x ch8 divergence vs the v3 render oracle.
-      // (DELTA_CHANMOD_NO_VOICE_SRC, flipsAt 5; the v5/v6 corpus carries such
-      // mods and stays bit-exact only because v5+ applies them.)
+      // PRIVATE and have no channel-level meaning, so v3..v5 stores skip them
+      // for channel params (fr014 @0x40fe39, fr019 @0x429900, candytron
+      // @0x41f741, kkrieger @0x449d8b: `cmp al,8; jae`). The v6 store applies
+      // ALL sources. Without this gate, fr-014 ch8 (pgm7) wrongly let `aenv ->
+      // comp.outgain` push outgain 98 -> 128 (clamp) for ~3.7x extra compressor
+      // makeup, plus `lfo1 -> chorus.amount` -- the ~5x ch8 divergence vs the
+      // v3 render oracle (DELTA_CHANMOD_NO_VOICE_SRC, flipsAt 6).
       if (instance.old(DELTA_CHANMOD_NO_VOICE_SRC) && mod->source >= 8)
         continue;
 

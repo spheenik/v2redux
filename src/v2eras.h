@@ -392,13 +392,17 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // candytron @0x41f96a);
                                                      // 64 in the 2004 asm
                                                      // (%define POLY 64)
-  /* DELTA_CHANMOD_NO_VOICE_SRC */ { 5, EV_ASSUMED }, // v3 fr014 + v4 fr019 SKIP
-                                                     // src>=8 in channel mods
-                                                     // (`cmp al,8; jae`); modern-
-                                                     // core v5+ applies all. v5
-                                                     // build-date proxy (early-v5
-                                                     // old-core unrepresentable),
-                                                     // like the osc/player rows.
+  /* DELTA_CHANMOD_NO_VOICE_SRC */ { 6, EV_PROVEN }, // PROVEN old through v5:
+                                                     // v3 fr014, v4 fr019, v5
+                                                     // candytron (@0x41f741),
+                                                     // kkrieger (@0x449d8b),
+                                                     // 12 dolls (@0x404192)
+                                                     // ALL skip src>=8 in
+                                                     // storeChanValues (`cmp
+                                                     // al,8; jae .next_mod`).
+                                                     // v6 (both hybrids and
+                                                     // release2004) added the
+                                                     // voice-private handler.
   /* DELTA_NO_RONAN_CHANNEL   */ { 5, EV_ASSUMED }, // v0 PROVEN: NO ch15->Ronan
                                                      // routing (fr08 C1 oracle
                                                      // bit-exact with Ronan off;
@@ -493,10 +497,10 @@ static_assert(voicePoolSize(0) == 16, "v0 pool is 16 (fr08)");
 static_assert(voicePoolSize(1) == 16, "v1 pool is 16 (flybye)");
 static_assert(voicePoolSize(5) == 32, "v5 pool is 32 (fr-022 AND candytron)");
 static_assert(voicePoolSize(6) == 64, "v6 pool is 64 (synth.asm)");
-// channel mod source filter: v3/v4 skip voice-private sources, v5+ apply all
+// channel mod source filter: v3..v5 skip voice-private sources, v6 applies all
 static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 3), "v3 channel mods skip src>=8 (fr014)");
 static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 4), "v4 channel mods skip src>=8 (fr019)");
-static_assert(!oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 5), "v5+ channel mods apply all sources");
+static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 5), "v5 channel mods skip src>=8 (candytron/kkrieger)");
 static_assert(!oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 6), "v6 channel mods apply all sources");
 #endif
 
@@ -632,13 +636,19 @@ namespace eras {
   //                          (rational, coeffs 0x8080c8..0x808110, `fdiv`, no
   //                          `fpatan`; the two native fpatan in the synth are
   //                          the era-independent pi/4 const + set-time odGain2).
+  //   CRUSHER_SPLIT_GAIN1 -> New : gain1 folded into crush1 at set (verified in
+  //                          12 dolls @0x402f7d and all 59 v5 fastsin binaries).
+  //   CC6_HICUT     -> New : ch15 CC6 master-hicut hack already removed in all
+  //                          59 v5 kkrieger2004/Werkkzeug1 binaries.
   // Everything else stays v5: NO_DCOFFSET old (no 2^-18 bias in the synth
-  // render), POLY_32 old (pool 32). So NOT a v6 engine -- forcing v6 would
-  // wrongly inject the DC bias and grow the pool to 64. See ACCURACY-LOOSE-
-  // ENDS.md sec.10.
+  // render), POLY_32 old (pool 32), CHANMOD_NO_VOICE_SRC old (skip src>=8).
+  // So NOT a v6 engine -- forcing v6 would wrongly inject the DC bias and grow
+  // the pool to 64. See ACCURACY-LOOSE-ENDS.md sec.10.
   inline constexpr Era kkrieger2004 = Era::v(5)
-                                        .with(DELTA_NATIVE_FSIN,   Era::New)
-                                        .with(DELTA_NATIVE_FPATAN, Era::New);
+                                        .with(DELTA_NATIVE_FSIN,        Era::New)
+                                        .with(DELTA_NATIVE_FPATAN,      Era::New)
+                                        .with(DELTA_CRUSHER_SPLIT_GAIN1, Era::New)
+                                        .with(DELTA_CC6_HICUT,          Era::New);
 
   // Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff (2005-2008):
   // a format-v6 file rendered by an intermediate v6 hybrid engine (pre-Moog,
@@ -671,6 +681,9 @@ namespace eras {
 }
 
 #if V2_VER_MIN == 0 && V2_VER_MAX == 6
+static_assert(!eras::kkrieger2004.old(DELTA_CRUSHER_SPLIT_GAIN1), "kkrieger2004 folds crusher gain1");
+static_assert(!eras::kkrieger2004.old(DELTA_CC6_HICUT), "kkrieger2004 dropped ch15 CC6 hicut");
+static_assert(eras::kkrieger2004.old(DELTA_CHANMOD_NO_VOICE_SRC), "kkrieger2004 skips src>=8 chan mods");
 static_assert(eras::werkkzeug3.poolSize() == 32, "werkkzeug3 pool is 32");
 static_assert(eras::werkkzeug3.old(DELTA_NO_MOOG), "werkkzeug3 has no moog");
 static_assert(eras::werkkzeug3.old(DELTA_NO_VOICE_DCF), "werkkzeug3 has no voice DCF");
