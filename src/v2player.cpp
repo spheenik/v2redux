@@ -77,7 +77,7 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
 
   // resolve Auto to the detected format version; otherwise honor the caller's
   // era (base already validated above).
-  im->era = era.isAuto() ? Era::v(detectedVersion_) : era;
+  im->era = era.isAuto() ? Era::v(detectedVersion_).withHostFpu(era.hostFpu) : era;
 
   // the loader's canonical copy is ours; V2MPlayer keeps pointers into it
   // for the song's lifetime

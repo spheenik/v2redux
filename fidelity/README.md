@@ -18,16 +18,29 @@ fidelity regression.
     cmake --build build --target v2redux
     python3 fidelity/sweep.py                  # nonzero exit if any song fails
 
-Expected (2026-06-22, after the ch15 fix):
+The default `--secs` is 40 (quick gate, run by ctest). The full check is
 
-| song | era | corr | note |
+    python3 fidelity/sweep.py --secs 240
+
+The pass rule is corr >= threshold AND max|d| <= threshold (max|d| = max abs
+sample difference over the stereo float output, full scale 1.0).
+
+The oracle harnesses now load the demo's own x87 control word
+(`oracle_load_host_cw` in `fr_public/v2/v2m/toolkit/oracle.h`; override with env
+`V2_HOST_CW`, hex, e.g. `0x037f`), and `portrender` applies the matching traced
+host mode (`Era::withHostFpu`): candytron/kkrieger2004 = PC24_DOWN,
+fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST.
+
+Expected at 240 s (demo-CW oracles, traced host modes):
+
+| song | era | max\|d\| | note |
 |---|---|---|---|
-| fr08 | v0 | ~1.0 (bit-exact) | the ch15 fix |
-| flybye | v1 | ~1.0 (bit-exact) | |
-| fr014 | v3 | 0.99989 | documented solved level |
-| fr019 | v4 | ~1.0 | ε-floor |
-| candytron | v5 | ~0.9997 | known Ronan aspiration-noise residual |
-| kkrieger | v5 | 0.99998 | rendered with the `kkrieger2004` era (FM float); under Auto it diverges (known, format-ungateable FM-phase issue) |
+| fr08 | v0 | 6.1e-7 | |
+| flybye | v1 | 4.5e-5 | |
+| fr014 | v3 | 1.46e-5 | |
+| fr019 | v4 | 8.3e-5 | |
+| candytron | v5 | 1.09e-3 | Ronan aspiration-noise residual |
+| kkrieger | v5 | (loose) | `kkrieger2004` era (FM float); the full 240 s match needs PR #6 (currently corr ~0.988 at 240 s); under Auto it diverges (known, format-ungateable FM-phase issue) |
 
 Requirements: a 32-bit runtime for the oracle harnesses (`gcc-multilib` /
 `lib32-glibc`), Python 3.

@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <initializer_list>
 
 using namespace v2redux;
 
@@ -95,6 +96,53 @@ int main(int argc, char **argv)
         "werkkzeug3 render identical to release2004");
 #endif
   free(wk3a); free(wk3b);
+#endif
+
+  // host x87 setup mode (Era::withHostFpu): era equality, determinism per mode
+  CHECK(Era::v(5).withHostFpu(HOSTFPU_DEFAULT) == Era::v(5), "hostFpu DEFAULT != plain era");
+  CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN) != Era::v(5), "hostFpu DOWN == plain era");
+  CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN) != Era::v(5).withHostFpu(HOSTFPU_PC53_CHOP),
+        "hostFpu DOWN == CHOP");
+  CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN).with(DELTA_NO_FM_OSC, Era::New).hostFpu
+          == HOSTFPU_PC24_DOWN, "with() dropped hostFpu");
+#if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
+  for (HostFpu m : { HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP }) {
+    Player ha, hb;
+    CHECK(ha.open(data, len, Era::v(5).withHostFpu(m)) == Result::OK, "hostfpu open failed");
+    CHECK(hb.open(data, len, Era::v(5).withHostFpu(m)) == Result::OK, "hostfpu reopen failed");
+    float *ra = renderOpened(ha), *rb = renderOpened(hb);
+    CHECK(memcmp(ra, rb, sizeof(float) * 2 * kFrames) == 0,
+          "hostfpu mode %d render not deterministic", (int)m);
+    free(ra); free(rb);
+  }
+  // PC24_DOWN changes the render vs default math (v5 era; the global FX sets
+  // use the traced tables / init constants)
+  {
+    Player hd, hm;
+    CHECK(hd.open(data, len, Era::v(5)) == Result::OK, "v5 default open failed");
+    CHECK(hm.open(data, len, Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN)) == Result::OK,
+          "v5 DOWN open failed");
+    float *rd = renderOpened(hd), *rm = renderOpened(hm);
+    CHECK(memcmp(rd, rm, sizeof(float) * 2 * kFrames) != 0,
+          "PC24_DOWN render identical to default -- host mode not applied?");
+    free(rd); free(rm);
+  }
+#endif
+
+  // Auto + host mode == the explicit resolved era + host mode (hostFpu must
+  // survive Auto resolution)
+#if V2_VER_MIN <= 6 && V2_VER_MAX >= 6
+  for (HostFpu m : { HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP }) {
+    Player aa, ab;
+    CHECK(aa.open(data, len, Era::Auto().withHostFpu(m)) == Result::OK, "auto+host open failed");
+    CHECK(aa.era().hostFpu == m, "Auto resolution dropped hostFpu (mode %d)", (int)m);
+    CHECK(ab.open(data, len, Era::v(aa.fileVersion()).withHostFpu(m)) == Result::OK,
+          "explicit+host open failed");
+    float *ra = renderOpened(aa), *rb = renderOpened(ab);
+    CHECK(memcmp(ra, rb, sizeof(float) * 2 * kFrames) == 0,
+          "Auto+host render != explicit resolved era + host (mode %d)", (int)m);
+    free(ra); free(rb);
+  }
 #endif
 
   free(ref); free(same); free(data);

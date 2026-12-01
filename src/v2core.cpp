@@ -1,5 +1,6 @@
 #include "v2core.h"
 #include "v2eras.h"
+#include "v2hostfpu_tables.h"
 #include "v2math.h"
 #include <math.h>
 #include <assert.h>
@@ -703,8 +704,68 @@ struct V2Instance
   StereoSample auxabuf[MAX_FRAME_SIZE];
   StereoSample auxbbuf[MAX_FRAME_SIZE];
 
+  sInt SRsamplerate; // as passed to calcNewSampleRate (host-FPU table domain check)
+
+  // ---- host x87 setup mode (Era::hostFpu, see v2eras.h HostFpu) ------------
+  // The tables only apply at 44100 Hz and for the code variant they were traced
+  // from: PC24_DOWN = v5 "lin" variant (global reverb e carries SRfclinfreq,
+  // low-cut stage present), PC53_CHOP = pre-v5 no-lin variant (reverb e without
+  // lin, no low-cut stage). Anything else: nullptr => default math.
+  const hostfpu::Table *hostTable() const
+  {
+    if (SRsamplerate != 44100)
+      return nullptr;
+    // PC24_DOWN: the v5 build only (candytron/kkrieger): lin + low-cut present
+    // AND no master DC filter (that flips at 6, so v6 code is out of domain).
+    if (era.hostFpu == HOSTFPU_PC24_DOWN &&
+        !old(DELTA_RVB_E_FULLPREC) && !old(DELTA_NO_RVB_LOWCUT) &&
+        old(DELTA_NO_MASTER_DCF))
+      return &hostfpu::kPc24Down;
+    if (era.hostFpu == HOSTFPU_PC53_CHOP &&
+        old(DELTA_RVB_E_FULLPREC) && old(DELTA_NO_RVB_LOWCUT))
+      return &hostfpu::kPc53Chop;
+    return nullptr;
+  }
+
+  // integer parameter value 0..127 -> table index; false if outside the domain
+  static bool hostIdx(sF32 v, sInt &i)
+  {
+    if (!(v >= 0.0f && v <= 127.0f))
+      return false;
+    i = (sInt)v;
+    return (sF32)i == v;
+  }
+
+  // Recompute the sample-rate constants, then (PC24_DOWN only) override the
+  // four init constants traced from the demo's synthInit under CW 0x143f.
+  // Call after the era (incl. hostFpu) is set; idempotent.
+  void applyHostFpuConsts()
+  {
+    computeSRConsts();
+    if (SRsamplerate == 44100 && hostTable() == &hostfpu::kPc24Down)
+    {
+      SRfcobasefrq = bits2float(hostfpu::kPc24DownCobase);
+      SRfclinfreq  = bits2float(hostfpu::kPc24DownLin);
+      SRfcBoostSin = bits2float(hostfpu::kPc24DownBoostSin);
+      SRfcBoostCos = bits2float(hostfpu::kPc24DownBoostCos);
+    }
+  }
+
+  void computeSRConsts()
+  {
+    sF32 sr = (sF32)SRsamplerate;
+    sF32 recip = 1.0f / sr;
+    SRfcobasefrq = (fcoscbase * fc32bit) * recip;
+    SRfclinfreq = fcsrbase * recip;
+    // low shelving EQ (asm order: (1/sr)*fc2pi*fcboostfreq)
+    sF32 boost = recip * fc2pi * fcboostfreq;
+    SRfcBoostCos = v2_fcos(boost);   // deterministic; libm cos differs per arch
+    SRfcBoostSin = v2_fsin(boost);
+  }
+
   void calcNewSampleRate(sInt samplerate)
   {
+    SRsamplerate = samplerate;
     sF32 sr = (sF32)samplerate;
 
     // asm calcNewSampleRate computes the reciprocal 1/sr ONCE (fld1/fdiv) and
@@ -714,8 +775,7 @@ struct V2Instance
     sF32 recip = 1.0f / sr;
 
     SRfcsamplesperms = sr / 1000.0f; // (not computed by the asm; sr/1000 is fine)
-    SRfcobasefrq = (fcoscbase * fc32bit) * recip;
-    SRfclinfreq = fcsrbase * recip;
+    computeSRConsts();
     SRfcdcfilter = 1.0f - fcdcflt * recip;
 
     // frame size
@@ -723,11 +783,6 @@ struct V2Instance
     SRfciframe = 1.0f / (sF32)SRcFrameSize;
 
     assert(SRcFrameSize <= MAX_FRAME_SIZE);
-
-    // low shelving EQ (asm order: (1/sr)*fc2pi*fcboostfreq)
-    sF32 boost = recip * fc2pi * fcboostfreq;
-    SRfcBoostCos = v2_fcos(boost);   // deterministic; libm cos differs per arch
-    SRfcBoostSin = v2_fsin(boost);
   }
 };
 
@@ -2694,7 +2749,10 @@ struct V2ModDel
     memset(db[1], 0, (dbufmask + 1) * sizeof(sF32));
   }
 
-  void set(const syVModDel *para)
+  // global: true only for the synth's global (post-mix) instance, whose set
+  // runs from synthSetGlobals under the demo HOST's x87 control word
+  // (Era::hostFpu). Channel instances run in ProcessMIDI (PC24 nearest).
+  void set(const syVModDel *para, bool global = false)
   {
     wetout = (para->amount - 64.0f) / 64.0f;
     dryout = 1.0f - fabsf(wetout);
@@ -2712,6 +2770,20 @@ struct V2ModDel
     mfreq = v2_fistp(calcfreq(para->mrate * 0.0078125f) * fcmdlfomul * inst->SRfclinfreq);
     mmaxoffs = v2_fistp(para->mdepth * 0.0078125f * 1023.0f);
     mphase = 2u * (sU32)v2_fistp((para->mphase - 64.0f) * 0.0078125f * fc32bit);
+
+    if (global)
+      if (const hostfpu::Table *t = inst->hostTable())
+      {
+        sInt i;
+        if (V2Instance::hostIdx(para->mrate, i))   mfreq    = (sInt)t->mdMfreq[i];
+        if (V2Instance::hostIdx(para->mdepth, i))  mmaxoffs = t->mdMmaxoffs[i];
+        if (V2Instance::hostIdx(para->fb, i))      fbval    = bits2float(t->mdFbval[i]);
+        if (V2Instance::hostIdx(para->amount, i))
+        {
+          dryout = bits2float(t->mdDryout[i]);
+          wetout = bits2float(t->mdEffout[i]);
+        }
+      }
   }
 
   void renderAux2Main(StereoSample *dest, sInt nsamples)
@@ -2893,7 +2965,8 @@ struct V2Comp
     rmscnt = 0;
   }
 
-  void set(const syVComp *para)
+  // global: see V2ModDel::set (the sum compressor runs under the host CW).
+  void set(const syVComp *para, bool global = false)
   {
     switch ((sInt)para->mode)
     {
@@ -2932,6 +3005,23 @@ struct V2Comp
     attack = v2_exp2(-para->attack * 12.0f / 128.0f);
     // release: 5ms .. 5s
     release = v2_exp2(-para->release * 16.0f / 128.0f);
+
+    if (global)
+      if (const hostfpu::Table *t = inst->hostTable())
+      {
+        sInt i, j, k;
+        if (V2Instance::hostIdx(para->lookahead, i)) dblen   = t->cpDblen[i];
+        if (V2Instance::hostIdx(para->threshold, j))
+        {
+          invol = bits2float(t->cpInvol[j]);
+          if (para->autogain == 0.0f && V2Instance::hostIdx(para->outgain, k))
+            outvol = bits2float(hostfpu::outvol0(*t, j, k));
+        }
+        if (para->autogain != 0.0f && V2Instance::hostIdx(para->outgain, k))
+          outvol = bits2float(t->cpOutvol1[k]);
+        if (V2Instance::hostIdx(para->attack, i))  attack  = bits2float(t->cpAttack[i]);
+        if (V2Instance::hostIdx(para->release, i)) release = bits2float(t->cpRelease[i]);
+      }
 #ifndef NDEBUG
     if (getenv("V2_COMPDUMP"))
       fprintf(stderr, "[comp] mode=%.0f stereo=%.0f thresh=%.0f ratio=%.0f attack=%.0f release=%.0f outgain=%.0f autogain=%.0f -> invol=%.4f outvol=%.4f\n",
@@ -3134,7 +3224,10 @@ struct V2Reverb
     }
   }
 
-  void set(const syVReverb *para)
+  // global: see V2ModDel::set. For the global reverb, PC24_NEAREST also forces
+  // the non-FULLPREC e (as if DELTA_RVB_E_FULLPREC were New): the traced
+  // images compute e at the host's PC24 nearest, not the 2000 PC64 path.
+  void set(const syVReverb *para, bool global = false)
   {
     static const sF32 gaincdef[4] = {
       0.966384599f, 0.958186359f, 0.953783929f, 0.950933178f
@@ -3153,7 +3246,11 @@ struct V2Reverb
     // (3f6a7efb -> 3f6a7efc) and seeds the reverb-tail residual. Reproduce the
     // 2000 by computing the quotient+square in double, no SRfclinfreq. (DELTA.md)
     sF32 e;
-    if (inst->old(DELTA_RVB_E_FULLPREC))
+    // PC24_NEAREST is traced at 44100 Hz only; elsewhere default math.
+    const bool fullprec = inst->old(DELTA_RVB_E_FULLPREC) &&
+                          !(global && inst->era.hostFpu == HOSTFPU_PC24_NEAREST &&
+                            inst->SRsamplerate == 44100);
+    if (fullprec)
     {
       // The build/render runs x87 at PC=24 (-mpc32), but the 2000 reverb set
       // ran at the default PC=64, so the 64/(revtime+1) quotient is kept
@@ -3178,6 +3275,24 @@ struct V2Reverb
     damp = inst->SRfclinfreq * (para->highcut / 128.0f);
     gainin = para->vol / 128.0f;
     lowcut = inst->SRfclinfreq * sqr(sqr(para->lowcut / 128.0f));
+
+    if (global)
+      if (const hostfpu::Table *t = inst->hostTable())
+      {
+        sInt i;
+        if (V2Instance::hostIdx(para->revtime, i))
+        {
+          gainc[0] = bits2float(t->rvGainc0[i]); gainc[1] = bits2float(t->rvGainc1[i]);
+          gainc[2] = bits2float(t->rvGainc2[i]); gainc[3] = bits2float(t->rvGainc3[i]);
+          gaina[0] = bits2float(t->rvGaina0[i]); gaina[1] = bits2float(t->rvGaina1[i]);
+        }
+        if (V2Instance::hostIdx(para->vol, i))     gainin = bits2float(t->rvGainin[i]);
+        if (V2Instance::hostIdx(para->highcut, i)) damp   = bits2float(t->rvDamp[i]);
+        // low-cut table exists only for the lin variant (PC24_DOWN); the PC53
+        // variant has no low-cut stage (its render skips the hpf entirely).
+        if (t == &hostfpu::kPc24Down && V2Instance::hostIdx(para->lowcut, i))
+          lowcut = bits2float(t->rvLowcut[i]);
+      }
   }
 
   void render(StereoSample *dest, sInt nsamples)
@@ -4037,12 +4152,14 @@ struct V2Synth
       globf[i] = para[i];
 
     // set
-    reverb.set(&globals.rvbparm);
-    delay.set(&globals.delparm);
+    // the three GLOBAL FX sets run under the demo host's x87 CW (Era::hostFpu);
+    // the per-channel instances use the default arguments
+    reverb.set(&globals.rvbparm, true);
+    delay.set(&globals.delparm, true);
     // sum-comp state is only read by its render (gated on the same row in
     // renderFrame); see V2Chan::set for the elimination rationale
     if (!instance.old(DELTA_NO_COMP_BOOST))
-      compr.set(&globals.cprparm);
+      compr.set(&globals.cprparm, true);
     lcfreq = sqr((globals.vlowcut + 1.0f) / 128.0f);
     hcfreq = sqr((globals.vhighcut + 1.0f) / 128.0f);
   }
@@ -4547,6 +4664,7 @@ void __stdcall synthSetGlobals(void *pthis, const void *ptr)
 static void synthApplyEra(V2Synth *syn)
 {
   V2Instance &inst = syn->instance;
+  inst.applyHostFpuConsts(); // era (hostFpu = DEFAULT here) -> default constants
   // ROOT delta (fr08-extraction/DELTA.md): the year-2000 synth ran the control
   // rate at a 256-sample frame (driver resets the frame counter to 0x100), vs
   // 128 in 2004. This single change is the root of the envelope decay/release
@@ -4571,6 +4689,16 @@ static void synthApplyEra(V2Synth *syn)
     }
 }
 
+// Host x87 setup mode (Era::hostFpu). Call after synthSetEra/SetSourceVersion
+// (which reset it to HOSTFPU_DEFAULT) and BEFORE synthSetGlobals: recomputes the
+// sample-rate constants (PC24_DOWN init constants) for the new mode.
+void __stdcall synthSetHostFpu(void *pthis, int mode)
+{
+  V2Synth *syn = (V2Synth *)pthis;
+  syn->instance.era.hostFpu = (HostFpu)mode;
+  syn->instance.applyHostFpuConsts();
+}
+
 void __stdcall synthSetSourceVersion(void *pthis, int srcver)
 {
   // era compat (see V2Instance::era). Shorthand: a plain format-version base
@@ -4585,7 +4713,8 @@ void __stdcall synthSetEra(void *pthis, int base,
 {
   // era compat (richer): the full Era coordinate, base + override masks.
   V2Synth *syn = (V2Synth *)pthis;
-  syn->instance.era = Era{ base, (uint32_t)overridden, (uint32_t)forcedNew };
+  syn->instance.era = Era{ base, (uint32_t)overridden, (uint32_t)forcedNew,
+                           HOSTFPU_DEFAULT };
   synthApplyEra(syn);
 }
 

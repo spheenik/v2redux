@@ -66,6 +66,10 @@ extern "C"
   void __stdcall synthSetEra(void *pthis, int base,
                              unsigned int overridden, unsigned int forcedNew);
 
+  // host x87 setup mode (v2redux::HostFpu as int). Call after synthSetEra and
+  // before synthSetGlobals; see v2eras.h.
+  void __stdcall synthSetHostFpu(void *pthis, int mode);
+
   // determinism knob: replaces the historical rdtsc seeding (0 = reference)
   void __stdcall synthSetSeed(void *pthis, unsigned long long seed);
 

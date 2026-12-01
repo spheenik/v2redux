@@ -169,6 +169,10 @@ void V2MPlayer::Reset()
 		// (fr08-extraction/DELTA.md)
 		if (!m_era.isAuto())
 			synthSetEra(m_synth, m_era.base, m_era.overridden, m_era.forcedNew);
+		// Auto: the raw player keeps the synth's format-version era; the host
+		// mode is applied on top and hostTable()'s domain gate decides.
+		if (m_era.hostFpu != v2redux::HOSTFPU_DEFAULT)
+			synthSetHostFpu(m_synth, (int)m_era.hostFpu);
 		if (m_seed)
 			synthSetSeed(m_synth, m_seed);
 		// synthInit zeroed the mute mask too; re-apply the interactive mute.

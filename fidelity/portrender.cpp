@@ -7,6 +7,11 @@
 // era_spec (default auto):
 //   auto | fr08 | flybye | fr014 | fr019 | candytron | kkrieger2004 |
 //   werkkzeug3 | release2004 | v0..v6
+//   The named demo profiles carry the host x87 setup mode traced from that
+//   demo image (Era::withHostFpu): candytron/kkrieger2004 = PC24_DOWN,
+//   fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST. (Applied HERE, not in
+//   the library's eras:: profiles.) Override with "+hostfpu=default|nearest|
+//   down|chop".
 //   Optionally suffixed with "+DELTA_NAME=old|new" overrides, e.g.:
 //   v6+DELTA_POLY_32=old+DELTA_NO_MOOG=old+DELTA_NO_VOICE_DCF=old
 #include "v2redux.h"
@@ -62,12 +67,12 @@ static bool findDelta(const char *s, V2Delta &out)
 
 static Era pickBaseEra(const char *name)
 {
-  if (!strcmp(name, "fr08"))         return eras::fr08;
-  if (!strcmp(name, "flybye"))       return eras::flybye;
-  if (!strcmp(name, "fr014"))        return eras::fr014;
-  if (!strcmp(name, "fr019"))        return eras::fr019;
-  if (!strcmp(name, "candytron"))    return eras::candytron;
-  if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004;
+  if (!strcmp(name, "fr08"))         return eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST);
+  if (!strcmp(name, "flybye"))       return eras::flybye.withHostFpu(HOSTFPU_PC53_CHOP);
+  if (!strcmp(name, "fr014"))        return eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP);
+  if (!strcmp(name, "fr019"))        return eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST);
+  if (!strcmp(name, "candytron"))    return eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN);
+  if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "werkkzeug3"))   return eras::werkkzeug3;
   if (!strcmp(name, "release2004"))  return eras::release2004;
   if (!strcmp(name, "auto"))         return Era::Auto();
@@ -87,6 +92,14 @@ static Era pickEra(const char *spec)
     if (!eq) { fprintf(stderr, "portrender: bad override '%s'\n", tok); exit(4); }
     *eq = '\0';
     const char *val = eq + 1;
+    if (!strcmp(tok, "hostfpu")) {
+      if      (!strcmp(val, "default")) era = era.withHostFpu(HOSTFPU_DEFAULT);
+      else if (!strcmp(val, "nearest")) era = era.withHostFpu(HOSTFPU_PC24_NEAREST);
+      else if (!strcmp(val, "down"))    era = era.withHostFpu(HOSTFPU_PC24_DOWN);
+      else if (!strcmp(val, "chop"))    era = era.withHostFpu(HOSTFPU_PC53_CHOP);
+      else { fprintf(stderr, "portrender: bad hostfpu '%s'\n", val); exit(4); }
+      continue;
+    }
     V2Delta d;
     if (!findDelta(tok, d)) { fprintf(stderr, "portrender: unknown delta '%s'\n", tok); exit(4); }
     if (!strcmp(val, "old") || !strcmp(val, "Old") || !strcmp(val, "0"))

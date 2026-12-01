@@ -11,7 +11,9 @@ regeneration steps are in fidelity/README.md.
 
 Usage:
   python3 fidelity/sweep.py [--lib build/libv2redux.a] [--secs 40]
-Exit code is nonzero if any song fails its correlation threshold.
+  python3 fidelity/sweep.py --secs 240      # the FULL check (README numbers)
+Exit code is nonzero if any song fails its correlation OR max|d| threshold.
+max|d| = max abs sample difference over the stereo float output (full scale 1.0).
 """
 import os, sys, subprocess, argparse
 import numpy as np
@@ -25,23 +27,30 @@ SR   = 44100
 # style "c2": harness <image> <v2m>    <out.f32> <secs>   (takes a v2m arg)
 SONGS = [
     dict(name="fr08",      img="fr08.bin",      orc="c1_fr08",      style="c1",
-         v2m="fr08.v2m",      era="fr08",         corr=0.9999,  note="bit-exact (ch15 fix)"),
+         v2m="fr08.v2m",      era="fr08",         corr=0.9999, maxd=3e-6,  note="bit-exact (ch15 fix)"),
     dict(name="flybye",    img="flybye.bin",    orc="c1_flybye",    style="c1",
-         v2m="flybye.v2m",    era="flybye",       corr=0.9999,  note="bit-exact"),
+         v2m="flybye.v2m",    era="flybye",       corr=0.9999, maxd=2e-4,  note="bit-exact"),
     dict(name="fr014",     img="fr014.bin",     orc="c1_fr014",     style="c1",
-         v2m="fr014.v2m",     era="fr014",        corr=0.999,   note="documented 0.99989"),
+         v2m="fr014.v2m",     era="fr014",        corr=0.999, maxd=6e-5,   note="documented 0.99989"),
     dict(name="fr019",     img="fr019.bin",     orc="c1_fr019",     style="c1",
-         v2m="fr019.v2m",     era="fr019",        corr=0.9999,  note="ε-floor"),
+         v2m="fr019.v2m",     era="fr019",        corr=0.9999, maxd=4e-4,  note="ε-floor"),
     dict(name="candytron", img="candytron.bin", orc="c2_candytron", style="c2",
-         v2m="candytron.v2m", era="candytron",    corr=0.999,   note="Ronan speech residual"),
+         v2m="candytron.v2m", era="candytron",    corr=0.999, maxd=4e-3,   note="Ronan speech residual"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
-         v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.999,   note="needs kkrieger2004 era (FM float)"),
+         v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.999, maxd=0.05,   note="needs kkrieger2004 era (FM float); full 240 s needs PR #6"),
 ]
 
 
 def read_mono(path):
     x = np.fromfile(path, dtype=np.float32)
     return x[:len(x) // 2 * 2].reshape(-1, 2).mean(axis=1)
+
+
+def max_abs_diff(path_a, path_b):
+    a = np.fromfile(path_a, dtype=np.float32)
+    b = np.fromfile(path_b, dtype=np.float32)
+    n = min(len(a), len(b))
+    return float(np.max(np.abs(a[:n] - b[:n]))) if n else 1.0
 
 
 def corr_relrms(a, b):
@@ -81,7 +90,7 @@ def main():
 
     secs = "%g" % args.secs
     fails = 0
-    print("%-10s %-8s %-9s %-9s %s" % ("song", "verdict", "corr", "rel-rms", "note"))
+    print("%-10s %-8s %-9s %-9s %-10s %s" % ("song", "verdict", "corr", "rel-rms", "max|d|", "note"))
     for s in SONGS:
         img = os.path.join(FID, "images", s["img"])
         orc = os.path.join(FID, "oracles", s["orc"])
@@ -100,10 +109,11 @@ def main():
             subprocess.run([render, v2m, pf, secs, s["era"]],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             corr, relrms = corr_relrms(read_mono(of), read_mono(pf))
-            ok = corr >= s["corr"]
+            maxd = max_abs_diff(of, pf)
+            ok = corr >= s["corr"] and maxd <= s["maxd"]
             fails += not ok
-            print("%-10s %-8s %-9.5f %-9.5f %s" % (
-                s["name"], "PASS" if ok else "FAIL", corr, relrms, s["note"]))
+            print("%-10s %-8s %-9.5f %-9.5f %-10.3g %s" % (
+                s["name"], "PASS" if ok else "FAIL", corr, relrms, maxd, s["note"]))
 
     print()
     print("FIDELITY: %s (%d/%d songs match their oracle)" % (

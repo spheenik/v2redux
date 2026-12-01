@@ -187,6 +187,12 @@ if(V2_BUILD_TESTS)
       target_link_libraries(${t} PRIVATE v2redux v2_flags)
     endif()
   endforeach()
+  # includes v2core.cpp directly (internal state), so it links only ronan.cpp
+  add_executable(hostfpucheck test/hostfpucheck.cpp src/ronan.cpp)
+  target_link_libraries(hostfpucheck PRIVATE v2_defs v2_flags)
+  target_include_directories(hostfpucheck PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  add_test(NAME hostfpucheck COMMAND hostfpucheck)
+
   if(TARGET twoinstance)
     add_test(NAME twoinstance COMMAND twoinstance
       ${V2M_DIR}/pzero_new.v2m ${V2M_DIR}/v2_zeitmaschine_new.v2m)
