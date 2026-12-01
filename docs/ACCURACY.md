@@ -20,7 +20,7 @@ rendered through that binary's *own* engine — never a converted file):
 | ver | reference binary | result |
 | --- | --- | --- |
 | **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact** (663 s, max\|d\|=0) |
-| **v1** | *flybye* (2001) | **whole-song bit-exact** |
+| **v1** | *flybye* (2001) | whole-song near-exact (max\|d\| 4.5e-5 now, ~1.5e-4 before; never literally bit-exact) |
 | v2 | — | no period binary exists anywhere; deterministic, validation-only (§4) |
 | **v3** | fr-014 *mark&sweep* (2001) | oracle-proven, ε-floor (corr 0.99989, §8) |
 | **v4** | fr-019 *poem to a horse* (2002) | oracle-proven, ε-floor (0/341 s >3%, §9) |
@@ -89,7 +89,7 @@ All seven formerly-ASSUMED rows are now resolved (data edits) — the osc-core
 trio by constant scan, the four player/render rows by disassembly. **No
 EV_ASSUMED row remains at flipsAt 1.** The follow-up render oracle
 (`c1_flybye_harness.c`) then upgraded v1 from correct-by-row to **whole-song
-bit-exact**, catching one row no static read had found: the **voice-pool
+near-exact** (max|d| ~1.5e-4, never literally bit-exact), catching one row no static read had found: the **voice-pool
 size** (16 in 2000/2001, 32 in both 2002/2003 v5 binaries, 64 in the 2004
 asm) — now `DELTA_POLY_16`/`DELTA_POLY_32` + era-bounded allocator scans
 (the 66.42 s hunt, flybye-extraction NOTES).
@@ -118,8 +118,10 @@ build-era signal the file lacks (the `v2eras.h` "model change" option) —
 deferred until/unless early-v5 files enter the corpus.
 
 **Done since:** the flybye render-harness oracle was built
-(`c1_flybye_harness.c`) and the v1 claim is now **bit-exact, whole song**
-(rel-RMS 4.0e-5, max|d| 1.5e-4, zero samples >1e-3) after the voice-pool fix.
+(`c1_flybye_harness.c`); after the voice-pool fix v1 is whole-song near-exact
+(rel-RMS 4.0e-5, max|d| 1.5e-4, zero samples >1e-3) -- never literally
+bit-exact (max|d| is 4.5e-5 with the host control word modeled, see
+"Host control word at setup time").
 
 **Update 2026-06-07 (era-gap sweep — `../v2m/era-gap-sweep-results` in memory,
 + `../v2m/brullwurfel-extraction/`):** 11 more period binaries unpacked/assayed,
@@ -159,7 +161,8 @@ chunk-invariance only proves the renderer is deterministic; it does NOT prove
 the v1–v4 era *behavior* is correct (a renderer that wrongly played everything
 at v6 would pass the same test). **v1 is now oracle-proven** (flybye, §3):
 the embedded tpinv2 (byte-identical to the repo `tpinv2.v2m`) renders
-whole-song bit-exact against the 2001 binary itself.
+whole-song against the 2001 binary itself (max|d| ~1.5e-4, now 4.5e-5; not
+literally bit-exact).
 
 **Update 2026-06-07:** the era-gap sweep surfaced **v3 (fr014, fr-022party) and
 v4 (fr019) period engines** (assayed, §3), and the brullwurfel (fr-028, v5)
@@ -292,7 +295,9 @@ channel compressor makeup from outgain 98 to 128 (the clamp) for ~3.7x extra
 gain (plus the chorus perturbation) = the ~5x ch8 blow-up. FIX:
 `DELTA_CHANMOD_NO_VOICE_SRC` (flipsAt 5) — the v3/v4 stores skip src>=8
 (`cmp al,8; jae`, fr014 @0x40fe39, fr019 @0x429900); the modern-core v5+ store
-applies all sources (bit-exact v5/v6 corpus). RESULT: whole-song v3 oracle corr
+applies all sources (CORRECTED: the v5 binaries candytron @0x41f741 and
+kkrieger @0x449d8b also skip src>=8, so v5 is OLD too; PR #6 moves flipsAt
+to 6). RESULT: whole-song v3 oracle corr
 0.947 -> 0.990, ch8 peak 3.19 -> amplitude-matched (~0.68 like the binary).
 check.py stays 3/3, release render sha unchanged. The remaining ch8 residual
 (corr ~0 on a noise channel, peaks matched) is the §7-class noise-seed phase
@@ -369,9 +374,9 @@ the channel mod-source filter was missing.
 
 **Evidence for the flip (flipsAt 5):** OLD (skip src>=8) PROVEN at v3 (fr014
 @0x40fe39) and v4 (fr019 @0x429900, same `cmp al,8; jae` after the dest-range
-`cmp al,0x39/0x52`). NEW (apply all) at the modern-core v5+ store (brullwurfel
-v5 has no such range/source check) — proven by the bit-exact v5/v6 corpus, which
-carries src>=8 channel mods and only matches if they are applied. Build-date
+`cmp al,0x39/0x52`). NEW (apply all) at the v6 store only. (CORRECTION: the earlier claim that
+v5/v6 "apply" was proven by the corpus is wrong -- candytron @0x41f741 and
+kkrieger @0x449d8b, both v5, skip src>=8; PR #6 moves flipsAt to 6.) Build-date
 proxy at v5 like the osc/player rows (an early-v5 old-core file would still
 skip). The fr014 binary IS ground truth (native v3); matched, not converted-v6.
 
@@ -650,6 +655,45 @@ the masks (cross-era overrides are unrepresentable when the other version's code
 **Residuals.** (a) the small ch7 ≈326 Hz 5th-harmonic timbre delta (the only thing between the
 *profiled* song and bit-exact). ronan is faithful and needs no change. The FM-scheme gating that
 was blocking is now closed by the Era interface above.
+
+---
+
+## Host control word at setup time
+
+The demos computed set-time values (`synthInit` sample-rate constants; the
+global reverb, mod-delay and sum compressor sets run from the demo's
+Reset -> `synthSetGlobals`) under the *host program's* x87 control word, not the
+synth's own PC24-nearest render bracket. Traced from the binaries:
+
+| demo(s) | CW | mode | confidence |
+| --- | --- | --- | --- |
+| kkrieger, candytron | 0x143f (PC24, round down) | `PC24_DOWN` | high (explicit `fldcw`) |
+| flybye, fr014 | 0x1e3f (PC53, chop) | `PC53_CHOP` | moderate-high (no CreateDevice/Reset between the `fldcw` and the final SetGlobals) |
+| fr08, fr019 | 0x007f (PC24, nearest; D3D8 default) | `PC24_NEAREST` | high for fr08, moderate for fr019 |
+
+Sensitive values: reverb gains (gainc0..3, gaina0/1, gainin, damp, lowcut),
+mod-delay (mfreq, mmaxoffs, fbval, dryout, effout), compressor (invol, attack,
+release, dblen, outvol per [threshold][outgain]) and the `synthInit` constants
+(cobase, lin, boost sin/cos; v5 code only).
+
+How the tables were obtained: each demo image's OWN set routines were called
+in-process (`toolkit/hostfpu/gt.c`, 32-bit harness) under each control word
+over the full integer parameter range, dumped, analyzed to `tbl_<demo>.json`
+and turned into `src/v2hostfpu_tables.h` by `toolkit/gen_hostfpu_tables.py`
+(20000 random vectors cross-checked, 0 mismatches). kkrieger is asserted
+identical to candytron, flybye to fr014. The `outvol0` grid is rebuilt by
+integer ops where it factors; `test/hostfpucheck` verifies a FNV-1a 64 hash of
+all 16384 entries per mode against the ground-truth JSON grid. The same dump
+shows the port's default math equals PC24 nearest exactly, except the reverb
+gains under `DELTA_RVB_E_FULLPREC`: that row matched the oracle harness's
+default CW (PC64), not a real host, and stays for default mode.
+
+Documented limits:
+- kkrieger's loop restart re-runs setup on the sound thread under CW 0x027f;
+  the second loop therefore uses the default constants (not modeled).
+- The int16 output conversion uses the host control word (outside the float
+  output the port renders).
+- Ronan init constants are not modeled.
 
 ---
 

@@ -7,6 +7,13 @@ rounding. The portable engine exploits this: **plain `float` arithmetic is
 bit-exact to the original, op for op** — as long as nothing adds or removes
 precision behind our back. These are the rules that keep it that way.
 
+Scope of that statement: it is true for the render path and `ProcessMIDI`
+(the synth sets PC24 nearest itself there). For *set-time* code (`synthInit`,
+`synthSetGlobals`) it holds only when the demo host ran PC24 nearest; the
+original set-time math ran under the host program's own control word, and
+other words (PC24 round-down, PC53 chop) are modeled by the `HostFpu` tables
+(`Era::withHostFpu`, ACCURACY.md "Host control word at setup time").
+
 ## Build flags (enforced by CMakeLists.txt)
 
 - `-ffp-contract=off` — no FMA contraction. An FMA skips one rounding step and

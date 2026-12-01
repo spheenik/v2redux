@@ -77,7 +77,7 @@ validation — ground truth is always the genuine embedded song at its native er
 | version | reference binary | fidelity |
 | --- | --- | --- |
 | **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact** (663 s, max\|d\| = 0) |
-| **v1** | *flybye* (2001) | **whole-song bit-exact** |
+| **v1** | *flybye* (2001) | whole-song, near-exact (max\|d\| 4.5e-5 vs the oracle under the host control word; was ~1.5e-4 before; never literally bit-exact) |
 | v2 | — | no period binary *or file* exists anywhere; renders deterministically at native-era behaviour, but era-correctness is **unprovable** until a v2 file surfaces (the farbomat lead carved as v3 — see ACCURACY.md §4) |
 | **v3** | fr-014 *mark & sweep* (2001); also fr-022 party, *farbomat* | oracle-proven, ε-floor (whole-song corr 0.99989) |
 | **v4** | fr-019 *poem to a horse* (2002) | oracle-proven, ε-floor (0 of 341 s above 3 %, rms 0.12 %) |
@@ -104,6 +104,23 @@ build wrote a file, so the caller supplies it via `Era`:
     but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,
     OSC-only keysync, and no SVF `-fcdcoffset` undo (compose with
     `.with(DELTA_NO_RONAN_CHANNEL, Era::Old)` for no-Ronan builds).
+- **`Era::hostFpu` / `Era::withHostFpu(HostFpu)`** (chainable, not a DELTA
+  row) models the x87 control word the *demo host* ran under while computing
+  setup-time values (`synthInit` constants and the global reverb / mod-delay /
+  sum-compressor sets). Modes:
+  - `HOSTFPU_DEFAULT` -- today's math (byte-identical to before).
+  - `HOSTFPU_PC24_NEAREST` (CW 0x007f; fr08, fr019) -- default math already
+    matches except the global reverb gains, computed as if
+    `DELTA_RVB_E_FULLPREC` were New.
+  - `HOSTFPU_PC24_DOWN` (CW 0x143f; candytron, kkrieger) -- table overrides.
+  - `HOSTFPU_PC53_CHOP` (CW 0x1e3f; flybye, fr014) -- table overrides.
+
+  Domain: 44100 Hz only; `PC24_DOWN` applies to v5 code, `PC53_CHOP` to
+  pre-v5 code; the tables touch the *global* FX instances only (per-channel
+  chorus/comp are unchanged). Outside the domain the engine falls back to
+  default math. No `eras::` profile sets `hostFpu`; callers opt in. `Era::Auto()`
+  keeps the caller's `hostFpu` while resolving the format version. See
+  ACCURACY.md "Host control word at setup time".
 - Each `eras::` entry is `constexpr` (two 32-bit masks) and folds every era gate
   at compile time.
 
@@ -140,7 +157,7 @@ oscillator phase late in a song), **not drift**. Several eras have no ε at all.
 | reference | window | result |
 | --- | --- | --- |
 | **v0** fr-08 vs the year-2000 binary | whole 663 s | **bit-exact**, max\|d\| = 0 |
-| **v1** *flybye* vs the 2001 binary | whole song | **bit-exact** |
+| **v1** *flybye* vs the 2001 binary | whole song | max\|d\| 4.5e-5 (was ~1.5e-4); never literally bit-exact |
 | **v3** fr-014 vs *mark & sweep* | whole song | corr 0.99989 (ε-floor; ch8 noise phase) |
 | **v4** fr-019 vs *poem to a horse* | whole 341 s | 0 s above 3 %, rms 0.12 % (ε-floor) |
 | **v5** *candytron* | per-channel / voice / player | **bit-exact** (DSP, voice DSP, sequencer, voice-steal) |

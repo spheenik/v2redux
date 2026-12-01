@@ -85,6 +85,16 @@ def factorable(og0, og1):
     return ok, T
 
 
+def fnv1a64(words):
+    """FNV-1a 64 over uint32 words, each as 4 little-endian bytes."""
+    h = 0xcbf29ce484222325
+    for w in words:
+        for sh in (0, 8, 16, 24):
+            h ^= (w >> sh) & 0xff
+            h = (h * 0x100000001b3) & 0xffffffffffffffff
+    return h
+
+
 def emit_set(name, d, cw, has_init):
     t = d["tables"][cw]
     o = d["outvol3d"][cw]
@@ -103,6 +113,9 @@ def emit_set(name, d, cw, has_init):
     assert len(og0) == 128 and all(len(r) == 128 for r in og0)
     assert all(r == og1[0] for r in og1), "autogain!=0 outvol depends on threshold"
     ok, T = factorable(og0, og1[0])
+    # hash of the GROUND-TRUTH grid (JSON data, not the reconstruction),
+    # [threshold][outgain] order; hostfpucheck recomputes it via outvol0()
+    gh = fnv1a64(int(v, 16) for r in og0 for v in r)
     print("%s: outvol0 factorization %s" % (name, "HOLDS (16384/16384)" if ok else "FAILS -> full grid"),
           file=sys.stderr)
     if ok:
@@ -112,11 +125,13 @@ def emit_set(name, d, cw, has_init):
         out.append("  " + arr([ "%08x" % v for v in T]) + ",\n")
         out.append("  // cpOutvol1[outgain], autogain != 0\n  " + arr(og1[0]) + ",\n")
         out.append("  nullptr,\n")
+        out.append("  0x%016xull,  // FNV-1a64 of the 16384 ground-truth outvol0 words\n" % gh)
         grid = ""
     else:
         out.append("  {0},  // cpThr unused (full grid kept)\n")
         out.append("  // cpOutvol1[outgain], autogain != 0\n  " + arr(og1[0]) + ",\n")
         out.append("  %s,\n" % (name + "Outvol0"))
+        out.append("  0x%016xull,  // FNV-1a64 of the 16384 ground-truth outvol0 words\n" % gh)
         g = ["inline constexpr uint32_t %sOutvol0[128][128] = {  // [threshold][outgain], autogain == 0\n" % name]
         for r in og0:
             g.append(arr(r, 16).replace("{\n", "{\n  ", 1) + ",\n")
@@ -193,7 +208,8 @@ struct Table {
         hdr.append("  uint32_t %s[128];\n" % cf)
     hdr.append("  uint32_t cpThr[128];     // outvol, autogain == 0, at outgain 64 (factored sets)\n")
     hdr.append("  uint32_t cpOutvol1[128]; // [outgain], autogain != 0\n")
-    hdr.append("  const uint32_t (*cpOutvol0Full)[128]; // [threshold][outgain] grid, or nullptr if factored\n};\n\n")
+    hdr.append("  const uint32_t (*cpOutvol0Full)[128]; // [threshold][outgain] grid, or nullptr if factored\n")
+    hdr.append("  uint64_t cpOutvol0Hash; // FNV-1a 64 (4 LE bytes/word) of the ground-truth outvol0[threshold][outgain] grid\n};\n\n")
     hdr.append(OUTVOL0_FN)
     hdr.append("// PC24_DOWN init constants (synthInit / calcNewSampleRate), CW 0x143f.\n")
     hdr.append("inline constexpr uint32_t kPc24DownCobase = %s;\n" % hexv(init[0]))

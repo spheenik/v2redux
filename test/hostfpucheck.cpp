@@ -64,6 +64,20 @@ static void checkTable(const hostfpu::Table &T, int base, HostFpu m, bool lowcut
   }
 }
 
+// FNV-1a 64 over the full [threshold][outgain] outvol0 grid as seen through the
+// accessor the port uses; must equal the hash of the ground-truth JSON grid.
+static void checkOutvol0Hash(const char *name, const hostfpu::Table &T)
+{
+  uint64_t h = 0xcbf29ce484222325ull;
+  for (int j = 0; j < 128; j++)
+    for (int k = 0; k < 128; k++) {
+      uint32_t w = hostfpu::outvol0(T, j, k);
+      for (int sh = 0; sh < 32; sh += 8) { h ^= (w >> sh) & 0xffu; h *= 0x100000001b3ull; }
+    }
+  CHECK(h == T.cpOutvol0Hash, "%s outvol0 full-grid hash %016llx != %016llx", name,
+        (unsigned long long)h, (unsigned long long)T.cpOutvol0Hash);
+}
+
 // ---- golden values: copied from the ground-truth JSONs (NOT the header) -------
 // gt/tbl_candytron.json (CW 143f) -> PC24_DOWN; gt/tbl_fr014.json (CW 1e3f) ->
 // PC53_CHOP. Key paths: tables[cw][<word>]["values"][<param>] and
@@ -167,6 +181,9 @@ int main()
   checkTable(hostfpu::kPc24Down, 5, HOSTFPU_PC24_DOWN, true);
   checkTable(hostfpu::kPc53Chop, 3, HOSTFPU_PC53_CHOP, false);
   checkTable(hostfpu::kPc53Chop, 1, HOSTFPU_PC53_CHOP, false);
+
+  checkOutvol0Hash("PC24_DOWN", hostfpu::kPc24Down);
+  checkOutvol0Hash("PC53_CHOP", hostfpu::kPc53Chop);
 
   checkGolden(kGoldDown, 5, HOSTFPU_PC24_DOWN, true);
   checkGolden(kGoldChop, 3, HOSTFPU_PC53_CHOP, false);

@@ -42,6 +42,7 @@ struct Table {
   uint32_t cpThr[128];     // outvol, autogain == 0, at outgain 64 (factored sets)
   uint32_t cpOutvol1[128]; // [outgain], autogain != 0
   const uint32_t (*cpOutvol0Full)[128]; // [threshold][outgain] grid, or nullptr if factored
+  uint64_t cpOutvol0Hash; // FNV-1a 64 (4 LE bytes/word) of the ground-truth outvol0[threshold][outgain] grid
 };
 
 // comp outvol for autogain == 0 at (threshold j, outgain k). Where the traced
@@ -455,6 +456,7 @@ inline constexpr Table kPc24Down = {
     0x413504f3u, 0x413d08a3u, 0x4145672au, 0x414e248cu, 0x415744fcu, 0x4160ccdeu, 0x416ac0c6u, 0x4175257du,
   },
   nullptr,
+  0x63c7a6a851e96865ull,  // FNV-1a64 of the 16384 ground-truth outvol0 words
 };
 
 inline constexpr uint32_t kPc53ChopOutvol0[128][128] = {  // [threshold][outgain], autogain == 0
@@ -2087,6 +2089,7 @@ inline constexpr Table kPc53Chop = {
     0x413504f3u, 0x413d08a3u, 0x4145672au, 0x414e248cu, 0x415744fcu, 0x4160ccdeu, 0x416ac0c6u, 0x4175257du,
   },
   kPc53ChopOutvol0,
+  0xd526d45c434c56e5ull,  // FNV-1a64 of the 16384 ground-truth outvol0 words
 };
 
 }  // namespace hostfpu
