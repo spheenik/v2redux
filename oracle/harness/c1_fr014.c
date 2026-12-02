@@ -10,8 +10,8 @@
 // Build (32-bit, no-pie so 0x400000 is free; the synth sets its own x87 CW):
 //   gcc -m32 -no-pie -O0 c1_fr014_harness.c -o c1_fr014_harness
 // Run:
-//   ../depack/era unpack 'mark&sweep.exe' /tmp/erascan_recon/fr014/unpacked.bin
-//   ./c1_fr014_harness /tmp/erascan_recon/fr014/unpacked.bin out.f32 4096 40
+//   ../depack/era unpack 'mark&sweep.exe' fidelity/images/fr014.bin
+//   ./c1_fr014_harness fidelity/images/fr014.bin out.f32 4096 40
 //
 // Entry points (located by disasm; structurally fr08/flybye-like):
 //   OpenV2M     @0x40d93d  (v2m ptr) -- parses header -> player globals

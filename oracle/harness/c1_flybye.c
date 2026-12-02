@@ -9,8 +9,8 @@
 // Build (32-bit, no-pie so 0x400000 is free; the synth sets its own x87 CW):
 //   gcc -m32 -no-pie -O0 c1_flybye_harness.c -o c1_flybye_harness
 // Run:
-//   ../depack/era unpack flybye.exe /tmp/fr013/unpacked.bin   # once
-//   ./c1_flybye_harness /tmp/fr013/unpacked.bin out.f32 4096 200
+//   ../depack/era unpack flybye.exe fidelity/images/flybye.bin   # once
+//   ./c1_flybye_harness fidelity/images/flybye.bin out.f32 4096 200
 //
 // Entry points (flybye-extraction/NOTES.md; addresses are byte-identical in
 // structure to fr08, only data/call targets differ):

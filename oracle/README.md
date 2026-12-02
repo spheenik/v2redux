@@ -1,0 +1,106 @@
+# oracle/ -- the demos' own V2 synths as ground truth
+
+Each oracle is a small 32-bit Linux program that maps a period demo's depacked
+image at its original virtual address and calls the demo's **genuine** 2000-2004
+synth/player code in-process (the harness replays the demo's player glue:
+Reset, MIDI tick, render). Whatever it renders is by definition what that
+build of V2 sounded like. `fidelity/sweep.py` compares the port against these
+renderings.
+
+The demo images and the built harness binaries are third-party code/derived
+from it, so they are **not committed** (`fidelity/images/`, `fidelity/oracles/`
+are gitignored). Both are fully regenerable from the original demo zips.
+
+## Requirements
+
+- 32-bit toolchain: `gcc -m32` that can link (Debian/Ubuntu `gcc-multilib`;
+  Arch `lib32-glibc` + multilib gcc). `build.sh` checks and says so.
+- python3 + `unicorn` (`pip install unicorn`; tested 2.1.4) for the depackers,
+  `unzip`. numpy for `fidelity/sweep.py`.
+- The demo zips (see `SOURCES.md` for exact files, sha256, origin).
+
+## Layout
+
+| path | what |
+|---|---|
+| `oracle.h` | shared scaffold: mmap image at its base, SEGV-safe stubs, rdtsc patching, live taps, host x87 CW loader |
+| `harness/c1_{fr08,flybye,fr014,fr019}.c` | one harness per year-2000..2002 demo |
+| `harness/c2_candytron.c`, `harness/c3_brullwurfel.c` | candytron (v5), brullwurfel (v5 musicdisk) |
+| `v5_oracle.c` | generic v5 harness; `build.sh` builds it as `kkrieger` with kkrieger-beta's addresses (`-D` flags) |
+| `depack/` | static depackers (no Wine): `era` CLI (aPLib + kkrunchy via Unicorn), `kkr_unpack.py` (kkrunchy_k7), carve/disasm/tap/compare helpers |
+| `build.sh` | build all 7 harnesses |
+| `images.sh` | regenerate all images from the zips |
+| `SOURCES.md` | zip provenance and sha256 |
+
+## Get the images
+
+    oracle/images.sh                       # zips from ~/downloads -> fidelity/images/*.bin
+    ZIPDIR=/path/to/zips oracle/images.sh [outdir]
+
+It unpacks fr08, flybye, fr014, fr019, candytron, brullwurfel with
+`depack/era unpack` and kkrieger with `depack/kkr_unpack.py` (kkrieger-beta's
+kkrunchy_k7 needs its import loop stubbed so the split-stream un-filter runs;
+image base is **0x7c0000**, all others 0x400000). Expected md5:
+
+    fr08 2c1ebe7e...  flybye 8518a9df...  fr014 7a58590e...  fr019 88742368...
+    candytron 02a860c3...  kkrieger 6048eeca...  brullwurfel a2952d63...
+
+(`stub stop: ...` lines from `era unpack` are the normal end of the packer stub.)
+
+## Build
+
+    oracle/build.sh [outdir]       # default fidelity/oracles; or env ORACLE_OUT
+
+Produces `c1_fr08 c1_flybye c1_fr014 c1_fr019 c2_candytron c3_brullwurfel kkrieger`.
+
+## Run (invocation styles)
+
+    c1_<song>     <image> <out.f32> <chunk> <secs>     # carves the v2m embedded in the image
+    c2_candytron  <image> <song.v2m> <out.f32> <secs>
+    kkrieger      <image> <song.v2m> <out.f32> <secs>
+    c3_brullwurfel <image> <song.v2m> <out.f32> [secs]
+
+Output is interleaved stereo float32 at 44100 Hz. v2m files are in
+`corpus/embedded/`. `python3 fidelity/sweep.py` drives all of them (brullwurfel
+is not in the sweep; it is a v5 cross-check only). Debug env vars are documented
+at the top of each harness (`C3_SOLO`, `C3_VOICES`, `KK_*`, `V2_CHANPARM`, ...).
+
+## Host x87 control word
+
+Set-time code (`synthInit`/`synthSetGlobals`) runs under the demo host's FPU
+control word, not Linux's default 0x037f (PC64). Harnesses call
+`oracle_load_host_cw(default, tag)` before the first call into the image:
+
+| harness | CW | mode |
+|---|---|---|
+| kkrieger, c2_candytron | 0x143f | PC24, round down |
+| c1_flybye, c1_fr014 | 0x1e3f | PC53, chop |
+| c1_fr08, c1_fr019 | 0x007f | PC24, nearest |
+| c3_brullwurfel | not loaded | process default 0x037f; brullwurfel's host CW was never traced |
+
+Override with env `V2_HOST_CW` (hex), e.g. `V2_HOST_CW=0x037f` for the old
+PC64 behaviour. Evidence: `docs/ACCURACY.md`, "Host control word at setup time".
+The port's matching modes are `Era::withHostFpu` (`src/v2hostfpu_tables.h`).
+
+## Adding a new demo harness
+
+1. Get the zip, add it to `SOURCES.md` (sha256), add a row to `images.sh`
+   (or `kkr_unpack.py` style if `era unpack` stops early); check the image
+   with `era carve` / `era assay`.
+2. Carve the embedded v2m into `corpus/embedded/<song>.v2m`
+   (`era carve <image> --extract I --out ...`) and record it in
+   `corpus/embedded/PROVENANCE.md`.
+3. Find the host CW in the disassembly (`era disasm`): the last `fldcw`
+   before the demo's `synthSetGlobals`, with no D3D `CreateDevice`/`Reset`
+   in between. Note it in `docs/ACCURACY.md`.
+4. Write `harness/<name>.c` on `oracle.h`: locate synthInit / ProcessMIDI /
+   SetGlobals / Render and the rdtsc seed sites by disasm, replay any demo
+   globals the skipped wrapper would have set (brullwurfel: `[0x55ee71]=0.25`),
+   call `oracle_load_host_cw`. For a v5 demo, prefer `v5_oracle.c` with
+   `-D` addresses (see the kkrieger line in `build.sh`). Add to `build.sh`.
+5. Add a row to `fidelity/sweep.py` (`SONGS`, thresholds, era), add the era
+   to the port if new, render, compare, and record the baseline in
+   `fidelity/README.md`.
+
+`toolkit/` still holds the earlier copies of the depackers and `oracle.h`
+(used by the era-table generator); `oracle/` is the maintained home.

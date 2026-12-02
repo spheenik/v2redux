@@ -25,9 +25,9 @@ The default `--secs` is 40 (quick gate, run by ctest). The full check is
 The pass rule is corr >= threshold AND max|d| <= threshold (max|d| = max abs
 sample difference over the stereo float output, full scale 1.0).
 
-The oracle harnesses now load the demo's own x87 control word
-(`oracle_load_host_cw` in `fr_public/v2/v2m/toolkit/oracle.h`; override with env
-`V2_HOST_CW`, hex, e.g. `0x037f`), and `portrender` applies the matching traced
+The oracle harnesses load the demo's own x87 control word
+(`oracle_load_host_cw` in `oracle/oracle.h`; override with env `V2_HOST_CW`, hex,
+e.g. `0x037f`), and `portrender` applies the matching traced
 host mode (`Era::withHostFpu`; `Era::Auto()` also picks it up for these corpus files via `v2eradb.h`): candytron/kkrieger2004 = PC24_DOWN,
 fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST.
 
@@ -43,44 +43,34 @@ Expected at 240 s (demo-CW oracles, traced host modes):
 | kkrieger | v5 | 6.2e-4 | `kkrieger2004` era (FM float); `Era::Auto()` resolves this file to it (+PC24_DOWN) via the hash DB |
 
 Requirements: a 32-bit runtime for the oracle harnesses (`gcc-multilib` /
-`lib32-glibc`), Python 3.
+`lib32-glibc`), Python 3 with numpy, and `unicorn` for the image depack. Full
+details: `oracle/README.md`.
 
 ## Vendored binaries (gitignored)
 
-`images/<song>.bin` — the depacked period demo image (loaded at base 0x400000).
-`oracles/<song>` — the oracle harness that drives that image's genuine 2000-2004
-synth. Both are third-party demo code → **not committed**, but fully regenerable.
+`images/<song>.bin` -- the depacked period demo image (loaded at base 0x400000;
+kkrieger at 0x7c0000).
+`oracles/<song>` -- the oracle harness that drives that image's genuine 2000-2004
+synth. Both are third-party demo code -> **not committed**, but fully regenerable
+from the original demo zips (`oracle/SOURCES.md`).
 
-### Regenerate the images
+    oracle/images.sh      # zips in ~/downloads (or env ZIPDIR) -> fidelity/images/
+    oracle/build.sh       # -> fidelity/oracles/
 
-The depack is static (no Wine) via the `era` toolkit. Source demo .exe files
-live in `~/downloads/` (provenance: `fr_public/v2/v2m/era-hunt-manifest.md`);
-candytron/kkrieger images are also in their `fr_public/v2/v2m/*-extraction/`
-dirs.
+`images.sh` unpacks fr08/flybye/fr014/fr019/candytron with `oracle/depack/era
+unpack` and kkrieger with `oracle/depack/kkr_unpack.py` (also brullwurfel, which
+the sweep does not use). Needs python3 + `unicorn`.
 
-    ERA=…/fr_public/v2/v2m/toolkit/era
-    unzip -o ~/downloads/fr08_final.zip   # -> fr08v101.exe
-    $ERA unpack fr08v101.exe fidelity/images/fr08.bin     # md5 2c1ebe7e…
-    # flybye=fr013_unoff.zip, fr014.zip, fr019_party.zip similarly
-
-| song | image src | source zip (~/downloads) |
+| song | source zip | exe |
 |---|---|---|
-| fr08 | era unpack | fr08_final.zip (fr08v101.exe) |
-| flybye | era unpack | fr013_unoff.zip (flybye.exe) |
-| fr014 | era unpack | fr014.zip (mark&sweep.exe) |
-| fr019 | era unpack | fr019_party.zip (fr-019-party-b.exe) |
-| candytron | copy | fr_public/.../candytron-extraction/unpacked.bin |
-| kkrieger | copy | fr_public/.../kkrieger-extraction/unpacked_fixed.bin |
-
-### Regenerate the harnesses
-
-Sources live in `fr_public/v2/v2m/<song>-extraction/` (and
-`fr_public/v2/validate/c1_fr08_harness.c`). All 32-bit, no-pie:
-
-    gcc -m32 -no-pie -O0 c1_fr08_harness.c -o fidelity/oracles/c1_fr08
-    # flybye/fr014/fr019 the same; candytron c2_oracle.c, kkrieger oracle.
+| fr08 | fr08_final.zip | fr08v101.exe |
+| flybye | fr013_unoff.zip | flybye.exe |
+| fr014 | fr014.zip | mark&sweep.exe |
+| fr019 | fr019_party.zip | fr-019-party-b.exe |
+| candytron | fr-030_candytron_final.zip | fr030-candytron-final-101.exe |
+| kkrieger | kkrieger-beta.zip | pno0001.exe (kkr_unpack.py) |
 
 Harness invocation styles (encoded in sweep.py): the `c1_*` harnesses carve the
 v2m embedded in the image (`<harness> <image> <out.f32> <chunk> <secs>`);
 `c2_candytron` and `kkrieger` take a v2m argument
-(`<harness> <image> <v2m> <out.f32> <secs>`).
+(`<harness> <image> <v2m> <out.f32> <secs>`). See `oracle/README.md`.

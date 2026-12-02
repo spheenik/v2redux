@@ -12,8 +12,8 @@
 // Build (32-bit, no-pie so 0x400000 is free; the synth sets its own x87 CW):
 //   gcc -m32 -no-pie -O0 c1_fr019_harness.c -o c1_fr019_harness
 // Run:
-//   ../depack/era unpack 'fr-019-party-b.exe' /tmp/fr019_unpacked.bin
-//   ./c1_fr019_harness /tmp/fr019_unpacked.bin out.f32 4096 120
+//   ../depack/era unpack 'fr-019-party-b.exe' fidelity/images/fr019.bin
+//   ./c1_fr019_harness fidelity/images/fr019.bin out.f32 4096 120
 //
 // Entry points (located by disasm; signature-matched against fr014's known
 // V2MPlayer methods -- see the extraction notes / git log):

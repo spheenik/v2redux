@@ -12,7 +12,7 @@
 //   gcc -m32 -no-pie -O0 c1_fr08_harness.c -o c1_fr08_harness
 // Run:
 //   ./c1_fr08_harness [image] [out.f32] [chunk_samples] [max_seconds]
-//   ./c1_fr08_harness /tmp/fr08/unpacked.bin /tmp/fr08/c1_fr08.f32 4096 800
+//   ./c1_fr08_harness fidelity/images/fr08.bin out.f32 4096 800
 //
 // Milestone 1 (done): load + patch + OpenV2M + dump the parsed v2m header.
 // Milestone 2 (this): drive the period render path and write the whole song as

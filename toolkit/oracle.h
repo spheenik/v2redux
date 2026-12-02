@@ -133,7 +133,7 @@ static int oracle_write_f32(const char *path, const float *buf, size_t frames)
 // and `if(getenv("X")){fopen;...fwrite;...}` boilerplate.
 //
 // Example -- tap channel 7's oscillator buffer each render chunk:
-//   oracle_tap osc = oracle_tap_open("C1_OSC", "/tmp/ch7.osc");
+//   oracle_tap osc = oracle_tap_open("C1_OSC", "ch7.osc");
 //   ... per chunk: oracle_tap_f32(&osc, oracle_buf(VA_OSCBUF), n);
 //   oracle_tap_close(&osc);
 // Example -- a scalar state probe via a workspace pointer (the RTAP idiom):

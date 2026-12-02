@@ -235,7 +235,7 @@ channel is bit-exact at ~2e-9 or silent in the first 60 s). ch1 is silent until
 ~36 s, then diverges from its very first sample — *not* an accumulating drift.
 
 **2. Three-way oracle (the decisive test).** Rendering song1 ch1 through
-candytron's OWN engine too (`c2_oracle_solo` + `/tmp/candytron/unpacked.bin`):
+candytron's OWN engine too (`c2_candytron` + `fidelity/images/candytron.bin`):
 
 | pair | peak A / B | rms-diff | verdict |
 | --- | --- | --- | --- |
@@ -280,9 +280,8 @@ Tooling added this session: `C3_SOLO` in `c3_oracle.c` (mirrors `C2_SOLO`/
 `#ifndef NDEBUG`, dumps a channel's post-mod voice config). check.py 3/3 (genuine-only).
 
 NOTE: the brullwurfel unpacked image + carved song1 live in scratch (re-unpack
-`~/downloads/fr-028.zip` via `../v2m/toolkit/era`; song1 is carve index 1). The
-candytron image re-unpacks from `~/downloads/fr-030_candytron_final.zip`
-(kkrunchy) to `/tmp/candytron/unpacked.bin`.
+`fr-028.zip` with `oracle/images.sh`; song1 is carve index 1). The
+candytron image regenerates the same way (`fr-030_candytron_final.zip`, kkrunchy).
 
 ## 8. v3 (fr014) render oracle — built; ch8 divergence SOLVED
 
@@ -509,8 +508,8 @@ RULED OUT for the big divergence: rdtsc clock (pinned), voice-steal, x87-vs-SSE
 
 **Reusable taps (committed):** `FR019_SOLO=<ch>` (binary channel solo via
 notenum-zeroing @0x448bac+ch*0x50 + re-Reset), `FR019_BUFPEAK` (output peak).
-Scratch: `era unpack ~/downloads/fr019_party.zip's fr-019-party-b.exe
-/tmp/fr019_unpacked.bin`; carve 0 = the v4 song. fr-022 party (also ms2002, v3,
+Image: `oracle/images.sh` (fr019_party.zip's fr-019-party-b.exe ->
+`fidelity/images/fr019.bin`); carve 0 = the v4 song. fr-022 party (also ms2002, v3,
 has pulse) and the fr019 pulse/oscjtab disasm are the cross-checks.
 
 ## 10. v5 corpus verification — fr-024 & fr-029 PROVEN, kkrieger blocked
