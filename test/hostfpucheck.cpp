@@ -233,6 +233,9 @@ int main()
   { Rig r(5, HOSTFPU_DEFAULT), q(5, HOSTFPU_PC53_CHOP);
     CHECK(bitsf(r.s->instance.SRfclinfreq) == 0x3f800000u, "default lin");
     CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "chop leaves consts"); }
+  { Rig r(5, HOSTFPU_DEFAULT), q(5, HOSTFPU_PC53_NEAREST);
+    CHECK(bitsf(r.s->instance.SRfclinfreq) == 0x3f800000u, "default lin");
+    CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "nearest leaves consts"); }
 
   // fallback: wrong code variant / other sample rate => identical to default math
   { Rig a(3, HOSTFPU_PC24_DOWN), b(3, HOSTFPU_DEFAULT);   // v3 era vs lin-variant tables

@@ -1,7 +1,7 @@
 // eracheck -- verify Era::Auto() resolution, built-in sha256_nospeech exception
 // table, and eras::werkkzeug3 behavior through the public Player API.
 //
-// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> [12dolls.v2m]
+// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m>
 
 #include "../src/v2redux.h"
 #include "../src/v2eradb.h"
@@ -43,8 +43,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 4 && argc != 5) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> [12dolls.v2m]\n", argv[0]);
+  if (argc != 5) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -180,7 +180,7 @@ int main(int argc, char **argv)
     CHECK(detail::resolveAutoEra(5, nonMatch, strlen(nonMatch)) == eras::kkrieger2004,
           "non-matching v5 fallback != kkrieger2004 (default host math)");
 
-    if (argc >= 5) {
+    {
       size_t d12Len = 0;
       uint8_t *d12 = loadFile(argv[4], d12Len);
       CHECK(d12 != nullptr, "failed to load %s", argv[4]);
