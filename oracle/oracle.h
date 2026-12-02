@@ -76,13 +76,25 @@ static void oracle_install_faults(void)
 
 // --- map the unpacked image at an explicit base and load it -----------------
 // Returns the number of bytes read. Exits on mmap failure.
+extern char __executable_start[];
+extern char _end[];
+
 static size_t oracle_map_image_at(const char *path, uint32_t img_base, size_t img_size)
 {
     img_size = (img_size + 4095u) & ~4095u;
-    uintptr_t self = (uintptr_t)&oracle_map_image_at;
-    if (self >= (uintptr_t)img_base && self < (uintptr_t)img_base + img_size) {
-        fprintf(stderr, "[oracle] refusing MAP_FIXED @0x%x size=0x%zx: overlaps harness code @%p\n",
-                img_base, img_size, (void *)self);
+    uint64_t map_lo = (uint64_t)img_base;
+    uint64_t map_hi = map_lo + (uint64_t)img_size;
+    uint64_t exe_lo = (uint64_t)(uintptr_t)__executable_start;
+    uint64_t exe_hi = (uint64_t)(uintptr_t)_end;
+    volatile uint8_t stack_probe = 0;
+    uint64_t sp_addr = (uint64_t)(uintptr_t)&stack_probe;
+    if ((map_lo < exe_hi && map_hi > exe_lo) ||
+        (sp_addr >= map_lo && sp_addr < map_hi)) {
+        fprintf(stderr,
+                "[oracle] refusing MAP_FIXED @0x%x size=0x%zx: overlaps harness [0x%llx..0x%llx) or stack @0x%llx\n",
+                img_base, img_size,
+                (unsigned long long)exe_lo, (unsigned long long)exe_hi,
+                (unsigned long long)sp_addr);
         _exit(1);
     }
     void *p = mmap((void *)(uintptr_t)img_base, img_size,

@@ -64,8 +64,15 @@ Produces `c1_fr08 c1_flybye c1_fr014 c1_fr019 c2_candytron c3_brullwurfel kkrieg
     generic_oracle --image <image> --v2m <song.v2m> --out <out.f32> \
                    --init 0x... --glob 0x... --midi 0x... --rend 0x... \
                    [--base 0x400000] [--map-size 0x...] [--sr-ret 8|16|20] \
-                   [--host-cw 0x027f] [--rdtsc 0x...,0x...] [--lyrics 0x...] [--secs 40]
-    python3 oracle/run_generic.py <exe_or_image> --out <out.f32> [--host-cw 0x027f] [--compare-era auto]
+                   [--host-cw 0x027f] [--rdtsc 0x...,0x...] [--patch 0xVA:hex ...] \
+                   [--lyrics 0x...] [--secs 40]
+    python3 oracle/run_generic.py <exe_or_image> --out <out.f32> [--host-cw 0x...] [--compare-era auto]
+
+**Security note:** unlike the seven corpus harnesses (which only execute
+MD5-pinned demo images at hand-verified VAs), `generic_oracle` and
+`run_generic.py` jump directly into auto-located native 32-bit x86 code from
+arbitrary `.exe` binaries in-process with the user's privileges. Only run them
+on trusted binaries or inside an isolated container/VM.
 
 Output is interleaved stereo float32 at 44100 Hz. v2m files are in
 `corpus/embedded/`. `python3 fidelity/sweep.py` drives all of them (brullwurfel

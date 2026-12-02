@@ -16,7 +16,8 @@
 //     [--base 0x400000] [--map-size 0x...] [--sr-ret 8|16|20]
 //     [--host-cw 0x027f] [--inst-size 0x300000]
 //     [--lyrics 0x...] [--lyrics-abi stdcall|eax]
-//     [--rdtsc 0x...,0x...] [--iat-alloc 0x...] [--iat-alloc2 0x...] [--iat-free 0x...]
+//     [--rdtsc 0x...,0x...] [--patch 0xVA:hexbytes ...]
+//     [--iat-alloc 0x...] [--iat-alloc2 0x...] [--iat-free 0x...]
 //     [--secs 40] [--chunk 2048]
 
 #include "oracle.h"
@@ -366,6 +367,43 @@ static u32 parse_u32(const char *s)
     return (u32)strtoul(s, NULL, 0);
 }
 
+typedef struct {
+    u32 va;
+    u8  bytes[64];
+    unsigned len;
+} BytePatch;
+
+static int parse_hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
+}
+
+static int parse_patch(const char *spec, BytePatch *out)
+{
+    const char *colon = strchr(spec, ':');
+    if (!colon || colon == spec || !colon[1]) return 0;
+    char va_buf[64];
+    size_t vlen = (size_t)(colon - spec);
+    if (vlen >= sizeof va_buf) return 0;
+    memcpy(va_buf, spec, vlen);
+    va_buf[vlen] = '\0';
+    out->va = parse_u32(va_buf);
+    const char *hex = colon + 1;
+    size_t hlen = strlen(hex);
+    if ((hlen & 1u) != 0 || hlen == 0 || hlen / 2u > sizeof out->bytes) return 0;
+    out->len = (unsigned)(hlen / 2u);
+    for (unsigned i = 0; i < out->len; i++) {
+        int hi = parse_hex_nibble(hex[2u * i]);
+        int lo = parse_hex_nibble(hex[2u * i + 1u]);
+        if (hi < 0 || lo < 0) return 0;
+        out->bytes[i] = (u8)((hi << 4) | lo);
+    }
+    return 1;
+}
+
 static void usage(const char *argv0)
 {
     fprintf(stderr,
@@ -374,7 +412,7 @@ static void usage(const char *argv0)
         "         [--base 0x400000] [--map-size 0x...] [--sr-ret 8|16|20]\n"
         "         [--host-cw 0x027f] [--inst-size 0x300000]\n"
         "         [--lyrics 0x...] [--lyrics-abi stdcall|eax]\n"
-        "         [--rdtsc 0x...,0x...]\n"
+        "         [--rdtsc 0x...,0x...] [--patch 0xVA:hexbytes ...]\n"
         "         [--iat-alloc 0x...] [--iat-alloc2 0x...] [--iat-free 0x...]\n"
         "         [--secs 40] [--chunk 2048]\n"
         "\n"
@@ -391,6 +429,8 @@ int main(int argc, char **argv)
     u32 chunk = 2048;
     u32 rdtsc_sites[128];
     unsigned rdtsc_count = 0;
+    BytePatch patches[64];
+    unsigned patch_count = 0;
     int sr_ret = 16;
     uint16_t host_cw = 0x027fu; // Win32 CRT default (PC53, round-to-nearest)
     u32 iat_alloc = 0, iat_alloc2 = 0, iat_free = 0;
@@ -435,6 +475,13 @@ int main(int argc, char **argv)
                 tok = strtok(NULL, ",");
             }
             free(copy);
+        } else if (!strcmp(argv[i], "--patch") && i + 1 < argc) {
+            const char *spec = argv[++i];
+            if (patch_count >= 64 || !parse_patch(spec, &patches[patch_count])) {
+                fprintf(stderr, "[oracle] invalid --patch '%s' (expected 0xVA:hexbytes)\n", spec);
+                return 2;
+            }
+            patch_count++;
         } else {
             fprintf(stderr, "[oracle] unknown arg: %s\n", argv[i]);
             usage(argv[0]);
@@ -469,6 +516,18 @@ int main(int argc, char **argv)
     oracle_install_faults();
     oracle_map_image_at(img_path, g_img_base, g_img_size);
     oracle_pin_rdtsc(rdtsc_sites, rdtsc_count);
+
+    for (unsigned i = 0; i < patch_count; i++) {
+        uint64_t p_lo = (uint64_t)patches[i].va;
+        uint64_t p_hi = p_lo + (uint64_t)patches[i].len;
+        if (p_lo < (uint64_t)g_img_base || p_hi > (uint64_t)g_img_base + (uint64_t)g_img_size) {
+            fprintf(stderr, "[oracle] --patch @0x%x (+%u) outside mapped image [0x%x..0x%zx)\n",
+                    patches[i].va, patches[i].len, g_img_base, (size_t)g_img_base + g_img_size);
+            return 1;
+        }
+        memcpy((void *)(uintptr_t)patches[i].va, patches[i].bytes, patches[i].len);
+        fprintf(stderr, "[oracle] patched %u byte(s) @0x%x\n", patches[i].len, patches[i].va);
+    }
 
     if (iat_alloc)  *(u32 *)(uintptr_t)iat_alloc  = (u32)(uintptr_t)&stub_alloc;
     if (iat_alloc2) *(u32 *)(uintptr_t)iat_alloc2 = (u32)(uintptr_t)&stub_ident;

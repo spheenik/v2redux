@@ -57,13 +57,42 @@ class PE:
 
 
 # packer signatures keyed on the set of section names present
-def _has_paq8l_stub(data, pe):
-    """True if a kkrunchy PE's entry stub contains kkrunchy_k7's MMX PAQ8L mixer
-    (pmulhw + paddsw), which runs DisUnFilter after the import loop."""
-    lo = max(0, pe.entry_rva - 0x400)
-    hi = min(len(data), pe.entry_rva + 0x400)
-    win = data[lo:hi]
-    return (b"\x0f\xe5" in win) and (b"\x0f\xed" in win)
+def _rva_to_off(data, pe, rva):
+    for s in pe.sections:
+        if s.va <= rva < s.va + max(s.vsize, s.rawsize):
+            off = s.raw + (rva - s.va)
+            if off < len(data):
+                return off
+    return rva if rva < len(data) else None
+
+
+def _is_kkrunchy_k7(data, pe):
+    """True if a kkrunchy PE runs a post-import stage-2 un-filter (DisUnFilter),
+    so LoadLibraryA/GetProcAddress must be stubbed for coherent code:
+      - 2006+ kkrunchy_k7 (PAQ8L MMX mixer: pmulhw + paddsw + psraw in stub section)
+      - 2004+ kkrunchy_k7 / 0.22 / 0.23a (e.g. kkrieger-beta: register-indirect
+        import loop `call [ebx]` / `call [ebx+4]` ending in `pop ebp; ret` to stage 2).
+    Early kkrunchy 0.20 (candytron, brullwurfel) uses `call [imm32]` + `jmp OEP`
+    and stays on the original un-stubbed 'kkrunchy' route (exact MD5 preserved).
+    """
+    ep_off = _rva_to_off(data, pe, pe.entry_rva)
+    if ep_off is not None:
+        win = data[ep_off:min(len(data), ep_off + 0x180)]
+        if b"\xff\x13" in win and b"\xff\x53\x04" in win and b"\x5d\xc3" in win:
+            return True
+    for s in pe.sections:
+        if s.name == "kkrunchy" and s.rawsize and s.raw < len(data):
+            sdata = data[s.raw:s.raw + s.rawsize]
+            pos = 0
+            while True:
+                q = sdata.find(b"\x0f\xe5", pos)  # pmulhw
+                if q < 0:
+                    break
+                w = sdata[max(0, q - 16):q + 16]
+                if b"\x0f\xed" in w and b"\x0f\x71" in w:  # paddsw + psraw/psrlw
+                    return True
+                pos = q + 2
+    return False
 
 
 def detect_packer(arg):
@@ -74,21 +103,12 @@ def detect_packer(arg):
     if {"rygs and", "packer."} & names == {"rygs and", "packer."}:
         return "aplib"
     if "kkrunchy" in names:
-        return "kkrunchy_k7" if _has_paq8l_stub(data, pe) else "kkrunchy"
+        return "kkrunchy_k7" if _is_kkrunchy_k7(data, pe) else "kkrunchy"
     if {"ruletool", "resultat"} & names == {"ruletool", "resultat"}:
         return "ruletool"
     if ({"UPX0", "UPX1"} <= names) or (b"UPX!" in data[:0x1000]):
         return "upx"
     return "none"
-
-
-def _rva_to_off(data, pe, rva):
-    for s in pe.sections:
-        if s.va <= rva < s.va + max(s.vsize, s.rawsize):
-            off = s.raw + (rva - s.va)
-            if off < len(data):
-                return off
-    return rva if rva < len(data) else None
 
 
 def _parse_import_slots(data, pe):

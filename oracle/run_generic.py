@@ -53,11 +53,16 @@ def load_or_unpack(path, force_unpacked=False):
 
     pe = packers.PE(data)
     packer = packers.detect_packer(data)
-    if packer == "ruletool":
-        raise NotImplementedError(
-            "ruletool/resultat packer is detect-only; pass an unpacked flat image instead"
-        )
     if packer != "none":
+        # Images dumped by `images.sh` / `era unpack` preserve the MZ header and
+        # packer section names. Detect already-unpacked flat dumps by checking for
+        # cleartext V2 synth signatures before running a depacker stub over them.
+        if locate.find_synth_cluster(data)[0] >= 4:
+            return data, pe.imagebase, max(pe.sizeofimage, len(data)), "flat"
+        if packer == "ruletool":
+            raise NotImplementedError(
+                "ruletool/resultat packer is detect-only; pass an unpacked flat image instead"
+            )
         img = packers.unpack(str(path), flat=True)
         return img, pe.imagebase, max(pe.sizeofimage, len(img)), packer
 
@@ -129,12 +134,16 @@ def main():
     ap.add_argument("--unpacked", action="store_true", help="Treat input as an already-unpacked flat image")
     ap.add_argument("--base", type=lambda s: int(s, 0), help="Override ImageBase (hex)")
     ap.add_argument("--map-size", type=lambda s: int(s, 0), help="Override mmap size (hex)")
-    ap.add_argument("--host-cw", default="0x027f",
-                    help="Host x87 CW for setup math (default: 0x027f Win32 PC53-nearest; V2_HOST_CW overrides)")
+    ap.add_argument("--host-cw", default=None,
+                    help="Host x87 CW for setup math (hex; default: auto-apply single located fldcw, else warn + 0x027f; V2_HOST_CW overrides)")
     ap.add_argument("--secs", type=float, default=40.0, help="Seconds to render (default: 40)")
     ap.add_argument("--chunk", type=int, default=2048, help="Render chunk size (default: 2048)")
     ap.add_argument("--lyrics", type=lambda s: int(s, 0), help="Override synthSetLyrics VA (hex)")
     ap.add_argument("--lyrics-abi", choices=("stdcall", "eax"), help="Override synthSetLyrics ABI")
+    ap.add_argument("--patch", action="append", default=[],
+                    help="Patch mapped image bytes before init: 0xVA:hexbytes (repeatable)")
+    ap.add_argument("--keep-ch15-ronan", action="store_true",
+                    help="Do not auto-NOP uninitialized ch15 Ronan call on v0-v4 (sr_ret=8) binaries")
     ap.add_argument("--iat-alloc", type=lambda s: int(s, 0), help="Optional GlobalAlloc IAT slot VA")
     ap.add_argument("--iat-alloc2", type=lambda s: int(s, 0), help="Optional GlobalLock IAT slot VA")
     ap.add_argument("--iat-free", type=lambda s: int(s, 0), help="Optional GlobalFree IAT slot VA")
@@ -206,6 +215,42 @@ def main():
         lyr_va = args.lyrics if args.lyrics is not None else info["synth_set_lyrics_va"]
         lyr_abi = args.lyrics_abi or info["lyrics_abi"]
 
+        # Resolve host x87 CW: explicit --host-cw > single unambiguous located fldcw > warn + 0x027f
+        if args.host_cw is not None:
+            host_cw = args.host_cw
+        else:
+            unique_cws = sorted({cw for _, cw in info["host_fldcw"]})
+            if len(unique_cws) == 1:
+                host_cw = f"{unique_cws[0]:#06x}"
+                print(f"[run_generic] auto-selected host CW {host_cw} from located fldcw", file=sys.stderr)
+            else:
+                host_cw = "0x027f"
+                if not os.environ.get("V2_HOST_CW"):
+                    detail = (
+                        "multiple distinct fldcw values: " + ", ".join(f"{c:#06x}" for c in unique_cws)
+                        if unique_cws else "no host fldcw found statically"
+                    )
+                    print(
+                        f"[run_generic] WARNING: {detail}; falling back to Win32 default {host_cw}. "
+                        "Verify the demo's actual host CW (e.g. D3D 0x007f or explicit fldcw) and pass --host-cw!",
+                        file=sys.stderr,
+                    )
+
+        patches = list(args.patch)
+        if (
+            not args.keep_ch15_ronan
+            and info["sr_ret"] == 8
+            and info["ronan_ch15_call_va"]
+            and not lyr_va
+        ):
+            rva = info["ronan_ch15_call_va"]
+            patches.append(f"{rva:#x}:9090909090")
+            print(
+                f"[run_generic] NOPing uninitialized ch15 Ronan call @{rva:#x} "
+                "(sr_ret=8, no lyrics; pass --keep-ch15-ronan to keep)",
+                file=sys.stderr,
+            )
+
         cmd = [
             args.oracle,
             "--image", str(img_path),
@@ -218,7 +263,7 @@ def main():
             "--midi", hex(info["synth_process_midi_va"]),
             "--rend", hex(info["synth_render_va"]),
             "--sr-ret", str(info["sr_ret"]),
-            "--host-cw", args.host_cw,
+            "--host-cw", host_cw,
             "--secs", str(args.secs),
             "--chunk", str(args.chunk),
         ]
@@ -228,6 +273,8 @@ def main():
             cmd += ["--lyrics", hex(lyr_va), "--lyrics-abi", lyr_abi]
         if info["rdtsc_sites"]:
             cmd += ["--rdtsc", ",".join(hex(va) for va in info["rdtsc_sites"])]
+        for pspec in patches:
+            cmd += ["--patch", pspec]
         if args.iat_alloc:
             cmd += ["--iat-alloc", hex(args.iat_alloc)]
         if args.iat_alloc2:

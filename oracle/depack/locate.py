@@ -195,15 +195,43 @@ def _find_synth_lyrics(cs, data, base, exp):
     return 0, "stdcall"
 
 
-def find_host_fldcw(data, base, synth_lo, synth_hi):
-    """Scan outside the synth span for `push imm; fldcw [esp]` or `fldcw [va]` hints.
+def _find_ronan_ch15_call(data, base, sr_va, pm_va):
+    """Locate the ch15 Ronan speech-process `call` inside synthRender, if present.
 
-    Returns a list of (va, cw_u16) tuples (sorted by VA). This is an advisory
-    hint only -- verify the active host CW against the demo's startup path.
+    Matches `cmp cl, 0xf; jne +disp8` (80 f9 0f 75 <disp>) where the 5-byte
+    instruction immediately before the jne target is `call rel32` (0xe8).
+    Early v0-v4 demos (e.g. fr08, flybye) invoke this on ch15 even when Ronan
+    was never initialized; callers can NOP the 5-byte call to match DELTA_NO_RONAN_CHANNEL.
+    """
+    if not (sr_va and pm_va and sr_va < pm_va):
+        return 0
+    s0 = max(0, sr_va - base)
+    s1 = min(len(data), pm_va - base)
+    pos = s0
+    while True:
+        q = data.find(b"\x80\xf9\x0f\x75", pos, s1)
+        if q < 0 or q + 5 > s1:
+            break
+        disp = data[q + 4]
+        tgt = q + 5 + disp
+        if 5 <= disp <= 64 and tgt <= s1 and data[tgt - 5] == 0xE8:
+            return base + tgt - 5
+        pos = q + 4
+    return 0
+
+
+def find_host_fldcw(data, base, synth_render_va, synth_glob_va):
+    """Scan outside V2's own render/MIDI fldcw brackets for constant host `fldcw` sites.
+
+    Matches:
+      - `push imm32/imm16; fldcw word ptr [esp]` (never emitted by V2 itself)
+      - `fldcw word ptr [va32]` outside [synth_render_va, synth_glob_va)
+    Returns a list of (va, cw_u16) tuples sorted by VA (advisory hint only).
     """
     hits = []
     n = len(data)
     # Pattern 1: 68 XX XX 00 00 d9 2c 24  (push imm32; fldcw word ptr [esp])
+    #            66 68 XX XX    d9 2c 24  (push imm16; fldcw word ptr [esp])
     pos = 0
     while True:
         p = data.find(b"\xd9\x2c\x24", pos)
@@ -211,8 +239,6 @@ def find_host_fldcw(data, base, synth_lo, synth_hi):
             break
         pos = p + 3
         va = base + p
-        if synth_lo <= va < synth_hi:
-            continue
         if p >= 5 and data[p - 5] == 0x68:
             cw = struct.unpack_from("<I", data, p - 4)[0]
             if (cw & ~0x1FFF) == 0 and (cw & 0x3F) == 0x3F:
@@ -222,7 +248,7 @@ def find_host_fldcw(data, base, synth_lo, synth_hi):
             if (cw & 0x3F) == 0x3F:
                 hits.append((va, cw))
 
-    # Pattern 2: d9 2d <va32> (fldcw word ptr [va32])
+    # Pattern 2: d9 2d <va32> (fldcw word ptr [va32]) outside synthRender..synthSetGlobals
     pos = 0
     while True:
         p = data.find(b"\xd9\x2d", pos)
@@ -230,7 +256,7 @@ def find_host_fldcw(data, base, synth_lo, synth_hi):
             break
         pos = p + 2
         va = base + p
-        if synth_lo <= va < synth_hi:
+        if synth_render_va and synth_glob_va and synth_render_va <= va < synth_glob_va:
             continue
         tva = struct.unpack_from("<I", data, p + 2)[0]
         if base <= tva < base + n - 2:
@@ -267,6 +293,7 @@ def locate(data, va_base=None):
         "inst_size": 0,
         "init_bss_va": 0,
         "rdtsc_sites": [],
+        "ronan_ch15_call_va": 0,
         "host_fldcw": [],
     }
     if distinct == 0:
@@ -400,10 +427,15 @@ def locate(data, va_base=None):
         synth_lo = (va_base + fa) if fa >= 0 else max(va_base, min(va_base + start_off, min_exp - 0x2400))
         synth_hi = min(va_base + size, max_exp + 0x200)
         res["rdtsc_sites"] = _find_rdtsc_sites(cs, data, va_base, synth_lo, synth_hi)
+        res["ronan_ch15_call_va"] = _find_ronan_ch15_call(
+            data, va_base, res["synth_render_va"], res["synth_process_midi_va"]
+        )
         lyr_va, lyr_abi = _find_synth_lyrics(cs, data, va_base, res)
         res["synth_set_lyrics_va"] = lyr_va
         res["lyrics_abi"] = lyr_abi
-        res["host_fldcw"] = find_host_fldcw(data, va_base, synth_lo, synth_hi)
+        res["host_fldcw"] = find_host_fldcw(
+            data, va_base, res["synth_render_va"], res["synth_set_globals_va"]
+        )
 
     return res
 
@@ -418,6 +450,8 @@ def format_report(info):
     ]
     if info["synth_set_lyrics_va"]:
         lines.append(f"  synthSetLyrics   = {info['synth_set_lyrics_va']:#x}  (abi={info['lyrics_abi']})")
+    if info["ronan_ch15_call_va"]:
+        lines.append(f"  ronan ch15 call  = {info['ronan_ch15_call_va']:#x}  (NOP 5B to gate ch15 Ronan off)")
     if info["inst_size"]:
         lines.append(f"  inst_size        = {info['inst_size']:#x}")
     if info["rdtsc_sites"]:
@@ -425,5 +459,5 @@ def format_report(info):
     if info["host_fldcw"]:
         lines.append("  host fldcw hints = " + ", ".join(f"{cw:#06x} @{va:#x}" for va, cw in info["host_fldcw"]))
     else:
-        lines.append("  host fldcw hints = (none found; Win32 default 0x027f unless D3D)")
+        lines.append("  host fldcw hints = (none detected statically; trace host CW manually -- e.g. D3D 0x007f, Win32 default 0x027f, or custom fldcw)")
     return "\n".join(lines)

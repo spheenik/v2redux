@@ -101,9 +101,11 @@ def find_v2ms(data, min_size=2000):
     zero_page = b"\x00" * 4096
     for blk in range(0, limit, 4096):
         end = min(blk + 4096, limit)
-        if end - blk == 4096 and data[blk:blk + 4096] == zero_page:
-            continue
-        for o in range(blk, end):
+        # A valid v2m starts with 32 <= timediv <= 2000 (nonzero u32), so an
+        # all-zero 4 KB page can only start a v2m in its last 3 bytes (crossing
+        # into the next page).
+        start = blk + 4093 if (end - blk == 4096 and data[blk:blk + 4096] == zero_page) else blk
+        for o in range(start, end):
             r = _try_parse(data, o)
             if r and r["size"] >= min_size:
                 hits.append(r)
