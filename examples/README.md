@@ -6,8 +6,8 @@ not part of the library and sit outside its determinism contract.
 ## v2play
 
 A real-time player/visualizer: sokol_audio output, oscilloscope, log-frequency
-spectrum, per-channel VU/polyphony strip, mute/solo, seeking, and an overlay
-(key `i`) showing which engine era was chosen and why. Source in
+spectrum, per-channel VU/polyphony strip, mute/solo, seeking, and a line of text at
+the top showing which engine era was chosen and why. Source in
 [`v2play/`](v2play/); sokol headers are vendored in `../third_party/sokol/`.
 
 Built by default as `build/v2play` (Linux needs OpenGL, X11 + Xi/Xcursor and
