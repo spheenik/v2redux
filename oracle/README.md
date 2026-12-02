@@ -64,7 +64,7 @@ Produces `c1_fr08 c1_flybye c1_fr014 c1_fr019 c2_candytron c3_brullwurfel kkrieg
     generic_oracle --image <image> --v2m <song.v2m> --out <out.f32> \
                    --init 0x... --glob 0x... --midi 0x... --rend 0x... \
                    [--base 0x400000] [--map-size 0x...] [--sr-ret 8|16|20] \
-                   [--host-cw 0x027f] [--rdtsc 0x...,0x...] [--patch 0xVA:hex ...] \
+                   [--host-cw 0x027f] [--rdtsc 0x...,0x...] [--patch 0xVA:newhex[=oldhex] ...] \
                    [--lyrics 0x...] [--secs 40]
     python3 oracle/run_generic.py <exe_or_image> --out <out.f32> [--host-cw 0x...] [--compare-era auto]
 
@@ -78,6 +78,18 @@ Output is interleaved stereo float32 at 44100 Hz. v2m files are in
 `corpus/embedded/`. `python3 fidelity/sweep.py` drives all of them (brullwurfel
 is not in the sweep; it is a v5 cross-check only). Debug env vars are documented
 at the top of each harness (`C3_SOLO`, `C3_VOICES`, `KK_*`, `V2_CHANPARM`, ...).
+
+`--patch 0xVA:newhex[=oldhex]` overwrites image bytes before init. With the
+optional `=oldhex` (same length) `generic_oracle` first compares the image bytes
+at VA and aborts with exit 2 on mismatch; `run_generic.py` always passes it for
+its automatic ch15 Ronan NOP. Address, size, `--host-cw` and `--patch` values reject trailing junk, signs
+and out-of-range input (`--secs`, `--chunk` and `--sr-ret` are parsed leniently).
+
+`run_generic.py` host-CW selection (no `--host-cw`): located `fldcw` sites whose
+PC/RC bits (`cw & 0x0f00`) agree are one class (most frequent value wins);
+conflicting classes fall back to 0x027f with a WARNING. With no `fldcw` but a
+d3d8/d3d9 reference in the image (heuristic: D3D `CreateDevice` without
+`FPU_PRESERVE`) it uses 0x007f with a NOTICE.
 
 ## Host x87 control word
 

@@ -141,7 +141,8 @@ def main():
     ap.add_argument("--lyrics", type=lambda s: int(s, 0), help="Override synthSetLyrics VA (hex)")
     ap.add_argument("--lyrics-abi", choices=("stdcall", "eax"), help="Override synthSetLyrics ABI")
     ap.add_argument("--patch", action="append", default=[],
-                    help="Patch mapped image bytes before init: 0xVA:hexbytes (repeatable)")
+                    help="Patch mapped image bytes before init: 0xVA:newhex[=expectedoldhex] (repeatable; "
+                         "generic_oracle aborts if the image bytes at VA differ from expectedoldhex)")
     ap.add_argument("--keep-ch15-ronan", action="store_true",
                     help="Do not auto-NOP uninitialized ch15 Ronan call on v0-v4 (sr_ret=8) binaries")
     ap.add_argument("--iat-alloc", type=lambda s: int(s, 0), help="Optional GlobalAlloc IAT slot VA")
@@ -166,6 +167,10 @@ def main():
     if args.map_size is not None:
         map_size = args.map_size
 
+    try:
+        raw_input = pathlib.Path(args.input).read_bytes()
+    except OSError:
+        raw_input = None
     info = locate.locate(image, va_base=img_base)
     print(f"[run_generic] input={args.input} packer={packer_label} image={len(image)} bytes", file=sys.stderr)
     print(locate.format_report(info), file=sys.stderr)
@@ -215,23 +220,25 @@ def main():
         lyr_va = args.lyrics if args.lyrics is not None else info["synth_set_lyrics_va"]
         lyr_abi = args.lyrics_abi or info["lyrics_abi"]
 
-        # Resolve host x87 CW: explicit --host-cw > single unambiguous located fldcw > warn + 0x027f
+        # Resolve host x87 CW: explicit --host-cw > located fldcw (PC/RC-class aware)
+        # > D3D heuristic 0x007f > warn + Win32 default 0x027f
         if args.host_cw is not None:
             host_cw = args.host_cw
         else:
-            unique_cws = sorted({cw for _, cw in info["host_fldcw"]})
-            if len(unique_cws) == 1:
-                host_cw = f"{unique_cws[0]:#06x}"
-                print(f"[run_generic] auto-selected host CW {host_cw} from located fldcw", file=sys.stderr)
+            cw, why = locate.choose_host_cw(info["host_fldcw"])
+            if cw is not None:
+                host_cw = f"{cw:#06x}"
+                print(f"[run_generic] auto-selected host CW {host_cw}: {why}", file=sys.stderr)
+            elif not info["host_fldcw"] and locate.imports_d3d(image, raw_input):
+                host_cw = "0x007f"
+                print("[run_generic] NOTICE: no host fldcw found but image references d3d8/d3d9; "
+                      "heuristically using 0x007f (D3D CreateDevice without FPU_PRESERVE sets PC24/nearest). "
+                      "Pass --host-cw to override.", file=sys.stderr)
             else:
                 host_cw = "0x027f"
                 if not os.environ.get("V2_HOST_CW"):
-                    detail = (
-                        "multiple distinct fldcw values: " + ", ".join(f"{c:#06x}" for c in unique_cws)
-                        if unique_cws else "no host fldcw found statically"
-                    )
                     print(
-                        f"[run_generic] WARNING: {detail}; falling back to Win32 default {host_cw}. "
+                        f"[run_generic] WARNING: {why}; falling back to Win32 default {host_cw}. "
                         "Verify the demo's actual host CW (e.g. D3D 0x007f or explicit fldcw) and pass --host-cw!",
                         file=sys.stderr,
                     )
@@ -244,7 +251,8 @@ def main():
             and not lyr_va
         ):
             rva = info["ronan_ch15_call_va"]
-            patches.append(f"{rva:#x}:9090909090")
+            old = image[rva - img_base:rva - img_base + 5]
+            patches.append(f"{rva:#x}:9090909090={old.hex()}")
             print(
                 f"[run_generic] NOPing uninitialized ch15 Ronan call @{rva:#x} "
                 "(sr_ret=8, no lyrics; pass --keep-ch15-ronan to keep)",

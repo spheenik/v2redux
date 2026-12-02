@@ -195,6 +195,9 @@ def _find_synth_lyrics(cs, data, base, exp):
     return 0, "stdcall"
 
 
+_CS = Cs(CS_ARCH_X86, CS_MODE_32)
+
+
 def _find_ronan_ch15_call(data, base, sr_va, pm_va):
     """Locate the ch15 Ronan speech-process `call` inside synthRender, if present.
 
@@ -215,7 +218,20 @@ def _find_ronan_ch15_call(data, base, sr_va, pm_va):
         disp = data[q + 4]
         tgt = q + 5 + disp
         if 5 <= disp <= 64 and tgt <= s1 and data[tgt - 5] == 0xE8:
-            return base + tgt - 5
+            # Confirm a `call rel32` really starts at tgt-5 by linear decode from the
+            # instruction after the jne (a stray 0xE8 inside another insn is rejected).
+            want = tgt - 5
+            off = q + 5
+            ok = False
+            for ins in _CS.disasm(bytes(data[off:tgt]), base + off):
+                a = ins.address - base
+                if a == want:
+                    ok = ins.mnemonic == "call" and ins.size == 5 and ins.bytes[0] == 0xE8
+                    break
+                if a > want:
+                    break
+            if ok:
+                return base + want
         pos = q + 4
     return 0
 
@@ -266,6 +282,45 @@ def find_host_fldcw(data, base, synth_render_va, synth_glob_va):
 
     hits.sort()
     return hits
+
+
+_D3D_MARKERS = (b"d3d8.dll", b"d3d9.dll", b"direct3dcreate8", b"direct3dcreate9")
+
+
+def imports_d3d(*blobs):
+    """True if any blob mentions d3d8/d3d9 (case-insensitive ASCII scan; works on
+    packed exes whose import directory is hidden, and on flat image dumps)."""
+    for b in blobs:
+        if b is None:
+            continue
+        low = bytes(b).lower()
+        if any(m in low for m in _D3D_MARKERS):
+            return True
+    return False
+
+
+def choose_host_cw(hits):
+    """Pick a host CW from located (va, cw) hits. Candidates are equivalent when
+    their PC/RC fields (cw & 0x0f00) match; within a class take the most frequent
+    value, tie -> all six exception masks set, then lowest value.
+    Returns (cw or None, reason string)."""
+    if not hits:
+        return None, "no host fldcw located"
+    classes = {}
+    for _, cw in hits:
+        classes.setdefault(cw & 0x0F00, []).append(cw)
+    if len(classes) > 1:
+        return None, "conflicting PC/RC classes: " + ", ".join(
+            f"{k:#06x}->{sorted(set(v))}" for k, v in sorted(classes.items()))
+    vals = next(iter(classes.values()))
+    counts = {}
+    for v in vals:
+        counts[v] = counts.get(v, 0) + 1
+    best = sorted(counts, key=lambda v: (-counts[v], -((v & 0x3F) == 0x3F), v))[0]
+    why = (f"all {len(vals)} located fldcw share PC/RC class {next(iter(classes)):#06x}; "
+           f"picked most frequent value {best:#06x} (x{counts[best]}; candidates "
+           + ", ".join(f"{v:#06x}x{c}" for v, c in sorted(counts.items())) + ")")
+    return best, why
 
 
 def locate(data, va_base=None):
@@ -451,7 +506,9 @@ def format_report(info):
     if info["synth_set_lyrics_va"]:
         lines.append(f"  synthSetLyrics   = {info['synth_set_lyrics_va']:#x}  (abi={info['lyrics_abi']})")
     if info["ronan_ch15_call_va"]:
-        lines.append(f"  ronan ch15 call  = {info['ronan_ch15_call_va']:#x}  (NOP 5B to gate ch15 Ronan off)")
+        hint = ("  (NOP 5B to gate ch15 Ronan off)"
+                if info["sr_ret"] == 8 and not info["synth_set_lyrics_va"] else "")
+        lines.append(f"  ronan ch15 call  = {info['ronan_ch15_call_va']:#x}{hint}")
     if info["inst_size"]:
         lines.append(f"  inst_size        = {info['inst_size']:#x}")
     if info["rdtsc_sites"]:

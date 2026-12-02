@@ -72,7 +72,7 @@ def _is_kkrunchy_k7(data, pe):
       - 2006+ kkrunchy_k7 (PAQ8L MMX mixer: pmulhw + paddsw + psraw in stub section)
       - 2004+ kkrunchy_k7 / 0.22 / 0.23a (e.g. kkrieger-beta: register-indirect
         import loop `call [ebx]` / `call [ebx+4]` ending in `pop ebp; ret` to stage 2).
-    Early kkrunchy 0.20 (candytron, brullwurfel) uses `call [imm32]` + `jmp OEP`
+    Early kkrunchy 0.20 (candytron; brullwurfel detects as aplib, not kkrunchy) uses `call [imm32]` + `jmp OEP`
     and stays on the original un-stubbed 'kkrunchy' route (exact MD5 preserved).
     """
     ep_off = _rva_to_off(data, pe, pe.entry_rva)

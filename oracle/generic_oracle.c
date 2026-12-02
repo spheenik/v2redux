@@ -16,10 +16,11 @@
 //     [--base 0x400000] [--map-size 0x...] [--sr-ret 8|16|20]
 //     [--host-cw 0x027f] [--inst-size 0x300000]
 //     [--lyrics 0x...] [--lyrics-abi stdcall|eax]
-//     [--rdtsc 0x...,0x...] [--patch 0xVA:hexbytes ...]
+//     [--rdtsc 0x...,0x...] [--patch 0xVA:newhex[=expectedoldhex] ...]
 //     [--iat-alloc 0x...] [--iat-alloc2 0x...] [--iat-free 0x...]
 //     [--secs 40] [--chunk 2048]
 
+#include <errno.h>
 #include "oracle.h"
 
 typedef uint8_t  u8;
@@ -364,13 +365,22 @@ static void ssRender(float *outbuf, u32 len)
 
 static u32 parse_u32(const char *s)
 {
-    return (u32)strtoul(s, NULL, 0);
+    char *end = NULL;
+    errno = 0;
+    unsigned long long v = (*s >= '0' && *s <= '9') ? strtoull(s, &end, 0) : 0;
+    if (end == NULL || end == s || *end != '\0' || errno != 0 || v > 0xFFFFFFFFull) {
+        fprintf(stderr, "[oracle] invalid number '%s'\n", s);
+        exit(2);
+    }
+    return (u32)v;
 }
 
 typedef struct {
     u32 va;
     u8  bytes[64];
+    u8  expect[64];
     unsigned len;
+    int has_expect;
 } BytePatch;
 
 static int parse_hex_nibble(char c)
@@ -392,14 +402,27 @@ static int parse_patch(const char *spec, BytePatch *out)
     va_buf[vlen] = '\0';
     out->va = parse_u32(va_buf);
     const char *hex = colon + 1;
-    size_t hlen = strlen(hex);
+    const char *eq = strchr(hex, '=');
+    size_t hlen = eq ? (size_t)(eq - hex) : strlen(hex);
     if ((hlen & 1u) != 0 || hlen == 0 || hlen / 2u > sizeof out->bytes) return 0;
     out->len = (unsigned)(hlen / 2u);
+    out->has_expect = 0;
     for (unsigned i = 0; i < out->len; i++) {
         int hi = parse_hex_nibble(hex[2u * i]);
         int lo = parse_hex_nibble(hex[2u * i + 1u]);
         if (hi < 0 || lo < 0) return 0;
         out->bytes[i] = (u8)((hi << 4) | lo);
+    }
+    if (eq) {
+        const char *eh = eq + 1;
+        if (strlen(eh) != hlen) return 0;
+        for (unsigned i = 0; i < out->len; i++) {
+            int hi = parse_hex_nibble(eh[2u * i]);
+            int lo = parse_hex_nibble(eh[2u * i + 1u]);
+            if (hi < 0 || lo < 0) return 0;
+            out->expect[i] = (u8)((hi << 4) | lo);
+        }
+        out->has_expect = 1;
     }
     return 1;
 }
@@ -412,7 +435,7 @@ static void usage(const char *argv0)
         "         [--base 0x400000] [--map-size 0x...] [--sr-ret 8|16|20]\n"
         "         [--host-cw 0x027f] [--inst-size 0x300000]\n"
         "         [--lyrics 0x...] [--lyrics-abi stdcall|eax]\n"
-        "         [--rdtsc 0x...,0x...] [--patch 0xVA:hexbytes ...]\n"
+        "         [--rdtsc 0x...,0x...] [--patch 0xVA:newhex[=expectedoldhex] ...]\n"
         "         [--iat-alloc 0x...] [--iat-alloc2 0x...] [--iat-free 0x...]\n"
         "         [--secs 40] [--chunk 2048]\n"
         "\n"
@@ -450,7 +473,11 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--midi") && i + 1 < argc) g_va_midi = parse_u32(argv[++i]);
         else if (!strcmp(argv[i], "--rend") && i + 1 < argc) g_va_rend = parse_u32(argv[++i]);
         else if (!strcmp(argv[i], "--sr-ret") && i + 1 < argc) sr_ret = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--host-cw") && i + 1 < argc) host_cw = (uint16_t)parse_u32(argv[++i]);
+        else if (!strcmp(argv[i], "--host-cw") && i + 1 < argc) {
+            u32 cw = parse_u32(argv[++i]);
+            if (cw > 0xFFFFu) { fprintf(stderr, "[oracle] --host-cw out of range '%s'\n", argv[i]); return 2; }
+            host_cw = (uint16_t)cw;
+        }
         else if (!strcmp(argv[i], "--inst-size") && i + 1 < argc) g_inst_size = parse_u32(argv[++i]);
         else if (!strcmp(argv[i], "--lyrics") && i + 1 < argc) g_va_lyrics = parse_u32(argv[++i]);
         else if (!strcmp(argv[i], "--lyrics-abi") && i + 1 < argc) {
@@ -478,7 +505,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--patch") && i + 1 < argc) {
             const char *spec = argv[++i];
             if (patch_count >= 64 || !parse_patch(spec, &patches[patch_count])) {
-                fprintf(stderr, "[oracle] invalid --patch '%s' (expected 0xVA:hexbytes)\n", spec);
+                fprintf(stderr, "[oracle] invalid --patch '%s' (expected 0xVA:newhex[=expectedoldhex])\n", spec);
                 return 2;
             }
             patch_count++;
@@ -524,6 +551,12 @@ int main(int argc, char **argv)
             fprintf(stderr, "[oracle] --patch @0x%x (+%u) outside mapped image [0x%x..0x%zx)\n",
                     patches[i].va, patches[i].len, g_img_base, (size_t)g_img_base + g_img_size);
             return 1;
+        }
+        if (patches[i].has_expect &&
+            memcmp((void *)(uintptr_t)patches[i].va, patches[i].expect, patches[i].len) != 0) {
+            fprintf(stderr, "[oracle] --patch @0x%x: image bytes differ from expected original; aborting\n",
+                    patches[i].va);
+            return 2;
         }
         memcpy((void *)(uintptr_t)patches[i].va, patches[i].bytes, patches[i].len);
         fprintf(stderr, "[oracle] patched %u byte(s) @0x%x\n", patches[i].len, patches[i].va);
