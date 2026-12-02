@@ -39,7 +39,8 @@ SONGS = [
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
          v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=2.5e-3, note="kkrieger2004 era (FM float)"),
     dict(name="12dolls",   img="12dolls.bin",   orc="12dolls",      style="c2",
-         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=1e-6,   note="kkrieger2004 + PC53_NEAREST (0x027f)"),
+         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=1e-6,   note="kkrieger2004 + PC53_NEAREST (0x027f)",
+         optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
 ]
 
 
@@ -92,6 +93,7 @@ def main():
 
     secs = "%g" % args.secs
     fails = 0
+    skipped = 0
     print("%-10s %-8s %-9s %-9s %-10s %s" % ("song", "verdict", "corr", "rel-rms", "max|d|", "note"))
     for s in SONGS:
         img = os.path.join(FID, "images", s["img"])
@@ -99,6 +101,8 @@ def main():
         v2m = os.path.join(ROOT, "corpus", "embedded", s["v2m"])
         for p in (img, orc, v2m):
             if not os.path.exists(p):
+                if s.get("optional"):
+                    print("%-10s SKIPPED  (%s)" % (s["name"], s.get("skipmsg", p))); skipped += 1; break
                 print("%-10s MISSING  (%s)" % (s["name"], p)); fails += 1; break
         else:
             of = os.path.join(SCR, s["name"] + "_oracle.f32")
@@ -118,8 +122,10 @@ def main():
                 s["name"], "PASS" if ok else "FAIL", corr, relrms, maxd, s["note"]))
 
     print()
-    print("FIDELITY: %s (%d/%d songs match their oracle)" % (
-        "OK" if fails == 0 else "FAIL", len(SONGS) - fails, len(SONGS)))
+    total = len(SONGS) - skipped
+    print("FIDELITY: %s (%d/%d songs match their oracle%s)" % (
+        "OK" if fails == 0 else "FAIL", total - fails, total,
+        ", %d skipped" % skipped if skipped else ""))
     sys.exit(1 if fails else 0)
 
 
