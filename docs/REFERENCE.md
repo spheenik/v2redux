@@ -83,8 +83,8 @@ validation — ground truth is always the genuine embedded song at its native er
 
 | version | reference binary | fidelity |
 | --- | --- | --- |
-| **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact** (663 s, max\|d\| = 0) |
-| **v1** | *flybye* (2001) | whole-song, near-exact (max\|d\| 4.5e-5 vs the oracle under the host control word; was ~1.5e-4 before; never literally bit-exact) |
+| **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact in this port** (max\|d\| = 0 over 700 s; 6.1e-7 before the single-rounding fix, ACCURACY.md §11) |
+| **v1** | *flybye* (2001) | max\|d\| = 0 over the full song vs the oracle under the host control word (4.5e-5 before the single-rounding fix, ACCURACY.md §11) |
 | v2 | — | no period binary *or file* exists anywhere; renders deterministically at native-era behaviour, but era-correctness is **unprovable** until a v2 file surfaces (the farbomat lead carved as v3 — see ACCURACY.md §4) |
 | **v3** | fr-014 *mark & sweep* (2001); also fr-022 party, *farbomat* | oracle-proven, ε-floor (whole-song corr 0.99989) |
 | **v4** | fr-019 *poem to a horse* (2002) | oracle-proven, ε-floor (0 of 341 s above 3 %, rms 0.12 %) |
@@ -168,9 +168,9 @@ oscillator phase late in a song), **not drift**. Several eras have no ε at all.
 
 | reference | window | result |
 | --- | --- | --- |
-| **v0** fr-08 vs the year-2000 binary | whole 663 s | **bit-exact**, max\|d\| = 0 |
-| **v1** *flybye* vs the 2001 binary | whole song | max\|d\| 4.5e-5 (was ~1.5e-4); never literally bit-exact |
-| **v3** fr-014 vs *mark & sweep* | whole song | corr 0.99989 (ε-floor; ch8 noise phase) |
+| **v0** fr-08 vs the year-2000 binary | whole song (700 s) | **bit-exact**, max\|d\| = 0 (this port, after ACCURACY.md §11) |
+| **v1** *flybye* vs the 2001 binary | whole song | max\|d\| = 0 (was 4.5e-5, ~1.5e-4 before that) |
+| **v3** fr-014 vs *mark & sweep* | whole song | max\|d\| = 0 (was 1.46e-5 before ACCURACY.md §11) |
 | **v4** fr-019 vs *poem to a horse* | whole 341 s | 0 s above 3 %, rms 0.12 % (ε-floor) |
 | **v5** *candytron* | per-channel / voice / player | **bit-exact** (DSP, voice DSP, sequencer, voice-steal) |
 | **v5** fr-024 (own engine) | whole song | corr 0.999991, rms\|d\| 0.0010 (ε-floor) |

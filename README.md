@@ -18,7 +18,7 @@ song, reproduced from disassembly of the original release binaries.
 - **Oracle-proven fidelity.** Songs were carved from the original demo
   executables and rendered through *their own* engine, then matched
   sample-for-sample. Multiple eras are **whole-song bit-exact** against the
-  genuine binary (v0 *.the .product*, v1 *flybye*, …); the rest sit at a
+  genuine binary (v0 *.the .product*, v1 *flybye*, v3 *fr-014*, …); the rest sit at a
   measured, documented ε-floor (sub-perceptual transcendental ULP). The full
   story is in [`docs/ACCURACY.md`](docs/ACCURACY.md).
 - **Deterministic on every host.** Identical float32 output bit-for-bit across
