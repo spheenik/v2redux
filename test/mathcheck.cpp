@@ -126,8 +126,110 @@ struct Tally {
   }
 };
 
+// ---- mulf24 / addf24: single-rounding vs exact-rational reference ----------
+#ifdef __SIZEOF_INT128__
+typedef unsigned __int128 u128;
+// round sign*M*2^E (M>0) to float, ties-to-even, incl. denormals/overflow
+static float refRound(bool neg, u128 M, int E)
+{
+  if (M == 0) return neg ? -0.0f : 0.0f;
+  int n = 0; for (u128 t = M; t; t >>= 1) n++;
+  int shift = n - 24;
+  if (E + shift < -149) shift = -149 - E;      // denormal grid
+  double r;
+  if (shift <= 0) r = ldexp((double)(uint64_t)M, E); // exact (M < 2^24)
+  else {
+    u128 q = M >> shift, rem = M & (((u128)1 << shift) - 1), half = (u128)1 << (shift - 1);
+    if (rem > half || (rem == half && (q & 1))) q++;
+    r = ldexp((double)(uint64_t)q, E + shift);  // q <= 2^24: exact
+  }
+  float f = (float)r;                           // r is a float value or 2^128 -> inf
+  return neg ? -f : f;
+}
+static void decomp(double v, bool &neg, uint64_t &m, int &e)
+{
+  neg = v < 0; v = fabs(v);
+  int ex; double fr = frexp(v, &ex);
+  m = (uint64_t)ldexp(fr, 53); e = ex - 53;
+}
+static float refMul(float a, double c)
+{
+  bool na, nc; uint64_t ma, mc; int ea, ec;
+  decomp((double)a, na, ma, ea); decomp(c, nc, mc, ec);
+  return refRound(na != nc, (u128)ma * mc, ea + ec);
+}
+static bool refAdd(float a, double c, float &out)
+{
+  bool na, nc; uint64_t ma, mc; int ea, ec;
+  decomp((double)a, na, ma, ea); decomp(c, nc, mc, ec);
+  int e = ea < ec ? ea : ec;
+  int sa = ea - e, sc = ec - e;
+  if (sa > 70 || sc > 70) return false;        // keep within 128 bits
+  u128 A = (u128)ma << sa, C = (u128)mc << sc;
+  bool neg; u128 M;
+  if (na == nc) { neg = na; M = A + C; }
+  else if (A >= C) { neg = na; M = A - C; }
+  else { neg = nc; M = C - A; }
+  out = refRound(neg, M, e);
+  return true;
+}
+static bool sameF(float a, float b) { return f2u(a) == f2u(b) || (a == b); }
+
+static bool checkRounding()
+{
+  long n = 0, bad = 0, naiveBadMul = 0, naiveBadAdd = 0, skipped = 0;
+  auto testMul = [&](float a, double c) {
+    float ref = refMul(a, c), got = vm::mulf24(a, c), naive = (float)((double)a * c);
+    n++; if (!sameF(ref, got)) { bad++; if (bad < 10) printf("mul mismatch a=%a c=%a ref=%a got=%a\n", a, c, ref, got); }
+    if (!sameF(ref, naive)) naiveBadMul++;
+  };
+  auto testAdd = [&](float a, double c) {
+    float ref, got = vm::addf24(a, c), naive = (float)((double)a + c);
+    if (!refAdd(a, c, ref)) { skipped++; return; }
+    n++; if (!sameF(ref, got)) { bad++; if (bad < 10) printf("add mismatch a=%a c=%a ref=%a got=%a\n", a, c, ref, got); }
+    if (!sameF(ref, naive)) naiveBadAdd++;
+  };
+  auto rndFloat = [&]() {
+    float f = rndRange(-4.0f, 4.0f);
+    return (rnd32() & 7) == 0 ? f * 1e-3f : f;
+  };
+  auto rndDouble = [&]() {
+    double d = ((double)rnd32() * 4294967296.0 + rnd32()) * (1.0 / 18446744073709551616.0);
+    return (d * 4.0 - 2.0) * ((rnd32() & 3) == 0 ? 1e-4 : 1.0);
+  };
+  // random + the actual fastatan/fastsin constants
+  const double K[] = { 1.0, 0.43157974, 0.76443945, 0.05831938, -0.431597974, 1.5707963267948966,
+                       -0.00018542, 0.0083143, -0.16666 };
+  for (long i = 0; i < 3000000; i++) {
+    float a = rndFloat(); double c = rndDouble();
+    testMul(a, c); testAdd(a, c);
+    if (i % 16 == 0) for (double k : K) { testMul(a, k); testAdd(a, k); }
+  }
+  // constructed float-midpoint cases (25-bit odd mantissa): naive double rounding goes wrong
+  for (long i = 0; i < 2000000; i++) {
+    uint64_t mant = (2ull * ((1u << 23) | (rnd32() & 0x7FFFFF))) + 1;
+    double m = ldexp((double)mant, (int)(rnd32() % 9) - 4 - 24);
+    if (rnd32() & 1) m = -m;
+    float a = rndFloat(); if (a == 0.0f) continue;
+    testMul(a, m / (double)a);            // product lands on/near the midpoint
+    float tiny = (float)ldexp(1.0 + rnd32() * (1.0 / 4294967296.0), -45 - (int)(rnd32() % 8));
+    if (rnd32() & 1) tiny = -tiny;
+    testAdd(tiny, m);                     // m + tiny: double rounds to the midpoint
+  }
+  printf("mulf24/addf24: %ld cases (%ld skipped), %ld mismatches vs exact; "
+         "naive (float)(double) wrong on %ld mul + %ld add cases\n",
+         n, skipped, bad, naiveBadMul, naiveBadAdd);
+  if (bad) return false;
+  if (naiveBadMul == 0 || naiveBadAdd == 0) { printf("FAIL: test never hit naive-wrong cases\n"); return false; }
+  return true;
+}
+#else
+static bool checkRounding() { printf("mulf24/addf24 check skipped (no __int128)\n"); return true; }
+#endif
+
 int main()
 {
+  if (!checkRounding()) { printf("FAIL\n"); return 1; }
 #if !HAVE_X87
   printf("mathcheck: non-x86 host, x87 reference unavailable -- skipped.\n"
          "(portable functions are fixed C++; verify on an x86 host.)\n");

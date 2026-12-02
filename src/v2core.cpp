@@ -181,15 +181,15 @@ static sF32 fastatan(sF32 x)
   // 24 bits. Mirror per op (see fastsin note); plain double expressions skip
   // roundings and diverge the overdrive path.
   sF32 x2 = x*x;                       // fmul st0,st0
-  sF32 A = (sF32)((sF64)x2 * c[1]);    // fmul qword [fcatanx3]
-  sF32 B = (sF32)((sF64)x2 * c[4]);    // fmul qword [fcatanxm4]
-  A = (sF32)((sF64)A + c[0]);          // fadd qword [fcatanx1]
-  B = (sF32)((sF64)B + c[3]);          // fadd qword [fcatanxm2]
+  sF32 A = vm::mulf24(x2, c[1]);    // fmul qword [fcatanx3]
+  sF32 B = vm::mulf24(x2, c[4]);    // fmul qword [fcatanxm4]
+  A = vm::addf24(A, c[0]);          // fadd qword [fcatanx1]
+  B = vm::addf24(B, c[3]);          // fadd qword [fcatanxm2]
   sF32 num = A * x;                    // fmulp st3,st0
   sF32 den = B * x2;                   // fmulp st1,st0
-  den = (sF32)((sF64)den + c[2]);      // fadd qword [fcatanxm0]
+  den = vm::addf24(den, c[2]);      // fadd qword [fcatanxm0]
   sF32 r = num / den;                  // fdivp st1,st0
-  r = (sF32)((sF64)r + c[5]);          // fadd qword [fcatanadd]
+  r = vm::addf24(r, c[5]);          // fadd qword [fcatanadd]
   return r * sign;                     // fmulp st1,st0
 }
 
@@ -207,10 +207,10 @@ static sF32 fastsin(sF32 x)
   // Computing the whole expression in double (as a plain C double expression
   // would) is NOT the asm: it skips five roundings and diverges every SIN
   // LFO / sin / FM-sin osc (found by the portable-engine corpus A/B).
-  sF32 t = (sF32)(-0.00018542 * (sF64)x2);   // fmul qword [fcsinx7]
-  t = (sF32)((sF64)t + 0.0083143);           // fadd qword [fcsinx5]
+  sF32 t = vm::mulf24(x2, -0.00018542);   // fmul qword [fcsinx7]
+  t = vm::addf24(t, 0.0083143);           // fadd qword [fcsinx5]
   t = t * x2;                                // fmul st0,st1
-  t = (sF32)((sF64)t - 0.16666);             // fadd qword [fcsinx3]
+  t = vm::addf24(t, -0.16666);             // fadd qword [fcsinx3]
   t = t * x2;                                // fmulp st1,st0
   t = 1.0f + t;                              // fld1; faddp
   return t * x;                              // fmulp st1,st0

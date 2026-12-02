@@ -355,6 +355,73 @@ inline float odGain2(float p1g, float gain1)
   return (float)((double)p1g / atanCore((double)gain1));
 }
 
+
+// ---------------------------------------------------------------------------
+// single-rounding float ops with a double (qword) operand
+// ---------------------------------------------------------------------------
+// The asm does `fmul/fadd qword [const]` on the x87 at PC=24: the EXACT result
+// of (float op double) is rounded ONCE to 24 bits. Writing it as
+// (float)((double)a OP c) rounds twice (to 53 bits, then 24) and is wrong
+// whenever the double lands exactly on a float midpoint while the exact value
+// does not (measured: 33 of 251M fastatan inputs, <=2 ULP).
+//
+// These helpers compute the exact result as an unevaluated sum s+e of doubles
+// (error-free transforms, plain double +,-,* only -- no fma, no long double, no
+// fenv), then round once: (float)s is correct unless s is exactly a float
+// midpoint and e != 0, in which case the neighbour on e's side is chosen.
+// Requires round-to-nearest-even double arithmetic without excess precision
+// (SSE2 / aarch64 / MSVC x64; not x87 FPU codegen). Overflow and denormals
+// are handled; non-finite inputs fall through to (float)s.
+
+namespace detail {
+inline uint64_t d2u(double d) { union { double d; uint64_t u; } x; x.d = d; return x.u; }
+
+// round the exact value s+e (|e| <= half ulp of s) to float, once.
+inline float roundOnce(double s, double e)
+{
+  float f = (float)s;
+  if (!(e > 0.0 || e < 0.0)) return f; // exact (or NaN): nothing to fix
+  double fd = (double)f;
+  if (fd == s) return f;               // s representable; e is below tie range
+  double as = fabs(s);
+  bool mid;
+  if (as < 1.17549435082228751e-38)    // float denormal range: grid is 2^-149
+  {
+    double t = ldexp(as, 149);
+    mid = (t - floor(t)) == 0.5;
+  }
+  else                                 // normal: double has 29 more bits than float
+    mid = (d2u(s) & 0x1FFFFFFFull) == 0x10000000ull;
+  if (!mid) return f;
+  if (e > 0.0) return fd < s ? nextafterf(f, INFINITY) : f;  // want upper neighbour
+  return fd > s ? nextafterf(f, -INFINITY) : f;              // want lower neighbour
+}
+} // namespace detail
+
+// round_to_float(a * c) with a single rounding
+inline float mulf24(float a, double c)
+{
+  // Veltkamp split: c = ch + cl, ch has <=26 bits, cl <=26 bits, so a*ch and
+  // a*cl (24-bit a) are each exact in double.
+  double t = c * 134217729.0;          // 2^27+1
+  double ch = t - (t - c);
+  double cl = c - ch;
+  double p1 = (double)a * ch, p2 = (double)a * cl;
+  double s = p1 + p2;                  // Fast2Sum: |p1| >= |p2| holds (ch dominates)
+  double e = p2 - (s - p1);
+  return detail::roundOnce(s, e);
+}
+
+// round_to_float(a + c) with a single rounding
+inline float addf24(float a, double c)
+{
+  double ad = (double)a;
+  double s = ad + c;                   // TwoSum
+  double bb = s - ad;
+  double e = (ad - (s - bb)) + (c - bb);
+  return detail::roundOnce(s, e);
+}
+
 } // namespace vm
 } // namespace v2redux
 
