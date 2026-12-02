@@ -3,7 +3,8 @@
 #     -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw64.cmake \
 #     -DV2_BUILD_TESTS=OFF -DV2_RONAN=ON
 #   cmake --build build-win --target v2play
-# Produces build-win/v2play.exe (statically linked -> no runtime DLLs needed).
+# Produces build-win/v2play.exe (the examples/v2play example;
+# statically linked -> no runtime DLLs needed).
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 

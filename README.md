@@ -49,6 +49,18 @@ build/v2dump song.v2m out.wav            # whole song to WAV, tail trimmed
 build/v2dump song.v2m out.f32 60         # first 60 s as raw float32 stereo
 ```
 
+## Example: real-time player
+
+`examples/v2play` is a real-time player/visualizer (oscilloscope, spectrum,
+VU, era-info overlay) built on the public `Player` API. It is built by default
+(needs OpenGL + X11 + ALSA on Linux; skip with `-DV2_BUILD_PLAYER=OFF`):
+
+```sh
+build/v2play corpus/embedded/candytron.v2m
+```
+
+See [`examples/README.md`](examples/README.md).
+
 ## Using the library
 
 ```cpp
@@ -81,12 +93,14 @@ The test corpus is genuine songs carved from the original demo releases — see
 
 ```
 src/        the engine — library sources, headers, the v2dump CLI
+examples/   example programs built on the public API (v2play: real-time player/visualizer)
 test/       the test suite (ctest) + the determinism baselines
 corpus/     genuine test songs carved from the demos (see licensing)
 oracle/     demo oracle harnesses, build.sh, images.sh, depack/ (carve/unpack tools)
 fidelity/   the whole-song sweep against the oracles
 toolkit/    port-side generators (gen_hostfpu_tables.py, hostfpu/)
 docs/       REFERENCE, ACCURACY, CONVENTIONS
+third_party/ vendored sokol headers (used only by examples/v2play)
 ```
 
 ## Reproducing the corpus

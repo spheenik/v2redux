@@ -11,4 +11,4 @@ Upstream: https://github.com/floooh/sokol, commit
 - Not re-verified against upstream: `sokol_app.h`, `sokol_audio.h`,
   `sokol_glue.h`, `sokol_log.h`, `sokol_config.h` (the last is ours).
 
-All implementations are compiled once in `sokol_impl.cc`.
+All implementations are compiled once in `examples/v2play/sokol_impl.cc` (the v2play example is the only consumer).

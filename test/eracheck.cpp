@@ -224,7 +224,8 @@ int main(int argc, char **argv)
 
   // 8. era provenance reporting (display-only API)
   {
-    Player pc, pk, pp, pe;
+#if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
+    Player pc, pk;
     if (pc.open(candy, candyLen) == Result::OK) {
       CHECK(pc.eraSource() == EraSource::Table, "candytron eraSource != Table");
       CHECK(pc.eraLabel() && *pc.eraLabel(), "candytron eraLabel null/empty");
@@ -237,6 +238,9 @@ int main(int argc, char **argv)
       CHECK(strcmp(eraProfileName(pk.era()), "kkrieger2004") == 0,
             "kkrieger profile name '%s'", eraProfileName(pk.era()));
     } else CHECK(false, "kkrieger open failed");
+#endif
+#if V2_VER_MIN <= 6 && V2_VER_MAX >= 6
+    Player pp, pe;
     if (pp.open(pz, pzLen) == Result::OK) {
       CHECK(pp.eraSource() == EraSource::VersionDefault, "pzero eraSource != VersionDefault");
       CHECK(pp.eraLabel() == nullptr, "pzero eraLabel non-null");
@@ -248,6 +252,7 @@ int main(int argc, char **argv)
       CHECK(pe.eraLabel() == nullptr, "explicit eraLabel non-null");
       CHECK(strcmp(eraProfileName(pe.era()), "werkkzeug3") == 0, "werkkzeug3 profile name");
     } else CHECK(false, "pzero explicit open failed");
+#endif
     Player pu;
     CHECK(pu.eraSource() == EraSource::VersionDefault && !pu.eraLabel(), "unopened provenance");
 

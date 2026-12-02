@@ -1,4 +1,5 @@
-// v2play -- native real-time player + visualizer for the portable V2 synth.
+// v2play -- example: a real-time player + visualizer built on the public
+// v2redux::Player API (see examples/README.md).
 //
 //   v2play <file.v2m> [--era N]
 //
@@ -36,14 +37,14 @@
 
 #include "v2redux.h"
 
-#include "third_party/sokol/sokol_config.h"
-#include "third_party/sokol/sokol_log.h"
-#include "third_party/sokol/sokol_gfx.h"
-#include "third_party/sokol/sokol_app.h"
-#include "third_party/sokol/sokol_glue.h"
-#include "third_party/sokol/sokol_gl.h"
-#include "third_party/sokol/sokol_debugtext.h"
-#include "third_party/sokol/sokol_audio.h"
+#include "sokol_config.h"
+#include "sokol_log.h"
+#include "sokol_gfx.h"
+#include "sokol_app.h"
+#include "sokol_glue.h"
+#include "sokol_gl.h"
+#include "sokol_debugtext.h"
+#include "sokol_audio.h"
 
 #include <atomic>
 #include <mutex>
@@ -584,7 +585,11 @@ static void frame_cb(void)
     sdtx_home();
     sdtx_font(0);
     sdtx_color4f(0.62f, 0.70f, 0.76f, 0.85f);
-    for (int i = 0; i < 3; i++) { sdtx_puts(g_infoLines[i]); sdtx_crlf(); }
+    for (int i = 0; i < 3; i++) {
+      sdtx_puts(g_infoLines[i]);
+      if (i == 2) sdtx_puts("   (i = hide)");   // on-screen hint only
+      sdtx_crlf();
+    }
     sdtx_draw();
   }
   sg_end_pass();
@@ -775,7 +780,7 @@ static void build_info(const char *label, int forcedEra)
   snprintf(g_infoLines[0], sizeof g_infoLines[0], "%s   format v%d   %d Hz   Ronan %s",
            base, g_player.fileVersion(), SAMPLE_RATE, ronan ? "on" : "off");
   snprintf(g_infoLines[1], sizeof g_infoLines[1], "era: %s  [%s]", prof, how);
-  snprintf(g_infoLines[2], sizeof g_infoLines[2], "host FPU: %s   (i = hide)",
+  snprintf(g_infoLines[2], sizeof g_infoLines[2], "host FPU: %s",
            v2redux::hostFpuName(e.hostFpu));
   snprintf(g_title, sizeof g_title, "v2play \xE2\x80\x94 %s \xE2\x80\x94 %s", base, prof);
 }

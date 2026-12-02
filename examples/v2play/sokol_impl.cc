@@ -1,5 +1,6 @@
-// The single SOKOL_IMPL translation unit. All sokol implementations live here
-// exactly once; v2play.cpp includes the same headers for declarations only.
+// The single SOKOL_IMPL translation unit for the v2play example (headers are
+// vendored in third_party/sokol/, found via the target include dir). All sokol
+// implementations live here exactly once; v2play.cpp includes the same headers for declarations only.
 //
 // NOTE: this file is intentionally NOT built with the v2_flags determinism
 // policy. sokol is display/audio-transport glue, not the synth core -- its
