@@ -5,11 +5,13 @@
 // in-image player like c1_flybye, OR a ported source player + synth-only calls like
 // c2_oracle), and gets the process scaffold common to every harness:
 //
-//   oracle_map_image(path, size)        map the unpacked image at 0x400000, load it
-//   oracle_install_faults()             SIGSEGV/SIGBUS/SIGILL reporter (eip + bytes)
-//   oracle_pin_rdtsc(sites, n)          patch each `0f31` rdtsc -> `31c0` (seed 0)
-//   oracle_write_f32(path, buf, frames) write interleaved stereo float32
-//   ORACLE_F32_OPEN / ORACLE_F32_CHUNK  streaming variant for chunked render loops
+//   oracle_map_image(path, size)            map the unpacked image at 0x400000, load it
+//   oracle_map_image_at(path, base, size)   map the unpacked image at runtime base, load it
+//   oracle_install_faults()                 SIGSEGV/SIGBUS/SIGILL/SIGFPE reporter (eip + bytes)
+//   oracle_pin_rdtsc(sites, n)              patch each `0f31` rdtsc -> `31c0` (seed 0)
+//   oracle_load_host_cw(default_cw, tag)    load host x87 CW (V2_HOST_CW env overrides)
+//   oracle_write_f32(path, buf, frames)     write interleaved stereo float32
+//   ORACLE_F32_OPEN / ORACLE_F32_CHUNK      streaming variant for chunked render loops
 //
 // NATIVE BY DESIGN -- never run under Unicorn. The V2 audio path is x87
 // transcendental-heavy (fsin/fpatan/f2xm1); the host hardware x87 reproduces the
@@ -35,8 +37,15 @@
 #define ORACLE_IMG_BASE 0x400000u
 #endif
 
+static uint32_t oracle__img_base = ORACLE_IMG_BASE;
+#ifdef ORACLE_IMG_SIZE
+static size_t   oracle__img_size = (size_t)ORACLE_IMG_SIZE;
+#else
+static size_t   oracle__img_size = 0;
+#endif
+
 // --- fault reporter: report eip + the faulting bytes, then exit -------------
-// The image range is reported if the harness defines ORACLE_IMG_SIZE.
+// Uses the runtime-mapped bounds (or ORACLE_IMG_BASE/ORACLE_IMG_SIZE if set).
 static void oracle_segv(int sig, siginfo_t *si, void *uc_)
 {
     ucontext_t *uc = (ucontext_t *)uc_;
@@ -44,13 +53,12 @@ static void oracle_segv(int sig, siginfo_t *si, void *uc_)
     unsigned esp = uc->uc_mcontext.gregs[REG_ESP];
     fprintf(stderr, "[oracle] SIG%d fault=%p eip=0x%08x esp=0x%08x\n",
             sig, si->si_addr, eip, esp);
-#ifdef ORACLE_IMG_SIZE
-    if (eip >= ORACLE_IMG_BASE && eip < ORACLE_IMG_BASE + (unsigned)ORACLE_IMG_SIZE) {
+    if (oracle__img_size && eip >= oracle__img_base &&
+        eip < oracle__img_base + (unsigned)oracle__img_size) {
         unsigned char *p = (unsigned char *)(uintptr_t)eip;
         fprintf(stderr, "[oracle]   bytes: %02x %02x %02x %02x %02x %02x\n",
                 p[0], p[1], p[2], p[3], p[4], p[5]);
     }
-#endif
     _exit(42);
 }
 
@@ -63,28 +71,44 @@ static void oracle_install_faults(void)
     sigaction(SIGSEGV, &sa, NULL);
     sigaction(SIGBUS, &sa, NULL);
     sigaction(SIGILL, &sa, NULL);
+    sigaction(SIGFPE, &sa, NULL);
 }
 
-// --- map the unpacked image at its native base and load it ------------------
+// --- map the unpacked image at an explicit base and load it -----------------
 // Returns the number of bytes read. Exits on mmap failure.
-static size_t oracle_map_image(const char *path, size_t img_size)
+static size_t oracle_map_image_at(const char *path, uint32_t img_base, size_t img_size)
 {
-    void *p = mmap((void *)(uintptr_t)ORACLE_IMG_BASE, img_size,
-                   PROT_READ | PROT_WRITE | PROT_EXEC,
-                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
-    if (p != (void *)(uintptr_t)ORACLE_IMG_BASE) {
-        fprintf(stderr, "[oracle] mmap @0x%x failed (got %p)\n", ORACLE_IMG_BASE, p);
+    img_size = (img_size + 4095u) & ~4095u;
+    uintptr_t self = (uintptr_t)&oracle_map_image_at;
+    if (self >= (uintptr_t)img_base && self < (uintptr_t)img_base + img_size) {
+        fprintf(stderr, "[oracle] refusing MAP_FIXED @0x%x size=0x%zx: overlaps harness code @%p\n",
+                img_base, img_size, (void *)self);
         _exit(1);
     }
+    void *p = mmap((void *)(uintptr_t)img_base, img_size,
+                   PROT_READ | PROT_WRITE | PROT_EXEC,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    if (p != (void *)(uintptr_t)img_base) {
+        fprintf(stderr, "[oracle] mmap @0x%x size=0x%zx failed (got %p)\n",
+                img_base, img_size, p);
+        _exit(1);
+    }
+    oracle__img_base = img_base;
+    oracle__img_size = img_size;
     FILE *f = fopen(path, "rb");
     if (!f) {
         fprintf(stderr, "[oracle] cannot open %s\n", path);
         _exit(1);
     }
-    size_t n = fread((void *)(uintptr_t)ORACLE_IMG_BASE, 1, img_size, f);
+    size_t n = fread((void *)(uintptr_t)img_base, 1, img_size, f);
     fclose(f);
-    fprintf(stderr, "[oracle] mapped %zu bytes from %s at 0x%x\n", n, path, ORACLE_IMG_BASE);
+    fprintf(stderr, "[oracle] mapped %zu bytes from %s at 0x%x\n", n, path, img_base);
     return n;
+}
+
+static size_t oracle_map_image(const char *path, size_t img_size)
+{
+    return oracle_map_image_at(path, ORACLE_IMG_BASE, img_size);
 }
 
 // --- pin rdtsc seed sites to 0: `0f31` -> `31c0` (xor eax,eax) ---------------

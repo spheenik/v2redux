@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""locate -- auto-locate V2 synth entry points, ABI, rdtsc sites, and host fldcw.
+
+Given an unpacked flat PE32 image (at its native ImageBase), finds:
+  - the V2 synth code cluster (11 version-invariant x87 opcode signatures)
+  - synthInit, synthRender, synthProcessMIDI, synthSetGlobals, synthSetLyrics (+ ABI)
+  - calling convention (sr_ret = 8, 16, or 20) and instance size (for ret 20)
+  - rdtsc seed/perf-counter sites inside the synth span
+  - host fldcw instructions outside the synth span (diagnostic hint for --host-cw)
+"""
+
+import struct
+
+from capstone import Cs, CS_ARCH_X86, CS_MODE_32
+from capstone.x86 import (
+    X86_INS_CALL,
+    X86_INS_MOV,
+    X86_INS_RET,
+    X86_OP_IMM,
+    X86_OP_MEM,
+    X86_OP_REG,
+    X86_REG_EBP,
+    X86_REG_EDI,
+    X86_REG_ESP,
+    X86_REG_INVALID,
+)
+
+# 11 version-invariant x87 opcode-cluster patterns covering V2 v0 through v6
+V2_SIGS = (
+    bytes([0x00, 0xd9, 0xf1, 0xd9, 0xe8, 0xd9, 0xc1, 0xd9, 0xf8, 0xd9, 0xf0, 0xde, 0xc1, 0xd9, 0xfd, 0xdd]),
+    bytes([0x00, 0xd9, 0x5d, 0x10, 0xd9, 0x5d, 0x0c, 0xdd, 0xd8, 0xdd, 0xd8, 0x61, 0xc3, 0xd9, 0x06, 0xd9]),
+    bytes([0xd8, 0xce, 0xd9, 0xc9, 0xde, 0xc4, 0xde, 0xe9, 0xd8, 0xe2, 0xd9, 0xc0, 0xd8, 0xcc, 0xde, 0xc2]),
+    bytes([0xff, 0xd9, 0xc0, 0xdc, 0xc8, 0xd9, 0xe8, 0xde, 0xc1, 0xd9, 0xc1, 0xd9, 0xe8, 0xde, 0xe9, 0xdc]),
+    bytes([0x00, 0xd9, 0xc4, 0xd8, 0xc1, 0xd8, 0xc3, 0xd9, 0xe8, 0xde, 0xf1, 0xd9, 0xc4, 0xd8, 0xe3, 0xdc]),
+    bytes([0xde, 0xe9, 0xd9, 0xc9, 0xde, 0xcb, 0xd9, 0xc0, 0xd8, 0xc2, 0xd8, 0xcb, 0xd9, 0x5d, 0x0c, 0xde]),
+    bytes([0xd9, 0x06, 0xd9, 0xcc, 0xd9, 0xc4, 0xd8, 0x4d, 0x0c, 0xd9, 0xca, 0xde, 0xc3, 0xd9, 0xca, 0xde]),
+    bytes([0x24, 0xde, 0xca, 0xde, 0xc1, 0xd9, 0xc1, 0xd8, 0xcd, 0xd9, 0xc1, 0xd8, 0xcd, 0xd9, 0xca, 0xd8]),
+    bytes([0xde, 0xca, 0xde, 0xc1, 0xd9, 0xc1, 0xd8, 0xcd, 0xd9, 0xc1, 0xd8, 0xcd, 0xd9, 0xca, 0xd8, 0xcf]),
+    bytes([0xd9, 0xc9, 0xd9, 0x06, 0xdc, 0xc8, 0xdc, 0xc1, 0xd9, 0x1c, 0xc2, 0xd9, 0xc0, 0xd9, 0xfa, 0xd8]),
+    bytes([0xd9, 0x07, 0xd9, 0xe8, 0xde, 0xe9, 0xd8, 0x4d, 0x0c, 0xd9, 0xe8, 0xde, 0xc1, 0xd9, 0xe8, 0xde]),
+)
+V2_FLOAT_HDR = bytes([0xab, 0xaa, 0xaa, 0x3d, 0x00, 0x00, 0x00, 0x40])
+V2_CLUSTER_WINDOW = 16384
+
+
+def detect_pe_layout(data):
+    """If `data` starts with a PE32 header, return (imagebase, sizeofimage); else (0x400000, len)."""
+    if len(data) >= 0x100 and data[:2] == b"MZ":
+        pe = struct.unpack_from("<I", data, 0x3C)[0]
+        if pe + 0x78 <= len(data) and data[pe:pe + 4] == b"PE\0\0":
+            base = struct.unpack_from("<I", data, pe + 52)[0]
+            szimg = struct.unpack_from("<I", data, pe + 80)[0]
+            if 0x10000 <= base <= 0x70000000:
+                return base, max(szimg, len(data))
+    return 0x400000, len(data)
+
+
+def find_synth_cluster(data):
+    """Return (distinct_hits, start_off, first_hit, last_hit)."""
+    hits = []
+    for pid, pat in enumerate(V2_SIGS):
+        pos = 0
+        while len(hits) < 256:
+            off = data.find(pat, pos)
+            if off < 0:
+                break
+            hits.append((off, pid))
+            pos = off + 1
+    if not hits:
+        return 0, 0, 0, 0
+
+    hits.sort()
+    best_count = 0
+    best_start = 0
+    best_end = 0
+    for i, (s, _) in enumerate(hits):
+        mask = 0
+        distinct = 0
+        e = s
+        for j in range(i, len(hits)):
+            off_j, pid_j = hits[j]
+            if off_j - s > V2_CLUSTER_WINDOW:
+                break
+            bit = 1 << pid_j
+            if not (mask & bit):
+                mask |= bit
+                distinct += 1
+            e = off_j
+        if distinct > best_count:
+            best_count = distinct
+            best_start = s
+            best_end = e
+
+    start_off = best_start
+    hdr_lo = max(0, best_start - 1024)
+    hdr_pos = data.find(V2_FLOAT_HDR, hdr_lo, best_start)
+    if hdr_pos >= 0:
+        start_off = hdr_pos
+    return best_count, start_off, best_start, best_end
+
+
+def _is_pushal_prolog(data, b):
+    size = len(data)
+    if b < 0 or b + 2 > size or data[b] != 0x60:
+        return False
+    n = data[b + 1]
+    if n in (0x9B, 0xD9, 0xDB, 0x31):
+        return True
+    if n == 0x8B and b + 4 <= size and (data[b + 2] & 0xC7) == 0x44 and data[b + 3] == 0x24:
+        return True
+    return False
+
+
+def _find_rdtsc_sites(cs, data, base, lo, hi):
+    """Find rdtsc (0f 31) seed or perf-counter sites inside [lo, hi)."""
+    sites = []
+    start = max(0, lo - base)
+    end = min(len(data), hi - base)
+    idx = start
+    while True:
+        pos = data.find(b"\x0f\x31", idx, end)
+        if pos < 0:
+            break
+        va = base + pos
+        insns = list(cs.disasm(data[pos:pos + 24], va))
+        if len(insns) >= 2 and insns[0].mnemonic == "rdtsc":
+            m1 = insns[1].mnemonic
+            op1 = insns[1].op_str
+            if (m1 == "mov" and "eax" in op1 and "ebp" in op1) or (m1 in ("sub", "add") and "eax" in op1):
+                sites.append(va)
+        idx = pos + 2
+    return sites
+
+
+def _find_synth_lyrics(cs, data, base, exp):
+    """Locate synthSetLyrics VA and ABI ('stdcall' or 'eax') if Ronan is linked."""
+    si = exp["synth_init_va"]
+    if not (base <= si < base + len(data)):
+        return 0, "stdcall"
+
+    meta_lyr = exp["synth_set_lyrics_va"]
+    if meta_lyr and base <= meta_lyr < base + len(data):
+        insns = list(cs.disasm(data[meta_lyr - base:meta_lyr - base + 16], meta_lyr))
+        if insns and insns[0].mnemonic != "ret":
+            return meta_lyr, "stdcall"
+
+    pre_off = max(0, (si - base) - 48)
+    ronan_proc = 0
+    for ins in cs.disasm(data[pre_off:si - base], base + pre_off):
+        if ins.id == X86_INS_CALL and ins.operands and ins.operands[0].type == X86_OP_IMM:
+            tgt = ins.operands[0].imm & 0xFFFFFFFF
+            if base <= tgt < base + len(data):
+                ronan_proc = tgt
+    if not ronan_proc:
+        return 0, "stdcall"
+
+    off = ronan_proc - base
+    first_ret_va = 0
+    for ins in cs.disasm(data[off:min(len(data), off + 0x300)], ronan_proc):
+        if ins.mnemonic == "ret":
+            first_ret_va = ins.address + ins.size
+            break
+    if not first_ret_va:
+        return 0, "stdcall"
+
+    scan_off = first_ret_va - base
+    scan_end = min(len(data), scan_off + 0x500)
+    funcs = []
+    cur = []
+    for ins in cs.disasm(data[scan_off:scan_end], first_ret_va):
+        if ins.mnemonic == "int3":
+            if cur:
+                funcs.append(cur)
+                cur = []
+            continue
+        cur.append(ins)
+        if ins.mnemonic == "ret":
+            funcs.append(cur)
+            cur = []
+
+    for fn in funcs:
+        if not (6 <= len(fn) <= 35):
+            continue
+        txt = " ; ".join(f"{i.mnemonic} {i.op_str}" for i in fn)
+        has_64 = ("0x40" in txt)
+        has_store_pair = (
+            ("0x140]" in txt and "0x144]" in txt) or
+            ("0x248]" in txt and "0x24c]" in txt)
+        )
+        if has_64 and has_store_pair:
+            abi = "stdcall"
+            if fn[-1].mnemonic == "ret" and fn[-1].op_str == "" and "mov esi, eax" in txt:
+                abi = "eax"
+            return fn[0].address, abi
+    return 0, "stdcall"
+
+
+def find_host_fldcw(data, base, synth_lo, synth_hi):
+    """Scan outside the synth span for `push imm; fldcw [esp]` or `fldcw [va]` hints.
+
+    Returns a list of (va, cw_u16) tuples (sorted by VA). This is an advisory
+    hint only -- verify the active host CW against the demo's startup path.
+    """
+    hits = []
+    n = len(data)
+    # Pattern 1: 68 XX XX 00 00 d9 2c 24  (push imm32; fldcw word ptr [esp])
+    pos = 0
+    while True:
+        p = data.find(b"\xd9\x2c\x24", pos)
+        if p < 0:
+            break
+        pos = p + 3
+        va = base + p
+        if synth_lo <= va < synth_hi:
+            continue
+        if p >= 5 and data[p - 5] == 0x68:
+            cw = struct.unpack_from("<I", data, p - 4)[0]
+            if (cw & ~0x1FFF) == 0 and (cw & 0x3F) == 0x3F:
+                hits.append((va, cw & 0xFFFF))
+        elif p >= 4 and data[p - 4:p - 2] == b"\x66\x68":
+            cw = struct.unpack_from("<H", data, p - 2)[0]
+            if (cw & 0x3F) == 0x3F:
+                hits.append((va, cw))
+
+    # Pattern 2: d9 2d <va32> (fldcw word ptr [va32])
+    pos = 0
+    while True:
+        p = data.find(b"\xd9\x2d", pos)
+        if p < 0 or p + 6 > n:
+            break
+        pos = p + 2
+        va = base + p
+        if synth_lo <= va < synth_hi:
+            continue
+        tva = struct.unpack_from("<I", data, p + 2)[0]
+        if base <= tva < base + n - 2:
+            cw = struct.unpack_from("<H", data, tva - base)[0]
+            if (cw & ~0x1FFF) == 0 and (cw & 0x3F) == 0x3F:
+                hits.append((va, cw))
+
+    hits.sort()
+    return hits
+
+
+def locate(data, va_base=None):
+    """Locate V2 synth exports, ABI, rdtsc sites, and host fldcw hints in `data`."""
+    pe_base, pe_sz = detect_pe_layout(data)
+    if va_base is None:
+        va_base = pe_base
+
+    distinct, start_off, first_hit, last_hit = find_synth_cluster(data)
+    res = {
+        "image_base": va_base,
+        "map_size": max(pe_sz, len(data)),
+        "cluster_hits": distinct,
+        "cluster_start": va_base + start_off if distinct else 0,
+        "synth_init_va": 0,
+        "synth_render_va": 0,
+        "synth_process_midi_va": 0,
+        "synth_set_globals_va": 0,
+        "synth_set_lyrics_va": 0,
+        "lyrics_abi": "stdcall",
+        "sr_ret": 0,
+        "pm_ret": 0,
+        "pthis_global_va": 0,
+        "outptr_va": 0,
+        "inst_size": 0,
+        "init_bss_va": 0,
+        "rdtsc_sites": [],
+        "host_fldcw": [],
+    }
+    if distinct == 0:
+        return res
+
+    cs = Cs(CS_ARCH_X86, CS_MODE_32)
+    cs.detail = True
+    size = len(data)
+    s0 = max(0, start_off - 0x400)
+    s1 = min(size, last_hit + 0x4000)
+
+    # 1. synthRender & synthProcessMIDI via DB E3 (fninit) preceded by 0x60 (pushal)
+    pos = s0
+    while pos + 2 <= s1:
+        off = data.find(b"\xdb\xe3", pos, s1)
+        if off < 0:
+            break
+        pos = off + 1
+        lo = max(s0, off - 48)
+        p60 = -1
+        for b in range(off - 1, lo - 1, -1):
+            if _is_pushal_prolog(data, b):
+                p60 = b
+                break
+        if p60 < 0:
+            continue
+
+        dlen = min(180, size - p60)
+        rval = 0
+        pthis_g = 0
+        outptr_g = 0
+        expect_buf_store = False
+        for insn in cs.disasm(data[p60:p60 + dlen], va_base + p60):
+            ops = insn.operands
+            if (
+                not pthis_g
+                and insn.id == X86_INS_MOV
+                and len(ops) == 2
+                and ops[0].type == X86_OP_MEM
+                and ops[0].mem.base == X86_REG_INVALID
+                and ops[1].type == X86_OP_REG
+                and ops[1].reg == X86_REG_EBP
+            ):
+                pthis_g = ops[0].mem.disp & 0xFFFFFFFF
+            if (
+                insn.id == X86_INS_MOV
+                and len(ops) == 2
+                and ops[0].type == X86_OP_REG
+                and ops[0].reg == X86_REG_EDI
+                and ops[1].type == X86_OP_MEM
+                and ops[1].mem.base == X86_REG_ESP
+            ):
+                d = ops[1].mem.disp
+                if (pthis_g == 0 and d == 0x24) or (pthis_g != 0 and d == 0x28):
+                    expect_buf_store = True
+            elif expect_buf_store:
+                if (
+                    insn.id == X86_INS_MOV
+                    and len(ops) == 2
+                    and ops[0].type == X86_OP_MEM
+                    and ops[0].mem.base == X86_REG_INVALID
+                    and ops[1].type == X86_OP_REG
+                    and ops[1].reg == X86_REG_EDI
+                ):
+                    outptr_g = ops[0].mem.disp & 0xFFFFFFFF
+                expect_buf_store = False
+            if insn.id == X86_INS_RET and len(ops) == 1 and ops[0].type == X86_OP_IMM:
+                rval = ops[0].imm & 0xFFFFFFFF
+                break
+
+        if not res["synth_render_va"] and rval in (8, 0x10, 0x14):
+            res["synth_render_va"] = va_base + p60
+            res["sr_ret"] = rval
+            res["pthis_global_va"] = pthis_g if rval == 0x14 else 0
+            res["outptr_va"] = outptr_g
+        elif res["synth_render_va"] and not res["synth_process_midi_va"] and rval in (4, 8):
+            res["synth_process_midi_va"] = va_base + p60
+            res["pm_ret"] = rval
+            break
+
+    if not res["synth_render_va"]:
+        return res
+
+    # 2. synthInit immediately before synthRender
+    sr_off = res["synth_render_va"] - va_base
+    si_lo = max(s0, sr_off - 0x180)
+    for b in range(sr_off - 8, si_lo - 1, -1):
+        if not _is_pushal_prolog(data, b):
+            continue
+        hi = min(sr_off, b + 24)
+        for k in range(b + 1, hi - 6):
+            if data[k] == 0x31 and data[k + 1] == 0xC0 and data[k + 2] == 0xB9:
+                sz = struct.unpack_from("<I", data, k + 3)[0]
+                if 0x10000 <= sz <= 0x1000000:
+                    res["synth_init_va"] = va_base + b
+                    res["inst_size"] = sz
+                    if k + 12 <= sr_off and data[k + 7] == 0xBF:
+                        res["init_bss_va"] = struct.unpack_from("<I", data, k + 8)[0]
+                    break
+        if res["synth_init_va"]:
+            break
+
+    # 3. synthSetGlobals and optional synthSetLyrics after synthProcessMIDI
+    if res["synth_process_midi_va"]:
+        pm_off = res["synth_process_midi_va"] - va_base
+        scan_end = min(size, pm_off + 0x500)
+        for k in range(pm_off + 0x40, scan_end - 3):
+            if data[k:k + 4] == b"\x31\xc0\x31\xc9":
+                plo = max(pm_off, k - 24)
+                for b in range(k - 1, plo - 1, -1):
+                    if _is_pushal_prolog(data, b):
+                        res["synth_set_globals_va"] = va_base + b
+                        break
+                if res["synth_set_globals_va"]:
+                    sg_off = res["synth_set_globals_va"] - va_base
+                    sg_hi = min(size, sg_off + 0x120)
+                    for e in range(sg_off + 16, sg_hi - 15):
+                        if data[e:e + 4] == b"\x61\xc2\x08\x00":
+                            nxt = e + 4
+                            if nxt + 9 <= size and data[nxt:nxt + 9] == b"\x60\x8b\x6c\x24\x24\x8b\x44\x24\x28":
+                                res["synth_set_lyrics_va"] = va_base + nxt
+                            break
+                    break
+
+    # 4. Synth span -> rdtsc sites, Ronan lyrics fallback, host fldcw hints
+    vas = [res[k] for k in ("synth_init_va", "synth_render_va", "synth_process_midi_va", "synth_set_globals_va") if res[k]]
+    if vas:
+        min_exp, max_exp = min(vas), max(vas)
+        min_off = min_exp - va_base
+        fa = data.find(b"\x66\xd1\xe0\xd9\xe8", max(0, min_off - 0x4000), min_off)
+        synth_lo = (va_base + fa) if fa >= 0 else max(va_base, min(va_base + start_off, min_exp - 0x2400))
+        synth_hi = min(va_base + size, max_exp + 0x200)
+        res["rdtsc_sites"] = _find_rdtsc_sites(cs, data, va_base, synth_lo, synth_hi)
+        lyr_va, lyr_abi = _find_synth_lyrics(cs, data, va_base, res)
+        res["synth_set_lyrics_va"] = lyr_va
+        res["lyrics_abi"] = lyr_abi
+        res["host_fldcw"] = find_host_fldcw(data, va_base, synth_lo, synth_hi)
+
+    return res
+
+
+def format_report(info):
+    lines = [
+        f"base={info['image_base']:#x}  map_size={info['map_size']:#x}  cluster_hits={info['cluster_hits']}/11",
+        f"  synthInit        = {info['synth_init_va']:#x}",
+        f"  synthRender      = {info['synth_render_va']:#x}  (sr_ret={info['sr_ret']})",
+        f"  synthProcessMIDI = {info['synth_process_midi_va']:#x}  (pm_ret={info['pm_ret']})",
+        f"  synthSetGlobals  = {info['synth_set_globals_va']:#x}",
+    ]
+    if info["synth_set_lyrics_va"]:
+        lines.append(f"  synthSetLyrics   = {info['synth_set_lyrics_va']:#x}  (abi={info['lyrics_abi']})")
+    if info["inst_size"]:
+        lines.append(f"  inst_size        = {info['inst_size']:#x}")
+    if info["rdtsc_sites"]:
+        lines.append("  rdtsc            = " + ", ".join(f"{va:#x}" for va in info["rdtsc_sites"]))
+    if info["host_fldcw"]:
+        lines.append("  host fldcw hints = " + ", ".join(f"{cw:#06x} @{va:#x}" for va, cw in info["host_fldcw"]))
+    else:
+        lines.append("  host fldcw hints = (none found; Win32 default 0x027f unless D3D)")
+    return "\n".join(lines)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the seven demo-oracle harnesses (32-bit x86 Linux; they map a period
+# Build the demo-oracle harnesses (32-bit x86 Linux; they map a period
 # demo image at its original VA and call its synth code in-process).
 # usage: oracle/build.sh [outdir]      (or env ORACLE_OUT; default <repo>/fidelity/oracles)
 set -e
@@ -32,4 +32,5 @@ $CC -w v5_oracle.c -o "$OUT/kkrieger" \
     -DRDTSC0=0x8082ae -DRDTSC1=0x808966 -DVA_LYRICS=0x80742f \
     -DKK_VOICEBASE=0x8c6e5c -DKK_CHANMAP=0x8c4f58 -DKK_RONAN_JNE=0x80a0fb \
     -DHOST_CW=0x143f
-echo "built 7 oracles in $OUT"
+$CC -w -Wl,-Ttext-segment=0x40000000 generic_oracle.c -o "$OUT/generic_oracle"
+echo "built 8 oracles in $OUT"

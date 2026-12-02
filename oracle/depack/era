@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """era -- unified CLI for the era-extraction toolkit.
 
-  era detect  <exe>                      -> aplib | kkrunchy | ruletool | none
-  era unpack  <exe> <out.bin>            -> depack to a flat image
+  era detect  <exe>                      -> aplib | kkrunchy | kkrunchy_k7 | upx | ruletool | none
+  era unpack  <exe> <out.bin> [--flat]   -> depack to a flat image (--flat maps plain PE32 sections)
   era carve   <image.bin>                -> list embedded v2m spans
   era carve   <image.bin> --extract I --out song.v2m
+  era locate  <image.bin> [--base 0x...] -> auto-locate V2 synth VAs, ABI, rdtsc, host fldcw
   era assay   <image.bin>                -> era-delta const/opcode report
   era disasm  <image.bin> <va> [n]       -> disassemble n insns at a VA
   era tap     <image.bin> <va> [type] [n]-> read typed data at a VA (static image peek)
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import packers
 import carve
 import eras
+import locate as locate_mod
 import disasm as disasm_mod
 import bufcmp
 import tap as tap_mod
@@ -28,13 +30,15 @@ def cmd_detect(args):
 
 
 def cmd_unpack(args):
-    if len(args) < 2:
-        sys.exit("usage: era unpack <exe> <out.bin>")
-    image = packers.unpack(args[0], args[1])
+    flat = "--flat" in args
+    pos = [a for a in args if a != "--flat"]
+    if len(pos) < 2:
+        sys.exit("usage: era unpack <exe> <out.bin> [--flat]")
+    image = packers.unpack(pos[0], pos[1], flat=flat)
     stop = getattr(packers._emulate_stub, "last_stop", None)
     if stop:
         print("stub stop: %s eip=%#x" % (stop[0], stop[1]), file=sys.stderr)
-    print("unpacked %d bytes -> %s" % (len(image), args[1]))
+    print("unpacked %d bytes -> %s" % (len(image), pos[1]))
 
 
 def cmd_carve(args):
@@ -62,6 +66,24 @@ def cmd_carve(args):
         print("  [%d] off=%#x end=%#x size=%d timediv=%d maxtime=%d active=%d psize=%d spsize=%d" % (
             i, h["start"], h["end"], h["size"], h["timediv"], h["maxtime"],
             h["active"], h["psize"], h["spsize"]))
+
+
+def cmd_locate(args):
+    va_base = None
+    pos = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--base":
+            va_base = int(args[i + 1], 0); i += 2
+        else:
+            pos.append(args[i]); i += 1
+    if not pos or pos[0] in ("-h", "--help"):
+        sys.exit("usage: era locate <image.bin> [--base 0x...]")
+    data = open(pos[0], "rb").read()
+    info = locate_mod.locate(data, va_base=va_base)
+    print(locate_mod.format_report(info))
+    if not info["synth_render_va"]:
+        sys.exit(1)
 
 
 def cmd_assay(args):
@@ -98,7 +120,8 @@ def cmd_compare(args):
 
 
 CMDS = {"detect": cmd_detect, "unpack": cmd_unpack, "carve": cmd_carve,
-        "assay": cmd_assay, "disasm": cmd_disasm, "tap": cmd_tap, "compare": cmd_compare}
+        "locate": cmd_locate, "assay": cmd_assay, "disasm": cmd_disasm,
+        "tap": cmd_tap, "compare": cmd_compare}
 
 
 def main():

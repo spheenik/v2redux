@@ -96,10 +96,17 @@ def _try_parse(d, o):
 def find_v2ms(data, min_size=2000):
     """Return non-overlapping v2m spans (dicts) in `data`, earliest-start first."""
     hits = []
-    for o in range(0, len(data) - 12, 1):
-        r = _try_parse(data, o)
-        if r and r["size"] >= min_size:
-            hits.append(r)
+    n = len(data)
+    limit = n - 12
+    zero_page = b"\x00" * 4096
+    for blk in range(0, limit, 4096):
+        end = min(blk + 4096, limit)
+        if end - blk == 4096 and data[blk:blk + 4096] == zero_page:
+            continue
+        for o in range(blk, end):
+            r = _try_parse(data, o)
+            if r and r["size"] >= min_size:
+                hits.append(r)
     hits.sort(key=lambda h: (h["start"], -h["size"]))
     chosen = []
     covered = 0
