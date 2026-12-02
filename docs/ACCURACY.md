@@ -520,7 +520,7 @@ oracle-proven faithful; the third is blocked on its packer.** This closes the
 was proven against candytron only; now fr-024 and fr-029 are proven against
 *their own* engines too.
 
-Method: a generic v5 own-engine oracle (`../v2m/toolkit/v5_oracle.c`) — the same
+Method: a generic v5 own-engine oracle (`oracle/v5_oracle.c`) — the same
 source-ported `_viruz2.cpp` player as the candytron c2, parametrised by `-D` flags
 for the 4 synth-entry VAs + rdtsc sites of each binary. Entry VAs were located by
 address-free code fingerprints against candytron's (the v5 synth source is

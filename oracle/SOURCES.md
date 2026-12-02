@@ -99,6 +99,6 @@ under Unicorn (`era unpack` auto-dispatches by detected packer).
    "disassembly" section). `era tap <out.bin> <va> [type]` reads static data
    (constants/header fields) at a position.
 5. New-format embedded songs (v2! v3! v4!) → c1-style render harness on
-   `toolkit/oracle.h` (mmap+segv+rdtsc scaffold, `oracle_*` live taps,
+   `oracle/oracle.h` (mmap+segv+rdtsc scaffold, `oracle_*` live taps,
    `oracle_chan_tap` signal-chain table) → new oracle; diff with
    `era compare a.f32 b.f32` (max|d|); update `v2eras.h` thresholds + evidence.

@@ -93,8 +93,8 @@ The `corpus/` songs are not just bundled — they are **reproducible** from the
 original demo releases with the tooling in [`toolkit/`](toolkit/):
 
 ```sh
-toolkit/era unpack <demo.exe> image.bin           # depack the release binary
-toolkit/era carve  image.bin --extract 0 --out song.v2m
+oracle/depack/era unpack <demo.exe> image.bin           # depack the release binary
+oracle/depack/era carve  image.bin --extract 0 --out song.v2m
 ```
 
 Each song's source release and SHA-256 are in

@@ -1,9 +1,9 @@
 # v2m/embedded — genuine songs carved from the demo binaries
 
 The GROUND TRUTH corpus: each file is the V2M **embedded in its demo binary**,
-carved with `toolkit/era carve <unpacked.bin> --extract 0` at its NATIVE format
+carved with `oracle/depack/era carve <unpacked.bin> --extract 0` at its NATIVE format
 version. No converted files — a converted V2M is never a basis for any conclusion.
-Reproducible from `~/downloads/<zip>` via `toolkit/era unpack` + `era carve`
+Reproducible from `~/downloads/<zip>` via `oracle/depack/era unpack` + `era carve`
 (the packed release binaries stay out of the repo).
 
 | file | era | demo | source release (sha256) | v2m sha256 | note |
