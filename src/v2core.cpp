@@ -3634,6 +3634,7 @@ extern "C"
   void __stdcall ronanCBSetCtl(syWRonan *pthis, sU32 ctl, sU32 val);
   void __stdcall ronanCBProcess(syWRonan *pthis, sF32 *buf, sU32 len);
   void __stdcall ronanCBSetSR(syWRonan *pthis, sInt samplerate);
+  void __stdcall ronanCBSetHostFpu(syWRonan *pthis, sInt mode);
 }
 
 #else
@@ -3645,6 +3646,7 @@ static inline void ronanCBNoteOff(syWRonan *) {}
 static inline void ronanCBSetCtl(syWRonan *, sU32, sU32) {}
 static inline void ronanCBProcess(syWRonan *, sF32 *, sU32) {}
 static inline void ronanCBSetSR(syWRonan *, sInt) {}
+static inline void ronanCBSetHostFpu(syWRonan *, sInt) {}
 
 extern "C" void __stdcall synthSetLyrics(void *, const char **) {}
 
@@ -4715,6 +4717,7 @@ void __stdcall synthSetHostFpu(void *pthis, int mode)
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.era.hostFpu = (HostFpu)mode;
   syn->instance.applyHostFpuConsts();
+  ronanCBSetHostFpu(&syn->ronan, mode); // Ronan's init-time arithmetic (SetSR, d_peq1)
 }
 
 void __stdcall synthSetSourceVersion(void *pthis, int srcver)

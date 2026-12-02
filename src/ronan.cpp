@@ -138,42 +138,63 @@ using namespace v2redux;
 		return ldexp(vm::exp2Core(t - ti), (int)ti);
 	}
 
-	// the lab's sFExp: e^f = 2^(f*log2(e)) on the exp2 core
-	static sF64 sFExp(sF64 f)
-	{
-		double t = f * 1.4426950408889634074; // log2(e), correctly rounded double
-		double ti = trunc(t);
-		return ldexp(vm::exp2Core(t - ti), (int)ti);
-	}
-
-	// cos on the same Cody-Waite reduction as vm::sinCore (no libm cos)
-	static sF64 sFCos(sF64 x)
-	{
-		int n = (int)lrint(x * vm::kTwoOverPi);
-		double t = x - (double)n * vm::kPio2A;
-		t -= (double)n * vm::kPio2B;
-		t -= (double)n * vm::kPio2C;
-		switch (n & 3) {
-		default:
-		case 0: return vm::cosPoly(t);
-		case 1: return -vm::sinPoly(t);
-		case 2: return -vm::cosPoly(t);
-		case 3: return vm::sinPoly(t);
+	// ---- x87 rounding policies ------------------------------------------------
+	// The demo's Ronan is x87 code. Per op it rounds to the control word's
+	// precision: R() after every fadd/fsub/fmul/fdiv, St() on a store to a
+	// float. Transcendentals (fcos, f2xm1, fprem, fscale) are not rounded,
+	// except that the 1+f2xm1 faddp is. Render/ProcessMIDI run PC24 nearest
+	// (N24); the init-time code (SetSR, ronanCBInit's d_peq1 and "off" frames)
+	// inherits the demo host's CW: candytron/kkrieger = 0x143f = PC24 round-
+	// DOWN (D24), 12dolls = 0x027f = PC53 nearest (N53).
+	struct N24 { static double R(double v) { return (double)(sF32)v; }
+	             static sF32 St(double v) { return (sF32)v; }
+	             static double Pi() { return (double)PI; } };
+	struct D24 {
+		static double R(double v) { return (double)St(v); }
+		static sF32 St(double v)
+		{
+			sF32 f=(sF32)v;
+			if ((double)f>v) f=nextafterf(f,-INFINITY);
+			return f;
 		}
+		static double Pi() { return (double)St(3.14159265358979323846); }
+	};
+	struct N53 { static double R(double v) { return v; }
+	             static sF32 St(double v) { return (sF32)v; }
+	             static double Pi() { return 3.14159265358979323846; } };
+
+	static const double kLog2e = 1.4426950408889634074;
+
+	// the asm's 2^x tail (pow(2,x) / exp): fprem split, f2xm1, faddp (rounded
+	// to the CW precision), fscale (exact)
+	template<class P> static double exp2P(double t)
+	{
+		double ti=trunc(t);
+		return ldexp(P::R(vm::exp2Core(t-ti)),(int)ti);
 	}
 
 	// filter type 1: 2-pole resonator (coefficient set needs the per-instance
-	// samplerate constants -- passed in, the lab read file-scope `g`)
+	// samplerate constants -- passed in, the lab read file-scope `g`).
+	// Mirrors the asm @0x4141e9 op for op (see exp2P/cos notes): r=e^(fcm*bw)
+	// from t=round(x*log2e); fcos stays unrounded into the fmul by r.
 	struct ResDef
 	{
 		sF32 a,b,c;  // coefficients
 
+		template<class P>
 		void set(sF32 f, sF32 bw, sF32 gain, sF32 fcminuspi_sr, sF32 fc2pi_sr)
 		{
-			sF32 r=(sF32)sFExp(fcminuspi_sr*bw);
-			c=-(r*r);
-			b=r*(sF32)sFCos(fc2pi_sr*f)*2.0f;
-			a=gain*(1.0f-b-c);
+			double x=P::R((double)fcminuspi_sr*(double)bw);
+			double r=exp2P<P>(P::R(x*kLog2e));
+			double rr=P::R(r*r);
+			c=P::St(-rr);
+			double y=P::R((double)fc2pi_sr*(double)f);
+			double bb=P::R(vm::cosCore(y)*r);
+			sF32 bf=P::St(bb*2.0);
+			b=bf;
+			double t1=P::R(1.0-(double)bf);
+			double t2=P::R(t1-(double)c);
+			a=P::St(P::R(t2*(double)gain));
 		}
 	};
 
@@ -186,14 +207,17 @@ using namespace v2redux;
 
 		sF32 tick(sF32 in)
 		{
-			sF32 x=def->a*in+def->b*p1+def->c*p2;
+			// asm @0x414231: (c*p2 + b*p1) + a*in
+			sF32 x=def->c*p2+def->b*p1+def->a*in;
 			p2=p1;
 			p1=x;
 			return x;
 		}
 	};
 
-	static sF32 flerp(const sF32 a,const sF32 b,const sF32 x) { return a+x*(b-a); }
+	// asm @0x414258: ((b-a)*x)+a, every op rounded
+	template<class P> static sF32 flerpP(sF32 a,sF32 b,sF32 x)
+	{ return P::St(P::R(P::R(P::R((double)b-(double)a)*(double)x)+(double)a)); }
 	static const sF32 f4=3200;
 	static const sF32 f5=4000;
 	static const sF32 f6=6000;
@@ -255,9 +279,48 @@ using namespace v2redux;
 		// per-instance post-EQ coefficient set (the lab's static d_peq1)
 		ResDef d_peq1;
 
-		sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
-		{ return (sF32)sFPow(2.0,(flerp(db1,db2,x)-70)/6.0); }
+		// the demo host's x87 mode for the init-time code (HostFpu)
+		sInt hostfpu;
 
+		template<class P> void setSR(sInt sr)
+		{
+			samplerate=(sU32)sr;
+			// asm @0x4144c4: fpatan -> pi; fmul 4; fadd st,st; fdivp sr; fst
+			// float; fmul -0.5 -- every op under the host CW
+			double two_pi=P::R(P::R(P::Pi())*2.0);
+			fc2pi_sr=P::St(P::R(two_pi/(double)sr));
+			fcminuspi_sr=P::St(P::R((double)fc2pi_sr*-0.5));
+		}
+		template<class P> void framesOff()
+		{
+			SetFrame<P>(phonemes[18],phonemes[18],0,*this); // off
+			SetFrame<P>(phonemes[18],phonemes[18],0,newframe); // off
+		}
+		// (re)run the init-time arithmetic under the host's CW: SetSR, the "off"
+		// frames reset() leaves, and d_peq1
+		template<class P> void initP()
+		{
+			setSR<P>((sInt)samplerate);
+			framesOff<P>();
+			d_peq1.template set<P>(12000,4000,2.0f,fcminuspi_sr,fc2pi_sr);
+		}
+		void initHost()
+		{
+			if (hostfpu==HOSTFPU_PC24_DOWN) initP<D24>();
+			else if (hostfpu==HOSTFPU_PC53_NEAREST) initP<N53>();
+			else initP<N24>();
+		}
+
+		// asm @0x41426b: 2^(((lerp)-70)*(float)(1/6)) -- a multiply by the
+		// float constant 0x3e2aaaab, not a divide by 6
+		template<class P> sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
+		{
+			double e=P::R(P::R((double)flerpP<P>(db1,db2,x)-70.0)*(double)(1.0f/6.0f));
+			return P::St(exp2P<P>(e));
+		}
+
+		// P = the CW the caller runs under (N24 at render time, the host CW at init)
+		template<class P>
 		void SetFrame(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
 		{
 			// (the lab keeps p1/p2 + the pointer tables static; locals here --
@@ -276,13 +339,14 @@ using namespace v2redux;
 			p2=p2s;
 
 			for (sInt i=0; i<7; i++)
-				dest.rdef[i].set(flerp(*p1f[i],*p2f[i],x)*pitch,flerp(*p1b[i],*p2b[i],x),
-				                 db2lin(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
+				dest.rdef[i].template set<P>(P::St(P::R((double)flerpP<P>(*p1f[i],*p2f[i],x)*(double)pitch)),
+				                 flerpP<P>(*p1b[i],*p2b[i],x),
+				                 db2lin<P>(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
 
-			dest.a_voicing=db2lin(p1.a_voicing,p2.a_voicing,x);
-			dest.a_aspiration=db2lin(p1.a_aspiration,p2.a_aspiration,x);
-			dest.a_frication=db2lin(p1.a_frication,p2.a_frication,x);
-			dest.a_bypass=db2lin(p1.a_bypass,p2.a_bypass,x);
+			dest.a_voicing=db2lin<P>(p1.a_voicing,p2.a_voicing,x);
+			dest.a_aspiration=db2lin<P>(p1.a_aspiration,p2.a_aspiration,x);
+			dest.a_frication=db2lin<P>(p1.a_frication,p2.a_frication,x);
+			dest.a_bypass=db2lin<P>(p1.a_bypass,p2.a_bypass,x);
 		}
 
 		#define NOISEGAIN 0.25f
@@ -301,7 +365,7 @@ using namespace v2redux;
 			return nout*NOISEGAIN;
 		}
 
-		void reset()
+		void reset(bool atInit=false)
 		{
 			// The lab's reset() does memset(workspace,0): it zeroes ALL sequencer
 			// + DSP state (wait4on/wait4off, framecount/scounter/spos, the filter
@@ -317,18 +381,21 @@ using namespace v2redux;
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
 			sU32 sv_sr=samplerate; sF32 sv_fcm=fcminuspi_sr, sv_fc2=fc2pi_sr;
-			ResDef sv_peq=d_peq1;
+			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu;
 
 			memset((void*)this, 0, sizeof(*this));
 
 			for (sInt i=0; i<64; i++) texts[i]=sv_texts[i];
 			pitch=sv_pitch; framerate=sv_framerate;
-			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq;
+			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
-			SetFrame(phonemes[18],phonemes[18],0,*this); // off
-			SetFrame(phonemes[18],phonemes[18],0,newframe); // off
+			// init-time reset runs under the host CW, a CC4 text-select under N24
+			if (!atInit || hostfpu==HOSTFPU_DEFAULT) framesOff<N24>();
+			else if (hostfpu==HOSTFPU_PC24_DOWN) framesOff<D24>();
+			else if (hostfpu==HOSTFPU_PC53_NEAREST) framesOff<N53>();
+			else framesOff<N24>();
 			curp1=curp2=18;
 			spos=4;
 		}
@@ -340,9 +407,15 @@ using namespace Ronan;
 
 extern "C" void __stdcall ronanCBSetSR(syWRonan *wsptr,sInt sr)
 {
-	wsptr->samplerate=(sU32)sr;
-	wsptr->fc2pi_sr=2.0f*PI/(sF32)sr;
-	wsptr->fcminuspi_sr=-wsptr->fc2pi_sr*0.5f;
+	wsptr->setSR<N24>(sr);
+}
+
+// the demo host's x87 mode (HostFpu) for the init-time arithmetic; re-runs it.
+// Call after synthInit, before anything renders (mirrors synthSetHostFpu).
+extern "C" void __stdcall ronanCBSetHostFpu(syWRonan *wsptr,sInt mode)
+{
+	wsptr->hostfpu=mode;
+	wsptr->initHost();
 }
 
 extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
@@ -360,7 +433,7 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 		}
 	}
 
-	wsptr->reset();
+	wsptr->reset(true);
 
 	wsptr->framerate=3;
 	wsptr->pitch=1.0f;
@@ -372,7 +445,7 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 
 	wsptr->lastin2=0;
 
-	wsptr->d_peq1.set(12000,4000,2.0f,wsptr->fcminuspi_sr,wsptr->fc2pi_sr);
+	wsptr->initHost(); // setSR + off frames + d_peq1 under the host CW
 }
 
 extern "C" void __stdcall ronanCBTick(syWRonan *wsptr)
@@ -454,7 +527,7 @@ extern "C" void __stdcall ronanCBTick(syWRonan *wsptr)
 	const Phoneme &p1=phonemes[wsptr->curp1];
 	const Phoneme &p2=phonemes[wsptr->curp2];
 	x=(sF32)sFPow(x,(sF32)p1.rank/(sF32)p2.rank);
-	wsptr->SetFrame(p2,(fabsf(p2.rank-p1.rank)>8.0f)?p2:p1,x,wsptr->newframe);
+	wsptr->SetFrame<N24>(p2,(fabsf(p2.rank-p1.rank)>8.0f)?p2:p1,x,wsptr->newframe);
 }
 
 extern "C" void __stdcall ronanCBNoteOn(syWRonan *wsptr)
