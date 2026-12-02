@@ -36,13 +36,17 @@ struct EraException {
 inline constexpr Era kWerkkzeug3NoRonan =
     eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
-// Verified sha256_nospeech exception table (18 entries):
+// Verified sha256_nospeech exception table (23 entries):
 //   - 13 early pre-2004 format-v5 Farbrausch songs using eras::candytron
+//   -  5 traced corpus demo songs carrying their host x87 mode (fr08, flybye,
+//      fr014, fr019, kkrieger)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 inline constexpr EraException kEraExceptions[] = {
   // --- v5 pre-2004 native-fsin/fpatan (eras::candytron) --------------------
   // V2/KB/fr-030 candytron - josie (final).v2m / demo #3319 / corpus candytron
-  { "435908cc6e3bf54ea75e799351d4d9497ddb7a706d42a0f4ec24f03fc8d50d05", eras::candytron },
+  // traced host x87 CW 0x143f (PC24, round-down)
+  { "435908cc6e3bf54ea75e799351d4d9497ddb7a706d42a0f4ec24f03fc8d50d05",
+    eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN) },
   // V2/KB/fr-030 candytron - josie.v2m (alt/party)
   { "58985f2b89d806f8a2392a24cabe4276c75316711acd12116573eec690a10477", eras::candytron },
   // corpus/embedded/brullwurfel.v2m (fr-028, 2002-09)
@@ -67,6 +71,24 @@ inline constexpr EraException kEraExceptions[] = {
   { "0a44163441f4e8774519ef30caa4a227b252d8b0bbfbb26f1c66587c55a51236", eras::candytron },
   // V2/Yoda/fr-minus-03.2 rausch-o-mat.v2m
   { "38987919927d02f1675703d816437591878a02ff8eaaff914ad3e4a41433947c", eras::candytron },
+
+  // --- traced demo songs carrying the host x87 mode of their demo image ----
+  // (corpus/embedded/*.v2m; same Era the fidelity/portrender named profile uses)
+  // fr08: CW 0x007f (D3D8 default, PC24 nearest)
+  { "4df75114e21d2beac45ce80fb83323efcef854cefae7e3b90214a18598d86183",
+    eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST) },
+  // flybye: CW 0x1e3f (PC53, chop)
+  { "db22c64427d1402f43c20fd750b1e2baf93172e5937a16991e9e6ccb19ad46dd",
+    eras::flybye.withHostFpu(HOSTFPU_PC53_CHOP) },
+  // fr014: CW 0x1e3f (PC53, chop)
+  { "f9a2c7618dddc591486511073cbd42b4f241057b6052b7a98f097b7492129beb",
+    eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP) },
+  // fr019: CW 0x007f (D3D8 default, PC24 nearest)
+  { "b59222ad81405fe30a82c74dfa6fd4a687af02db752dda8113f8f4b0d68fc43e",
+    eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST) },
+  // kkrieger (beta, v5 default engine): CW 0x143f (PC24, round-down)
+  { "764d82ed520e40583f6b507cb7a6aeee73d2005dd9c834ed683261d5a8214055",
+    eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN) },
 
   // --- v6 Werkkzeug3 / tidex hybrids (eras::werkkzeug3) --------------------
   // V2/Groovemasta 04/elektrospack.v2m / demo #2716 (8f33b0abf340, Ronan ON)

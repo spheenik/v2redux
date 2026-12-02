@@ -532,7 +532,7 @@ byte-identical across releases). Full per-song writeups + reproduce commands in
 | --- | --- | --- | --- | --- | --- |
 | fr-024 | v5 | **0.999991** | 0.0010 | 1.140 / 1.130 | PROVEN — ε-floor (bit-exact first 60s; late-song razor-tie max\|d\| 0.026 @182s) |
 | fr-029 | v5 | **0.999557** | 0.0051 | 1.162 / 1.160 | PROVEN — ε-floor (late-song 0.009 band == candytron's; max\|d\| 0.35 @145s, 1-sample tie) |
-| kkrieger | v5 | **0.99999** (`eras::kkrieger2004`) / 0.46 (default Auto/v5 int FM) | 0.0013 | 0.239 / 0.241 | PROVEN ε-floor via the **Era profile** `eras::kkrieger2004` (base v5 + NATIVE_FSIN/FPATAN→New). Default Auto stays int-FM (faithful to fr029); caller names the profile (§ below) |
+| kkrieger | v5 | **0.99999** (`eras::kkrieger2004`) / 0.46 (plain v5 int FM) | 0.0013 | 0.239 / 0.241 | PROVEN ε-floor via the **Era profile** `eras::kkrieger2004` (base v5 + NATIVE_FSIN/FPATAN→New). `Era::Auto()` maps v5 files to this profile by default (fr029 etc. are pinned to `eras::candytron` by the hash DB, §below) |
 
 Both fr-024/fr-029 are the same irreducible native-vs-x87 / continuous-osc-phase
 razor-tie class already documented for candytron (§1) and fr019 (§9): bit-exact
@@ -621,7 +621,7 @@ repro in `kkrieger-extraction/NOTES.md` §3):
 engine BUILD that rendered a song (the score, not the orchestra); a few ledger rows flip
 mid-version on the build-date timeline the format can't see. The player now takes an **`Era`**
 (`v2eras.h`) = a format-version base + a sparse per-row override of the ledger. `Era::Auto()`
-(default) = the detected version (every clean case, byte-identical to before); a caller who
+(default) = the detected version plus the `v2eradb.h` sha256_nospeech exception table (known straddlers and the traced corpus demos' host x87 mode); a caller who
 knows the provenance names a profile from the **`eras::` catalog**, each entry one disassembled
 binary. The pinned straddler:
 

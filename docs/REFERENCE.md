@@ -43,7 +43,11 @@ Key contracts:
     `sha256_nospeech` exception table (`v2eradb.h`, covering pre-2004 `v5`
     `candytron` releases and `v6` `werkkzeug3` hybrids) and detected format
     version (defaulting `v5` to `eras::kkrieger2004` and `v6` to
-    `eras::release2004`).
+    `eras::release2004`). Entries for the traced corpus demos (fr08, flybye,
+    fr014, fr019, candytron, kkrieger) also carry that demo's host x87 mode
+    (`hostFpu`, below), so plain `Era::Auto()` picks it up. A caller-supplied
+    non-default `hostFpu` on the Auto era wins; to force default math on a
+    traced song, pass an explicit era (e.g. `Era::v(n)` or `eras::xxx`).
   - `eras::xxx` — a named build profile overriding auto resolution, e.g.
     `eras::kkrieger2004` (format-v5 file on a 2004 fastsin/fastatan engine) or
     `eras::werkkzeug3` (format-v6 hybrid with `POLY=32`, no Moog/DCF, `rdtsc`
@@ -124,8 +128,9 @@ build wrote a file, so the caller supplies it via `Era`:
   Domain: 44100 Hz only; `PC24_DOWN` applies to v5 code, `PC53_CHOP` to
   pre-v5 code; the tables touch the *global* FX instances only (per-channel
   chorus/comp are unchanged). Outside the domain the engine falls back to
-  default math. No `eras::` profile sets `hostFpu`; callers opt in. `Era::Auto()`
-  keeps the caller's `hostFpu` while resolving the format version. See
+  default math. No `eras::` profile sets `hostFpu`; it comes from the
+  `Era::Auto()` hash DB (traced corpus demos) or from the caller. Under `Auto`,
+  an explicit non-default caller `hostFpu` overrides the DB's mode. See
   ACCURACY.md "Host control word at setup time".
 - Each `eras::` entry is `constexpr` (two 32-bit masks) and folds every era gate
   at compile time.

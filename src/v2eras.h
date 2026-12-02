@@ -525,8 +525,10 @@ inline bool behaviorVersionValid(int v)
 // caller must supply the missing coordinate.
 //
 // An Era is exactly that coordinate: a format-version BASELINE plus a SPARSE
-// per-row override of the ledger. The format version detected from a file is
-// only the default projection -- Era::v(detected). A caller who knows the
+// per-row override of the ledger. Era::Auto() resolves a file through the
+// sha256_nospeech table in v2eradb.h (known builds, with their traced host
+// FPU mode), else the format-version default (Era::v(detected), except v5 ->
+// eras::kkrieger2004). A caller who knows the
 // build provenance names a profile from the `eras::` catalog, or refines one
 // with .with(). base < 0 is the auto/modern sentinel (no period gating).
 //

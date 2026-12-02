@@ -87,12 +87,15 @@ int main(int argc, char **argv)
     Player p, pFpu;
     CHECK(p.open(candy, candyLen, Era::Auto()) == Result::OK, "candytron Auto open failed");
     CHECK(p.fileVersion() == 5, "candytron detected version %d != 5", p.fileVersion());
-    CHECK(p.era() == eras::candytron, "candytron Auto did not resolve to eras::candytron");
+    CHECK(p.era() == eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN),
+          "candytron Auto did not resolve to eras::candytron + PC24_DOWN (DB host mode)");
 
-    CHECK(pFpu.open(candy, candyLen, Era::Auto().withHostFpu(HOSTFPU_PC24_DOWN)) == Result::OK,
+    // an explicit caller hostFpu wins over the DB's
+    CHECK(pFpu.open(candy, candyLen, Era::Auto().withHostFpu(HOSTFPU_PC53_CHOP)) == Result::OK,
           "candytron Auto+hostFpu open failed");
-    CHECK(pFpu.era() == eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN),
-          "candytron Auto did not preserve hostFpu");
+    CHECK(pFpu.era() == eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP),
+          "explicit Auto hostFpu did not override the DB mode");
+    CHECK(pFpu.era().hostFpu == HOSTFPU_PC53_CHOP, "explicit hostFpu not applied");
   }
 
   // 4. v5 default: kkrieger.v2m resolves to eras::kkrieger2004 under Era::Auto(),
@@ -101,7 +104,8 @@ int main(int argc, char **argv)
     Player pAuto, pCandy;
     CHECK(pAuto.open(kk, kkLen, Era::Auto()) == Result::OK, "kkrieger Auto open failed");
     CHECK(pAuto.fileVersion() == 5, "kkrieger detected version %d != 5", pAuto.fileVersion());
-    CHECK(pAuto.era() == eras::kkrieger2004, "kkrieger Auto did not resolve to eras::kkrieger2004");
+    CHECK(pAuto.era() == eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN),
+          "kkrieger Auto did not resolve to eras::kkrieger2004 + PC24_DOWN (DB host mode)");
 
     CHECK(pCandy.open(kk, kkLen, eras::candytron) == Result::OK, "kkrieger candytron open failed");
     CHECK(pCandy.era() == eras::candytron, "explicit eras::candytron not honored");
@@ -163,6 +167,17 @@ int main(int argc, char **argv)
     const char *nonMatch = "not-a-known-v2m-song";
     CHECK(detail::resolveAutoEra(6, nonMatch, strlen(nonMatch)) == eras::release2004,
           "non-matching v6 fallback != release2004");
+  }
+#endif
+
+#if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
+  // 7. v5 fallback: a v5 file that is NOT in the table resolves to
+  //    eras::kkrieger2004 with default host math (kkrieger.v2m above hits its
+  //    own table entry, so it does not exercise this path).
+  {
+    const char *nonMatch = "not-a-known-v2m-song";
+    CHECK(detail::resolveAutoEra(5, nonMatch, strlen(nonMatch)) == eras::kkrieger2004,
+          "non-matching v5 fallback != kkrieger2004 (default host math)");
   }
 #endif
 

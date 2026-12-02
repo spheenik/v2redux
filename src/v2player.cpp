@@ -76,13 +76,17 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
   if (lr.result != Result::OK)
     return lr.result;
 
-  // resolve Auto via sha256_nospeech exception table + version default
-  // (preserving any requested hostFpu mode); otherwise honor the caller's
-  // explicit era (base already validated above).
-  im->era = era.isAuto()
-                ? detail::resolveAutoEra(detectedVersion_, v2mData, lr.nospeechSize)
-                      .withHostFpu(era.hostFpu)
-                : era;
+  // resolve Auto via sha256_nospeech exception table + version default; the
+  // DB entry may carry a traced host FPU mode. A caller-supplied hostFpu
+  // (!= DEFAULT) overrides it; otherwise the era's mode is kept. A non-auto
+  // era is honored as given (base already validated above).
+  if (era.isAuto()) {
+    im->era = detail::resolveAutoEra(detectedVersion_, v2mData, lr.nospeechSize);
+    if (era.hostFpu != HOSTFPU_DEFAULT)
+      im->era = im->era.withHostFpu(era.hostFpu);
+  } else {
+    im->era = era;
+  }
 
   // the loader's canonical copy is ours; V2MPlayer keeps pointers into it
   // for the song's lifetime
