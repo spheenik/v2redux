@@ -293,11 +293,9 @@ channel-level meaning. fr-014 ch8 (pgm7) carries `aenv -> comp.outgain` and
 `lfo1 -> chorus.amount` mods; the portable wrongly applied them, pushing the
 channel compressor makeup from outgain 98 to 128 (the clamp) for ~3.7x extra
 gain (plus the chorus perturbation) = the ~5x ch8 blow-up. FIX:
-`DELTA_CHANMOD_NO_VOICE_SRC` (flipsAt 5) — the v3/v4 stores skip src>=8
-(`cmp al,8; jae`, fr014 @0x40fe39, fr019 @0x429900); the modern-core v5+ store
-applies all sources (CORRECTED: the v5 binaries candytron @0x41f741 and
-kkrieger @0x449d8b also skip src>=8, so v5 is OLD too; PR #6 moves flipsAt
-to 6). RESULT: whole-song v3 oracle corr
+`DELTA_CHANMOD_NO_VOICE_SRC` (flipsAt 6) — the v3..v5 stores skip src>=8
+(`cmp al,8; jae`, fr014 @0x40fe39, fr019 @0x429900, candytron @0x41f741,
+kkrieger @0x449d8b); v6 applies all sources. RESULT: whole-song v3 oracle corr
 0.947 -> 0.990, ch8 peak 3.19 -> amplitude-matched (~0.68 like the binary).
 check.py stays 3/3, release render sha unchanged. The remaining ch8 residual
 (corr ~0 on a noise channel, peaks matched) is the §7-class noise-seed phase
@@ -372,13 +370,11 @@ in storeChanValues. The comp/boost/dist/chorus engines, their param parse, the
 v3 channel-param layout, and the aux-param defaulting are all bit-faithful — only
 the channel mod-source filter was missing.
 
-**Evidence for the flip (flipsAt 5):** OLD (skip src>=8) PROVEN at v3 (fr014
-@0x40fe39) and v4 (fr019 @0x429900, same `cmp al,8; jae` after the dest-range
-`cmp al,0x39/0x52`). NEW (apply all) at the v6 store only. (CORRECTION: the earlier claim that
-v5/v6 "apply" was proven by the corpus is wrong -- candytron @0x41f741 and
-kkrieger @0x449d8b, both v5, skip src>=8; PR #6 moves flipsAt to 6.) Build-date
-proxy at v5 like the osc/player rows (an early-v5 old-core file would still
-skip). The fr014 binary IS ground truth (native v3); matched, not converted-v6.
+**Evidence for the flip (flipsAt 6, EV_PROVEN):** OLD (skip src>=8) PROVEN at v3
+(fr014 @0x40fe39), v4 (fr019 @0x429900, same `cmp al,8; jae` after the
+dest-range `cmp al,0x39/0x52`), and v5 (candytron @0x41f741, kkrieger
+@0x449d8b). NEW (apply all) at the v6 store only. The fr014 binary IS ground
+truth (native v3); matched, not converted-v6.
 
 **Reusable taps (dev-only, `#ifndef NDEBUG`, env-gated, output-neutral; committed):**
 - portable `v2core.cpp`: `V2_PATCHDUMP=<ch>` (post-mod voice config + mod matrix),
