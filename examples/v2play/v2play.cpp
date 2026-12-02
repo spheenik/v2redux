@@ -199,12 +199,15 @@ static void fft(float *re, float *im, int n)
 // drawing helpers (NDC, sokol-gl default identity matrices)
 // ---------------------------------------------------------------------------
 
-// region: channel strip pinned at the very top, oscilloscope on the top half,
+// region: info text at the very top, channel strip below it, oscilloscope on the top half,
 // spectrum on the bottom half
 static const float SCOPE_Y0 = 0.05f, SCOPE_Y1 = 0.95f;   // -> upper band below
-static const float SCOPE_CY = 0.45f, SCOPE_H = 0.36f;    // center / half-height
+static const float SCOPE_CY = 0.385f, SCOPE_H = 0.30f;    // center / half-height
+// info band at the very top (era / host-FPU text, key i); the channel strip
+// and its numbers (baseline CHAN_Y0-0.052) sit below it, then the scope
+static const float INFO_Y1  = 0.99f, INFO_Y0 = 0.87f;
 static const float SPEC_Y0  = -0.95f, SPEC_H = 0.85f;    // bars grow up from y0
-static const float CHAN_Y0  = 0.895f, CHAN_Y1 = 0.985f;  // 16-cell channel strip
+static const float CHAN_Y0  = 0.775f, CHAN_Y1 = 0.865f;  // 16-cell channel strip
 static const float CHAN_X0  = -0.97f, CHAN_X1 = 0.97f;   // strip horizontal span
 static const float SEEK_X0  = -0.94f, SEEK_X1 = 0.94f;   // timeline slider span
 static const float SEEK_Y0  = -0.986f, SEEK_Y1 = -0.957f;// (bottom margin, below spectrum)
@@ -501,7 +504,7 @@ static void init_cb(void)
   sgl_setup(&sd);
 
   sdtx_desc_t td = {};
-  td.fonts[0] = sdtx_font_kc853();
+  td.fonts[0] = sdtx_font_cpc();
   td.logger.func = slog_func;
   sdtx_setup(&td);
 
@@ -577,20 +580,31 @@ static void frame_cb(void)
   sg_begin_pass(&pass);
   sgl_draw();
   if (g_showInfo) {
-    // 1 char = 8 logical px; rows 4..6 sit between the channel strip (ends at
-    // ndc y 0.895 = 31px from the top at 600px) and the scope's top (0.81).
+    // Place the 3 lines inside the info band (ndc INFO_Y1..INFO_Y0), measured
+    // in logical pixels of the CURRENT window: ndc layout scales with the
+    // window, the 8 px font does not. The font scales up to fill the band
+    // (integer-ish steps keep it crisp) and is hidden if the band is too small.
     float dpi = sapp_dpi_scale();
-    sdtx_canvas(sapp_widthf() / dpi, sapp_heightf() / dpi);
-    sdtx_origin(2.0f, 4.0f);
-    sdtx_home();
-    sdtx_font(0);
-    sdtx_color4f(0.62f, 0.70f, 0.76f, 0.85f);
-    for (int i = 0; i < 3; i++) {
-      sdtx_puts(g_infoLines[i]);
-      if (i == 2) sdtx_puts("   (i = hide)");   // on-screen hint only
-      sdtx_crlf();
+    float W = sapp_widthf() / dpi, H = sapp_heightf() / dpi;
+    float bandTop = (1.0f - INFO_Y1) * 0.5f * H, bandH = (INFO_Y1 - INFO_Y0) * 0.5f * H;
+    float scale = floorf(bandH / 30.0f * 2.0f) / 2.0f;   // 3 lines x 10 px, 0.5 steps
+    if (scale > 2.0f) scale = 2.0f;
+    if (scale >= 1.0f) {
+      sdtx_canvas(W / scale, H / scale);
+      float rowPx = 10.0f * scale;                          // 8 px glyph + 2 px gap
+      float top = bandTop + 0.5f * (bandH - 3.0f * rowPx) + 1.0f * scale;
+      sdtx_origin(((1.0f + CHAN_X0) * 0.5f * W) / (8.0f * scale), top / (8.0f * scale));
+      sdtx_home();
+      sdtx_font(0);
+      sdtx_color4f(0.62f, 0.70f, 0.76f, 0.85f);
+      for (int i = 0; i < 3; i++) {
+        sdtx_puts(g_infoLines[i]);
+        if (i == 2) sdtx_puts("   (i = hide)");   // on-screen hint only
+        sdtx_crlf();
+        sdtx_move_y(0.25f);                                 // 2 px gap (in 8 px cells)
+      }
+      sdtx_draw();
     }
-    sdtx_draw();
   }
   sg_end_pass();
   sg_commit();
