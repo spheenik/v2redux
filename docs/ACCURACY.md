@@ -27,7 +27,7 @@ rendered through that binary's *own* engine — never a converted file):
 | v2 | — | no period binary exists anywhere; deterministic, validation-only (§4) |
 | **v3** | fr-014 *mark&sweep* (2001) | oracle-proven; max\|d\|=0 over the full song after §11 (was 1.46e-5) |
 | **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; whole song (339 s) max\|d\| 2.6e-40 (denormal; effectively bit-exact), was 8.3e-5 before §11 (§9, §11) |
-| **v5** | *candytron* (2003) + fr-024/fr-029/*.kkrieger* | candytron per-stage **bit-exact**; the others ε-floor (§1, §7, §10) |
+| **v5** | *candytron* (2003) + fr-024/fr-029/*.kkrieger* | candytron **whole-song bit-exact** (max\|d\|=0, §12); kkrieger 2.76e-6 (non-Ronan FM-phase floor ~1.1e-6 in the mix); the others ε-floor (§1, §7, §10) |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\|=0) |
 
 What remains below is **not defects** — it is the irreducible
@@ -68,8 +68,10 @@ Tooling: `c2_oracle_solo` (C2_SOLO/C2_VTAP/C2_CTAP) + `v2dump` V2SEQ_SOLO.
 
 ## 2. Ronan phoneme-sequencer one-syllable lag (was the "audibly off")
 
-**Status:** FIXED in 6.1 (USER-CONFIRMED by listening), kept here only as a
-pointer for the related fine-timing thread.
+**Status:** FIXED in 6.1 (USER-CONFIRMED by listening). The fine
+timing/precision thread is now RESOLVED too: the remaining Ronan residual was
+four x87-exactness causes, not sequencer timing (§12; candytron whole song
+1.09e-3 -> 0).
 
 Root cause was `reset()` not replicating the lab's `memset(workspace,0)`,
 leaving `wait4on` stuck after a mid-song CC4 text-select → one-syllable lag
@@ -692,7 +694,7 @@ Documented limits:
   the second loop therefore uses the default constants (not modeled).
 - The int16 output conversion uses the host control word (outside the float
   output the port renders).
-- Ronan init constants are not modeled.
+- Ronan init constants: now modeled under the host CW (§12).
 
 ---
 
@@ -721,7 +723,7 @@ Measured vs the period oracles (240 s; full-song runs, rendered up to 700 s, cov
 | flybye | v1 | 4.45e-5 | 0 (full song) |
 | fr014 | v3 | 1.46e-5 | 0 (full song) |
 | fr019 | v4 | 8.29e-5 | 1.86e-5 after the plain-osc fix alone; 0 at 240 s and 2.59e-40 (denormal) over the full 339 s after the FM-osc fix too |
-| candytron / kkrieger / 12dolls | v5 | -- | unchanged (1.09e-3 / 6.2e-4 / 7.45e-9) |
+| candytron / kkrieger / 12dolls | v5 | -- | unchanged by §11 (1.09e-3 / 6.2e-4 / 7.45e-9); candytron and kkrieger later fixed by §12 |
 
 The gate (`DELTA_NATIVE_FSIN` / `DELTA_NATIVE_FPATAN`, flip at 6) also covers
 v5, so v5 songs change bits. There are two oscillator sites: the plain sine
@@ -751,3 +753,39 @@ once. Check every such `f*; fmul` pair when a residual is a few float ULPs.
   fully covered by `v2dump` (WAV/f32, whole-song or fixed-length). No
   `v2play.c` was ever committed, so nothing to remove. Out of scope for this
   change; revisit only if an embedding consumer needs live ALSA output.
+
+---
+
+## 12. Ronan (speech synth) x87-exactness — candytron bit-exact
+
+Ronan is x87 code; the port computed it in float/double SSE-style, leaving
+1.09e-3 (candytron whole song) and 7.49e-4 (kkrieger ch15). Four causes, all
+confirmed op-for-op against the candytron image:
+
+1. **Init constants under the host CW.** SetSR (`@0x4144c4`: `fpatan`->pi,
+   `fmul 4`, `fadd st,st`, `fdivp sr`, store float, `fmul -0.5`), the "off"
+   frames `reset()` leaves, and `d_peq1` run at init and inherit the demo
+   host's x87 CW: PC24 round-DOWN (candytron/kkrieger, 0x143f), PC53 nearest
+   (12dolls, 0x027f), else PC24 nearest. New `ronanCBSetHostFpu`, called from
+   `synthSetHostFpu`, re-runs the init arithmetic. Render-time Ronan stays
+   PC24 nearest.
+2. **db2lin** (`@0x41426b`) multiplies by the float constant 1/6 (`0x3e2aaaab`)
+   rather than dividing by 6.
+3. **ResDef::set** (`@0x4141e9`): `fcos` stays unrounded into the `fmul` by r;
+   `t = x*log2e` is rounded to 24 bits before the f2xm1/fscale tail; the
+   `1+f2xm1` add is rounded; every op rounds per the CW.
+4. **Resonator::tick** (`@0x414231`) association: `(c*p2 + b*p1) + a*in`.
+
+Implementation is pure arithmetic and environment-independent: policies
+`N24`/`D24`/`N53` round each op (`D24` = cast to float, `nextafterf` down if
+above the double) -- no `fesetround`/`_controlfp`, so results are identical on
+x86-64 SSE, ARM64 and MSVC (`-ffp-contract=off` applies via `v2_flags`).
+
+| song | max\|d\| before | after |
+|---|---|---|
+| candytron (whole song) | 1.09e-3 | 0 |
+| kkrieger ch15 | 7.49e-4 | 0 |
+| kkrieger (whole mix) | 6.22e-4 | 2.76e-6 (non-Ronan FM-phase floor, ~1.1e-6) |
+
+Baselines: only candytron and kkrieger hashes changed. fidelity/sweep.py gates
+tightened (candytron 1e-9, kkrieger 1e-5).

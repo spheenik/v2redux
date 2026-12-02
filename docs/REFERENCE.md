@@ -88,7 +88,7 @@ validation — ground truth is always the genuine embedded song at its native er
 | v2 | — | no period binary *or file* exists anywhere; renders deterministically at native-era behaviour, but era-correctness is **unprovable** until a v2 file surfaces (the farbomat lead carved as v3 — see ACCURACY.md §4) |
 | **v3** | fr-014 *mark & sweep* (2001); also fr-022 party, *farbomat* | oracle-proven; whole song max\|d\| = 0 (was corr 0.99989 / 1.46e-5 before ACCURACY.md §11) |
 | **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; whole song (339 s) max\|d\| 2.6e-40 (denormal), was 8.3e-5 before ACCURACY.md §11 |
-| **v5** | *candytron* (2003) + fr-024 / fr-029 / *.kkrieger* | candytron per-channel DSP / voice / player / voice-steal **bit-exact**; fr-024/fr-029/.kkrieger ε-floor |
+| **v5** | *candytron* (2003) + fr-024 / fr-029 / *.kkrieger* | candytron whole song **bit-exact** (incl. Ronan, ACCURACY.md §12); fr-024/fr-029/.kkrieger ε-floor |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\| = 0) |
 
 `v2` is the only gap, and an external one: no v2-format demo binary is known to
@@ -172,10 +172,10 @@ oscillator phase late in a song), **not drift**. Several eras have no ε at all.
 | **v1** *flybye* vs the 2001 binary | whole song | max\|d\| = 0 (was 4.5e-5, ~1.5e-4 before that) |
 | **v3** fr-014 vs *mark & sweep* | whole song | max\|d\| = 0 (was 1.46e-5 before ACCURACY.md §11) |
 | **v4** fr-019 vs *poem to a horse* | whole 339 s | max\|d\| 2.6e-40 (denormal), was 8.3e-5 before ACCURACY.md §11 |
-| **v5** *candytron* | per-channel / voice / player | **bit-exact** (DSP, voice DSP, sequencer, voice-steal) |
+| **v5** *candytron* | whole song | **bit-exact**, max\|d\| = 0 (DSP, voice, sequencer, voice-steal, Ronan; ACCURACY.md §12) |
 | **v5** fr-024 (own engine) | whole song | corr 0.999991, rms\|d\| 0.0010 (ε-floor) |
 | **v5** fr-029 (own engine) | whole song | corr 0.999557, rms\|d\| 0.0051 (ε-floor) |
-| **v5** *.kkrieger* (`eras::kkrieger2004`) | 30 s mix | corr 0.99999 (ε-floor) |
+| **v5** *.kkrieger* (`eras::kkrieger2004`) | whole song | max\|d\| 2.76e-6 (non-Ronan FM-phase floor) |
 | **v6** pzero / zeitmaschine vs *synth.asm* | exact | **bit-exact**, max\|d\| = 0 |
 | **cross-arch** x86_64 vs aarch64 | whole corpus | **bit-identical** (every file) |
 

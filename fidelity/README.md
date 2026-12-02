@@ -39,8 +39,8 @@ Expected at 240 s (demo-CW oracles, traced host modes):
 | flybye | v1 | 0 | bit-exact |
 | fr014 | v3 | 0 | bit-exact |
 | fr019 | v4 | 0 | bit-exact at 240 s; whole 339 s song max\|d\| 2.6e-40 (denormal) |
-| candytron | v5 | 1.09e-3 | Ronan aspiration-noise residual |
-| kkrieger | v5 | 6.2e-4 | `kkrieger2004` era (FM float); `Era::Auto()` resolves this file to it (+PC24_DOWN) via the hash DB |
+| candytron | v5 | 0 | bit-exact incl. Ronan (x87-exact, ACCURACY.md §12) |
+| kkrieger | v5 | 2.76e-6 | `kkrieger2004` era (FM float; residual = non-Ronan FM-phase floor); `Era::Auto()` resolves this file to it (+PC24_DOWN) via the hash DB |
 | 12dolls | v5 | 7.45e-9 | `kkrieger2004` + `HOSTFPU_PC53_NEAREST` (Win32 default CW `0x027f`); `Era::Auto()` resolves via hash DB |
 
 Requirements: a 32-bit runtime for the oracle harnesses (`gcc-multilib` /
