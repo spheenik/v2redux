@@ -38,7 +38,7 @@ Expected at 240 s (demo-CW oracles, traced host modes):
 | fr08 | v0 | 0 | bit-exact (whole 661 s song) |
 | flybye | v1 | 0 | bit-exact |
 | fr014 | v3 | 0 | bit-exact |
-| fr019 | v4 | 0 | bit-exact at 240 s; whole 339 s song max\|d\| 2.6e-40 (denormal) |
+| fr019 | v4 | 0 | bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md §14) |
 | candytron | v5 | 0 | bit-exact incl. Ronan (x87-exact, ACCURACY.md §12) |
 | kkrieger | v5 | 0 (bit-exact) | `kkrieger2004` era (FM float); `Era::Auto()` resolves this file to it (+PC24_DOWN) via the hash DB |
 | 12dolls | v5 | 0 (bit-exact) | `kkrieger2004` + `HOSTFPU_PC53_NEAREST` (Win32 default CW `0x027f`); `Era::Auto()` resolves via hash DB |

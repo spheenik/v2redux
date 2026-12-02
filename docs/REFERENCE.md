@@ -102,7 +102,7 @@ validation — ground truth is always the genuine embedded song at its native er
 | **v1** | *flybye* (2001) | max\|d\| = 0 over the full song vs the oracle under the host control word (4.5e-5 before the single-rounding fix, ACCURACY.md §11) |
 | v2 | — | no period binary *or file* exists anywhere; renders deterministically at native-era behaviour, but era-correctness is **unprovable** until a v2 file surfaces (the farbomat lead carved as v3 — see ACCURACY.md §4) |
 | **v3** | fr-014 *mark & sweep* (2001); also fr-022 party, *farbomat* | oracle-proven; whole song max\|d\| = 0 (was corr 0.99989 / 1.46e-5 before ACCURACY.md §11) |
-| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; whole song (339 s) max\|d\| 2.6e-40 (denormal), was 8.3e-5 before ACCURACY.md §11 |
+| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md §14), was 8.3e-5 before §11 |
 | **v5** | *candytron* (2003) + fr-024 / fr-029 / *.kkrieger* | candytron and .kkrieger whole song **bit-exact** (incl. Ronan, ACCURACY.md §12/§13); fr-024/fr-029 ε-floor |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\| = 0) |
 
@@ -186,7 +186,7 @@ oscillator phase late in a song), **not drift**. Several eras have no ε at all.
 | **v0** fr-08 vs the year-2000 binary | whole song (661 s) | **bit-exact**, max\|d\| = 0 (this port, after ACCURACY.md §11) |
 | **v1** *flybye* vs the 2001 binary | whole song | max\|d\| = 0 (was 4.5e-5, ~1.5e-4 before that) |
 | **v3** fr-014 vs *mark & sweep* | whole song | max\|d\| = 0 (was 1.46e-5 before ACCURACY.md §11) |
-| **v4** fr-019 vs *poem to a horse* | whole 339 s | max\|d\| 2.6e-40 (denormal), was 8.3e-5 before ACCURACY.md §11 |
+| **v4** fr-019 vs *poem to a horse* | render to 700 s | bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md §14), was 8.3e-5 before §11 |
 | **v5** *candytron* | whole song | **bit-exact**, max\|d\| = 0 (DSP, voice, sequencer, voice-steal, Ronan; ACCURACY.md §12) |
 | **v5** fr-024 (own engine) | whole song | corr 0.999991, rms\|d\| 0.0010 (ε-floor) |
 | **v5** fr-029 (own engine) | whole song | corr 0.999557, rms\|d\| 0.0051 (ε-floor) |

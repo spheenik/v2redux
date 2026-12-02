@@ -26,7 +26,7 @@ rendered through that binary's *own* engine — never a converted file):
 | **v1** | *flybye* (2001) | max\|d\|=0 over the full song in this port (4.5e-5 before the single-rounding fix, ~1.5e-4 before that; §11) |
 | v2 | — | no period binary exists anywhere; deterministic, validation-only (§4) |
 | **v3** | fr-014 *mark&sweep* (2001) | oracle-proven; max\|d\|=0 over the full song after §11 (was 1.46e-5) |
-| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; whole song (339 s) max\|d\| 2.6e-40 (denormal; effectively bit-exact), was 8.3e-5 before §11 (§9, §11) |
+| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (§14), was 8.3e-5 before §11 (§9, §11) |
 | **v5** | *candytron* (2003) + fr-024/fr-029/*.kkrieger* | candytron **whole-song bit-exact** (max\|d\|=0, §12); kkrieger and 12dolls **bit-exact** (max\|d\|=0 at 700 s, §13; both were a fastatan/fastsin double-rounding bug); the others ε-floor (§1, §7, §10) |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\|=0) |
 
@@ -722,7 +722,7 @@ Measured vs the period oracles (240 s; full-song runs, rendered up to 700 s, cov
 | fr08 | v0 | 6.11e-7 | 0 (whole song, 661 s) |
 | flybye | v1 | 4.45e-5 | 0 (full song) |
 | fr014 | v3 | 1.46e-5 | 0 (full song) |
-| fr019 | v4 | 8.29e-5 | 1.86e-5 after the plain-osc fix alone; 0 at 240 s and 2.59e-40 (denormal) over the full 339 s after the FM-osc fix too |
+| fr019 | v4 | 8.29e-5 | 1.86e-5 after the plain-osc fix alone; bit-exact to 392 s and denormal-tail residual 2.59e-40 (§14) after the FM-osc fix too |
 | candytron / kkrieger / 12dolls | v5 | -- | unchanged by §11 (1.09e-3 / 6.2e-4 / 7.45e-9); candytron and kkrieger later fixed by §12, kkrieger remainder and 12dolls by §13 |
 
 The gate (`DELTA_NATIVE_FSIN` / `DELTA_NATIVE_FPATAN`, flip at 6) also covers
@@ -882,7 +882,48 @@ binade-edge cases.
 |---|---|---|
 | kkrieger | 2.76e-6 | 0 |
 | 12dolls | 7.45e-9 | 0 |
-| fr019 | 2.6e-40 | 2.59e-40 (denormal) |
+| fr019 | 2.6e-40 | 2.59e-40 (denormal tail, §14) |
 | fr08 / flybye / fr014 / candytron | 0 | 0 |
 
 fidelity/sweep.py gates for kkrieger and 12dolls are now exactly 0.
+
+## 14. fr019 denormal-tail residual — known, proven, deliberately unfixed
+
+fr019 (v4) is bit-exact against its oracle until 392.59 s. The last note is at
+332 s; after it the post-mix FX tail decays into float-denormal range. From
+~392 s about 25M samples differ by a few denormal grid steps. Worst case
+max|d| 2.59e-40 (oracle 0x045458c7 vs port 0x04545322 at 398.286 s, R). That is
+~1e-36 relative to full scale: inaudible.
+
+**Cause.** x87 intermediates live in registers with a 24-bit mantissa (PC24) but
+a 15-bit exponent, so they never denormalize. Only `fst/fstp` to memory rounds to
+float (including denormal). The port rounds every intermediate as an IEEE float.
+Stages in the fr019 binary where the two differ:
+
+- reverb render 0x4294a5 (combs/allpasses/lowcut): only combl, the delay feed, dz
+  and dest are stored; everything else stays in registers;
+- master lc/hc EQ loop 0x429c0b: the 4 filter states stay on the x87 stack for the
+  whole call and are stored at the end;
+- compressor 0x42934a: the gain is kept in a register and `v = outvol*dbuf` is
+  never stored; plus the lookahead store `fmul invol; fstp dbuf` (24-bit round,
+  then float store = double rounding in the denormal range).
+
+The render entry 0x429a36 sets CW 0x007f.
+
+**Proof.** A scratch port emulating register semantics (long double, mantissa
+rounded to 24 bits, unbounded exponent) in exactly those 4 places renders all
+700 s of fr019 with 0 differing samples. Cumulative ablation on ch3 only:
+6,910,439 differing samples -> 6,910,384 (reverb) -> 18,496 (+EQ) -> 8,163
+(+comp output) -> 0 (+lookahead store).
+
+**Why not fixed.**
+
+- Emulation costs per sample in hot paths: the scratch long-double version is
+  ~60x slower; a double + bit-rounding version would be cheaper but is unmeasured.
+- Which values stay in registers is era- and code-specific, and has only been
+  verified for fr019 v4.
+- The effect is inaudible and confined to denormal-level tails.
+
+The other songs are exact only because their oracle-length tails do not reach
+denormals; the same mechanism applies to every x87 engine in principle. A
+possible future step is an opt-in build switch.
