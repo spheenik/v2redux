@@ -29,7 +29,7 @@ SONGS = [
     dict(name="fr08",      img="fr08.bin",      orc="c1_fr08",      style="c1",
          v2m="fr08.v2m",      era="fr08",         corr=0.9999, maxd=3e-6,  note="bit-exact (ch15 fix)"),
     dict(name="flybye",    img="flybye.bin",    orc="c1_flybye",    style="c1",
-         v2m="flybye.v2m",    era="flybye",       corr=0.9999, maxd=2e-4,  note="bit-exact"),
+         v2m="flybye.v2m",    era="flybye",       corr=0.9999, maxd=2e-4,  note="near-exact"),
     dict(name="fr014",     img="fr014.bin",     orc="c1_fr014",     style="c1",
          v2m="fr014.v2m",     era="fr014",        corr=0.999, maxd=6e-5,   note="documented 0.99989"),
     dict(name="fr019",     img="fr019.bin",     orc="c1_fr019",     style="c1",
@@ -37,7 +37,7 @@ SONGS = [
     dict(name="candytron", img="candytron.bin", orc="c2_candytron", style="c2",
          v2m="candytron.v2m", era="candytron",    corr=0.999, maxd=4e-3,   note="Ronan speech residual"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
-         v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.999, maxd=0.05,   note="needs kkrieger2004 era (FM float); full 240 s needs PR #6"),
+         v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=2.5e-3, note="kkrieger2004 era (FM float)"),
 ]
 
 

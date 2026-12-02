@@ -40,7 +40,7 @@ Expected at 240 s (demo-CW oracles, traced host modes):
 | fr014 | v3 | 1.46e-5 | |
 | fr019 | v4 | 8.3e-5 | |
 | candytron | v5 | 1.09e-3 | Ronan aspiration-noise residual |
-| kkrieger | v5 | (loose) | `kkrieger2004` era (FM float); the full 240 s match needs PR #6 (currently corr ~0.988 at 240 s); under Auto it diverges (known, format-ungateable FM-phase issue) |
+| kkrieger | v5 | 6.2e-4 | `kkrieger2004` era (FM float); under Auto it diverges (known, format-ungateable FM-phase issue) |
 
 Requirements: a 32-bit runtime for the oracle harnesses (`gcc-multilib` /
 `lib32-glibc`), Python 3.
