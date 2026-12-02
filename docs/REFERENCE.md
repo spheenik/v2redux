@@ -19,6 +19,10 @@ Result r = p.open(data, length);          // detect version, canonicalize, prepa
 if (r != Result::OK) { /* BadFile | UnsupportedVersion | FpEnvBroken */ }
 int v = p.fileVersion();                   // detected format version 0..6
 Era e = p.era();                           // resolved engine identity
+EraSource src = p.eraSource();             // Explicit | Table | VersionDefault
+const char *lab = p.eraLabel();            // table entry label, else nullptr
+const char *prof = eraProfileName(e);      // "kkrieger2004", "candytron", ...
+const char *fpu = hostFpuName(e.hostFpu);  // "PC24 round-down (CW 0x143f)", ...
 
 p.setSeed(0);                              // deterministic default (replaces rdtsc)
 p.play();                                  // from the start (full synth reset)
@@ -57,6 +61,17 @@ Key contracts:
     refined research override. The resolved base must lie in the compiled range.
   - A back-compat `open(data, len, int)` overload remains (`-1` == Auto,
     `0..6` == `Era::v(n)`).
+  - **Reporting what was chosen** (display only): `Player::eraSource()` says how
+    the era came about (`EraSource::Explicit` = caller passed one,
+    `Table` = `Era::Auto()` hit the exception table, `VersionDefault` = Auto
+    fell back to the format-version default). `Player::eraLabel()` is the
+    matched table entry's short label (e.g. `"kkrieger (2004 beta)"`), `nullptr`
+    unless `Table`. `eraProfileName(era)` (`v2eras.h`) names the `eras::`
+    catalog profile the era equals ignoring `hostFpu`, else `"custom"`; because
+    `fr08/flybye/fr014/fr019/candytron/release2004` are plain `Era::v(0/1/3/4/5/6)`,
+    `Era::v(5)` reports `"candytron"` and `Era::v(6)` `"release2004"` (fixed
+    lookup order, `kkrieger2004`/`werkkzeug3` first). `hostFpuName(mode)` names
+    the host x87 mode with its traced control word.
 
 ### `v2dump` CLI
 

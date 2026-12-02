@@ -31,6 +31,7 @@ namespace detail {
 struct EraException {
   const char *sha256Hex; // 64 lowercase hex chars of sha256_nospeech
   Era era;
+  const char *label;     // short human label (Player::eraLabel(), player UIs)
 };
 
 inline constexpr Era kWerkkzeug3NoRonan =
@@ -46,84 +47,90 @@ inline constexpr EraException kEraExceptions[] = {
   // V2/KB/fr-030 candytron - josie (final).v2m / demo #3319 / corpus candytron
   // traced host x87 CW 0x143f (PC24, round-down)
   { "435908cc6e3bf54ea75e799351d4d9497ddb7a706d42a0f4ec24f03fc8d50d05",
-    eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN) },
+    eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN), "fr-030 candytron - josie (final)" },
   // V2/KB/fr-030 candytron - josie.v2m (alt/party)
-  { "58985f2b89d806f8a2392a24cabe4276c75316711acd12116573eec690a10477", eras::candytron },
+  { "58985f2b89d806f8a2392a24cabe4276c75316711acd12116573eec690a10477", eras::candytron, "fr-030 candytron - josie (alt/party)" },
   // corpus/embedded/brullwurfel.v2m (fr-028, 2002-09)
-  { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", eras::candytron },
+  { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", eras::candytron, "fr-028 brullwurfel (2002-09)" },
   // corpus/embedded/fr022_final.v2m (fr-022: ein.schlag)
-  { "4ce6bfb2bf0034991c1bf092b888c1d603812b2a747d40981daa5caa4e1de9a3", eras::candytron },
+  { "4ce6bfb2bf0034991c1bf092b888c1d603812b2a747d40981daa5caa4e1de9a3", eras::candytron, "fr-022 ein.schlag (final)" },
   // V2/KB/fr-024 welcome to ... (breakpoint 2003).v2m / corpus fr024
-  { "47e8e1fef57875b68ec7f83a0a3dfcaa99c36e4f485e1d055775f4052cc29103", eras::candytron },
+  { "47e8e1fef57875b68ec7f83a0a3dfcaa99c36e4f485e1d055775f4052cc29103", eras::candytron, "fr-024 welcome to... (breakpoint 2003)" },
   // V2/Wayfinder/fr-027 out of the blue.v2m / corpus fr027
-  { "8f790c6f848639be744a8e898024c87e5807de67f3e6be39baf8a7efb999d6c4", eras::candytron },
+  { "8f790c6f848639be744a8e898024c87e5807de67f3e6be39baf8a7efb999d6c4", eras::candytron, "fr-027 out of the blue" },
   // V2/Wayfinder/fr-029 dopplerdefekt.v2m / corpus fr029
-  { "3ac8e1d03ec120ea5f5c3b97e6d449accf87b6dbaf8b8853935ac4293ecf02dc", eras::candytron },
+  { "3ac8e1d03ec120ea5f5c3b97e6d449accf87b6dbaf8b8853935ac4293ecf02dc", eras::candytron, "fr-029 dopplerdefekt" },
   // V2/KB/fr-011 picknick in the meadows (brullwurfel edition).v2m
-  { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", eras::candytron },
+  { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", eras::candytron, "fr-011 picknick in the meadows (brullwurfel ed.)" },
   // V2/KB/fr-013 flybye - loader (brullwurfel edition).v2m
-  { "7552d17ab21ded30329a3773cbd3b7c1150b7258d187c7792aa38cb82153e9e3", eras::candytron },
+  { "7552d17ab21ded30329a3773cbd3b7c1150b7258d187c7792aa38cb82153e9e3", eras::candytron, "fr-013 flybye - loader (brullwurfel ed.)" },
   // V2/KB/fr-013 flybye - main (brullwurfel edition).v2m
-  { "7e1bd8f6ddd1cc735699a20a5f215336815daf08b695a5fc068aacadd31d61ac", eras::candytron },
+  { "7e1bd8f6ddd1cc735699a20a5f215336815daf08b695a5fc068aacadd31d61ac", eras::candytron, "fr-013 flybye - main (brullwurfel ed.)" },
   // V2/Wayfinder/fr-014 garbage collection - main (brullwurfel edition).v2m
-  { "9ab4e1bce8a11a4c9bda54b28c5fcfd5131631ea00168ddc14e30859bc3eca1e", eras::candytron },
+  { "9ab4e1bce8a11a4c9bda54b28c5fcfd5131631ea00168ddc14e30859bc3eca1e", eras::candytron, "fr-014 garbage collection (brullwurfel ed.)" },
   // V2/Wayfinder/fr-021 (unreleased) - main.v2m
-  { "0a44163441f4e8774519ef30caa4a227b252d8b0bbfbb26f1c66587c55a51236", eras::candytron },
+  { "0a44163441f4e8774519ef30caa4a227b252d8b0bbfbb26f1c66587c55a51236", eras::candytron, "fr-021 (unreleased)" },
   // V2/Yoda/fr-minus-03.2 rausch-o-mat.v2m
-  { "38987919927d02f1675703d816437591878a02ff8eaaff914ad3e4a41433947c", eras::candytron },
+  { "38987919927d02f1675703d816437591878a02ff8eaaff914ad3e4a41433947c", eras::candytron, "fr-minus-03.2 rausch-o-mat" },
 
   // --- traced demo songs carrying the host x87 mode of their demo image ----
   // (corpus/embedded/*.v2m; same Era the fidelity/portrender named profile uses)
   // fr08: CW 0x007f (D3D8 default, PC24 nearest)
   { "4df75114e21d2beac45ce80fb83323efcef854cefae7e3b90214a18598d86183",
-    eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST) },
+    eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-08 .the .product" },
   // flybye: CW 0x1e3f (PC53, chop)
   { "db22c64427d1402f43c20fd750b1e2baf93172e5937a16991e9e6ccb19ad46dd",
-    eras::flybye.withHostFpu(HOSTFPU_PC53_CHOP) },
+    eras::flybye.withHostFpu(HOSTFPU_PC53_CHOP), "fr-013 flybye" },
   // fr014: CW 0x1e3f (PC53, chop)
   { "f9a2c7618dddc591486511073cbd42b4f241057b6052b7a98f097b7492129beb",
-    eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP) },
+    eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP), "fr-014 garbage collection" },
   // fr019: CW 0x007f (D3D8 default, PC24 nearest)
   { "b59222ad81405fe30a82c74dfa6fd4a687af02db752dda8113f8f4b0d68fc43e",
-    eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST) },
+    eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-019 (traced demo)" },
   // kkrieger (beta, v5 default engine): CW 0x143f (PC24, round-down)
   { "764d82ed520e40583f6b507cb7a6aeee73d2005dd9c834ed683261d5a8214055",
-    eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN) },
+    eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN), "kkrieger (2004 beta)" },
   // 12 dolls for a december moon (Breakpoint 2005): CW 0x027f (Win32 default, PC53 nearest)
   { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
-    eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS) },
+    eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
+    "12 dolls for a december moon" },
 
   // --- v6 Werkkzeug3 / tidex hybrids (eras::werkkzeug3) --------------------
   // V2/Groovemasta 04/elektrospack.v2m / demo #2716 (8f33b0abf340, Ronan ON)
-  { "edd4c4bbcb9f30b0767402916961095648b8b797e299ac47b652b2961213897f", eras::werkkzeug3 },
+  { "edd4c4bbcb9f30b0767402916961095648b8b797e299ac47b652b2961213897f", eras::werkkzeug3, "ELEKTROSPACK (Werkkzeug3 hybrid)" },
   // V2/Wayfinder/short stuff.v2m / demo #3940 (6447b96ad9d4, Ronan ON)
-  { "9d80fd9ece718e2b5cfb4bbc9b8e987144e9f3611b0f69c684618c70aa7252f6", eras::werkkzeug3 },
+  { "9d80fd9ece718e2b5cfb4bbc9b8e987144e9f3611b0f69c684618c70aa7252f6", eras::werkkzeug3, "Short Stuff (Werkkzeug3 hybrid)" },
   // V2/Quickyman/tristar bp2008 - unsuspecting.v2m / demo #4824 (8f33b0abf340, Ronan ON)
-  { "42b86a232715ead6dbd7e4d1e34e8ddc542b0acf405bcc462fb50ab1934f433c", eras::werkkzeug3 },
+  { "42b86a232715ead6dbd7e4d1e34e8ddc542b0acf405bcc462fb50ab1934f433c", eras::werkkzeug3, "tristar bp2008 - unsuspecting (Werkkzeug3 hybrid)" },
   // V2/Wayfinder/fr-052 platinum.v2m / demo #54286 (1a0732f9b106, Ronan OFF)
-  { "f27703f59238bf4051e230bdfda1de5dcb37e42f414ae5e68e38c2bad33675d5", kWerkkzeug3NoRonan },
+  { "f27703f59238bf4051e230bdfda1de5dcb37e42f414ae5e68e38c2bad33675d5", kWerkkzeug3NoRonan, "fr-052 platinum (Werkkzeug3 hybrid, no Ronan)" },
   // V2/Melwyn/fr-048 precision.v2m / demo #82694 (1a0732f9b106, Ronan OFF)
-  { "b616826cd4144f47da6f38798a4b51ca3afe8e0d75520054f52720149130fe01", kWerkkzeug3NoRonan },
+  { "b616826cd4144f47da6f38798a4b51ca3afe8e0d75520054f52720149130fe01", kWerkkzeug3NoRonan, "fr-048 precision (Werkkzeug3 hybrid, no Ronan)" },
 };
 
-inline bool lookupEraByDigest(const uint8_t digest[32], Era &out)
+inline bool lookupEraByDigest(const uint8_t digest[32], Era &out,
+                              const char **labelOut = nullptr)
 {
   for (const EraException &e : kEraExceptions) {
     if (hexEqualsDigest(e.sha256Hex, digest) && behaviorVersionValid(e.era.base)) {
       out = e.era;
+      if (labelOut) *labelOut = e.label;
       return true;
     }
   }
   return false;
 }
 
-inline Era resolveAutoEra(int detectedVersion, const void *rawV2m, size_t nospeechSize)
+// labelOut (optional): set to the table entry's label on a hit, else nullptr.
+inline Era resolveAutoEra(int detectedVersion, const void *rawV2m, size_t nospeechSize,
+                          const char **labelOut = nullptr)
 {
+  if (labelOut) *labelOut = nullptr;
   if (rawV2m && nospeechSize > 0) {
     uint8_t digest[32];
     sha256(rawV2m, nospeechSize, digest);
     Era matched = Era::Auto();
-    if (lookupEraByDigest(digest, matched))
+    if (lookupEraByDigest(digest, matched, labelOut))
       return matched;
   }
   if (detectedVersion == 5)

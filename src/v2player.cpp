@@ -43,6 +43,8 @@ struct PlayerImpl {
   size_t songLen = 0;
   uint64_t seed = 0;
   Era era = Era::Auto();
+  EraSource eraSource = EraSource::VersionDefault;
+  const char *eraLabel = nullptr;
   bool opened = false;
 
   ~PlayerImpl() { free(song); }
@@ -81,13 +83,18 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
   // (!= DEFAULT) overrides it; otherwise the era's mode is kept. A non-auto
   // era is honored as given (base already validated above).
   if (era.isAuto()) {
-    im->era = detail::resolveAutoEra(detectedVersion_, v2mData, lr.nospeechSize);
+    im->eraLabel = nullptr;
+    im->era = detail::resolveAutoEra(detectedVersion_, v2mData, lr.nospeechSize,
+                                     &im->eraLabel);
+    im->eraSource = im->eraLabel ? EraSource::Table : EraSource::VersionDefault;
     if (era.hostFpu != HOSTFPU_DEFAULT)
       im->era = im->era.withHostFpu(era.hostFpu);
     if (era.ronanShape != RONAN_SHAPE_DEFAULT)
       im->era = im->era.withRonanShape(era.ronanShape);
   } else {
     im->era = era;
+    im->eraSource = EraSource::Explicit;
+    im->eraLabel = nullptr;
   }
 
   // the loader's canonical copy is ours; V2MPlayer keeps pointers into it
@@ -114,6 +121,9 @@ Result Player::open(const void *v2mData, size_t length, int forceBehaviorVersion
 
 int Player::fileVersion() const { return detectedVersion_; }
 Era Player::era() const { return impl_->opened ? impl_->era : Era::Auto(); }
+EraSource Player::eraSource() const
+{ return impl_->opened ? impl_->eraSource : EraSource::VersionDefault; }
+const char *Player::eraLabel() const { return impl_->opened ? impl_->eraLabel : nullptr; }
 
 void Player::play(uint32_t fromMs)
 {

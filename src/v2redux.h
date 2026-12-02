@@ -56,6 +56,14 @@ enum class Result {
   FpEnvBroken,        // FP environment flushes subnormals (e.g. -ffast-math host)
 };
 
+// How Player::era() was chosen (Player::eraSource()).
+enum class EraSource {
+  Explicit,       // the caller passed a non-Auto Era (or a version 0..6)
+  Table,          // Era::Auto() hit the sha256_nospeech exception table
+  VersionDefault, // Era::Auto() fell back to the format-version default
+                  // (v5 -> eras::kkrieger2004, otherwise Era::v(version))
+};
+
 struct PlayerImpl; // engine + sequencer + loaded song (one heap allocation)
 
 class Player {
@@ -105,6 +113,17 @@ public:
   // Resolved Era actively used by the engine after open() (or Era::Auto()
   // before a successful open()).
   Era era() const;
+
+  // How era() was chosen by the last successful open(). VersionDefault before
+  // any successful open(). Display/diagnostics only.
+  EraSource eraSource() const;
+
+  // Short human label of the exception-table entry that matched (e.g.
+  // "kkrieger (2004 beta)"), valid for the program's lifetime; nullptr unless
+  // eraSource() == EraSource::Table. A caller hostFpu override on an Auto era
+  // still reports Table. Name the resolved era with eraProfileName(era()) and
+  // era().hostFpu with hostFpuName() (both in v2eras.h).
+  const char *eraLabel() const;
 
   // Start playback at the given song position. Implies a full synth reset.
   void play(uint32_t fromMs = 0);

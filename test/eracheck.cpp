@@ -222,6 +222,48 @@ int main(int argc, char **argv)
   }
 #endif
 
+  // 8. era provenance reporting (display-only API)
+  {
+    Player pc, pk, pp, pe;
+    if (pc.open(candy, candyLen) == Result::OK) {
+      CHECK(pc.eraSource() == EraSource::Table, "candytron eraSource != Table");
+      CHECK(pc.eraLabel() && *pc.eraLabel(), "candytron eraLabel null/empty");
+      CHECK(strcmp(eraProfileName(pc.era()), "candytron") == 0,
+            "candytron profile name '%s'", eraProfileName(pc.era()));
+      CHECK(pc.era().hostFpu == HOSTFPU_PC24_DOWN, "candytron hostFpu");
+    } else CHECK(false, "candytron open failed");
+    if (pk.open(kk, kkLen) == Result::OK) {
+      CHECK(pk.eraSource() == EraSource::Table && pk.eraLabel(), "kkrieger not a table hit");
+      CHECK(strcmp(eraProfileName(pk.era()), "kkrieger2004") == 0,
+            "kkrieger profile name '%s'", eraProfileName(pk.era()));
+    } else CHECK(false, "kkrieger open failed");
+    if (pp.open(pz, pzLen) == Result::OK) {
+      CHECK(pp.eraSource() == EraSource::VersionDefault, "pzero eraSource != VersionDefault");
+      CHECK(pp.eraLabel() == nullptr, "pzero eraLabel non-null");
+      CHECK(strcmp(eraProfileName(pp.era()), "release2004") == 0,
+            "pzero profile name '%s'", eraProfileName(pp.era()));
+    } else CHECK(false, "pzero open failed");
+    if (pe.open(pz, pzLen, eras::werkkzeug3) == Result::OK) {
+      CHECK(pe.eraSource() == EraSource::Explicit, "explicit eraSource != Explicit");
+      CHECK(pe.eraLabel() == nullptr, "explicit eraLabel non-null");
+      CHECK(strcmp(eraProfileName(pe.era()), "werkkzeug3") == 0, "werkkzeug3 profile name");
+    } else CHECK(false, "pzero explicit open failed");
+    Player pu;
+    CHECK(pu.eraSource() == EraSource::VersionDefault && !pu.eraLabel(), "unopened provenance");
+
+    CHECK(strcmp(eraProfileName(Era::Auto()), "auto") == 0, "auto name");
+    CHECK(strcmp(eraProfileName(eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST)), "fr08") == 0,
+          "fr08 name ignoring hostFpu");
+    CHECK(strcmp(eraProfileName(Era::v(5).with(DELTA_NO_MOOG, Era::New)), "custom") == 0,
+          "custom name");
+    CHECK(strcmp(eraProfileName(Era::v(6).with(DELTA_NO_MOOG, Era::Old)), "release2004") != 0,
+          "v6 with override must not read release2004");
+    HostFpu modes[] = { HOSTFPU_DEFAULT, HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP };
+    for (HostFpu m : modes)
+      CHECK(hostFpuName(m) && *hostFpuName(m), "hostFpuName empty");
+    CHECK(strstr(hostFpuName(HOSTFPU_PC24_DOWN), "0x143f"), "PC24_DOWN CW text");
+  }
+
   free(candy); free(kk); free(pz);
   if (fails) { printf("eracheck: %d FAILURES\n", fails); return 1; }
   printf("PASS: Era::Auto() DB + eras::werkkzeug3 verified\n");

@@ -705,6 +705,50 @@ namespace eras {
   inline constexpr Era release2004 = Era::v(6); // 2004 synth.asm
 }
 
+// ---- human-readable names (display only; no effect on rendering) -----------
+
+// Name of the host x87 setup mode. The CW values are the traced ones (see
+// HostFpu above); HOSTFPU_DEFAULT is the port's own math, which has no CW.
+inline const char *hostFpuName(HostFpu m)
+{
+  switch (m) {
+  case HOSTFPU_DEFAULT:      return "default (port math)";
+  case HOSTFPU_PC24_NEAREST: return "PC24 round-nearest (CW 0x007f)";
+  case HOSTFPU_PC24_DOWN:    return "PC24 round-down (CW 0x143f)";
+  case HOSTFPU_PC53_CHOP:    return "PC53 chop (CW 0x1e3f)";
+  }
+  return "unknown";
+}
+
+// Name of the eras:: catalog profile `e` equals, IGNORING hostFpu (compare with
+// Era::operator==, i.e. by effective behavior). Static string, never null.
+//   - Auto -> "auto".
+//   - The first match in this fixed order wins: kkrieger2004, werkkzeug3,
+//     "werkkzeug3 (no Ronan)", fr08, flybye, fr014, fr019, candytron,
+//     release2004. fr08/flybye/fr014/fr019/candytron/release2004 are plain
+//     Era::v(0/1/3/4/5/6), so Era::v(5) IS eras::candytron (the catalog cannot
+//     tell them apart) and reports "candytron"; Era::v(6) reports "release2004".
+//     A format-v5 file's *default* era is kkrieger2004, not candytron.
+//   - A plain Era::v(2) (no profile exists for it) -> "v2 (format baseline)".
+//   - Anything else (extra .with() overrides) -> "custom".
+inline const char *eraProfileName(const Era &e)
+{
+  if (e.isAuto()) return "auto";
+  const Era b = e.withHostFpu(HOSTFPU_DEFAULT);
+  if (b == eras::kkrieger2004) return "kkrieger2004";
+  if (b == eras::werkkzeug3) return "werkkzeug3";
+  if (b == eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old))
+    return "werkkzeug3 (no Ronan)";
+  if (b == eras::fr08) return "fr08";
+  if (b == eras::flybye) return "flybye";
+  if (b == eras::fr014) return "fr014";
+  if (b == eras::fr019) return "fr019";
+  if (b == eras::candytron) return "candytron";
+  if (b == eras::release2004) return "release2004";
+  if (e.overridden == 0u && e.base == 2) return "v2 (format baseline)";
+  return "custom";
+}
+
 #if V2_VER_MIN == 0 && V2_VER_MAX == 6
 static_assert(!eras::kkrieger2004.old(DELTA_CRUSHER_SPLIT_GAIN1), "kkrieger2004 folds crusher gain1");
 static_assert(!eras::kkrieger2004.old(DELTA_CC6_HICUT), "kkrieger2004 dropped ch15 CC6 hicut");

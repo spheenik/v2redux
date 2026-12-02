@@ -2,6 +2,10 @@
 //
 //   v2play <file.v2m> [--era N]
 //
+// On screen (top-left, under the channel strip) it shows which engine era the
+// player chose for the song and why (hash DB / format default / forced), the
+// host FPU mode and sample rate; the same block goes to stderr at load.
+//
 // Audio: sokol_audio (ALSA / CoreAudio / WASAPI) pulls float32 stereo straight
 // from v2redux::Player::render() on its own thread. Graphics: sokol_gfx +
 // sokol_gl draw an oscilloscope (time domain), a log-frequency spectrum
@@ -14,6 +18,7 @@
 // Keys:  space = pause   r = restart   l = loop toggle   q/esc = quit
 //        left/right = seek +-5s   up/down = seek +-30s
 //        1..9,0 = toggle-mute channels 1..10   ctrl+1..6 = channels 11..16
+//        i = show/hide the era info overlay
 //        shift+digit = solo that channel (toggle)   ` = un-mute all
 // Mouse: left-click a channel cell = toggle its mute; right-click = solo it
 //        (mute all but that one); click/drag the bottom timeline = seek.
@@ -37,6 +42,7 @@
 #include "third_party/sokol/sokol_app.h"
 #include "third_party/sokol/sokol_glue.h"
 #include "third_party/sokol/sokol_gl.h"
+#include "third_party/sokol/sokol_debugtext.h"
 #include "third_party/sokol/sokol_audio.h"
 
 #include <atomic>
@@ -69,6 +75,11 @@ static const int   FFT_N       = 8192;      // <= SNAP (~186ms -> ~5.4Hz bins)
 
 static v2redux::Player g_player;
 static bool               g_opened = false;
+
+// era-info overlay (main thread only): 3 text lines built once at load
+static char g_infoLines[3][160];
+static char g_title[256] = "v2play";
+static bool g_showInfo = true;
 
 static std::mutex         g_mtx;            // guards the ring + block peaks
 static float              g_ring[RING];
@@ -488,6 +499,11 @@ static void init_cb(void)
   sd.logger.func = slog_func;
   sgl_setup(&sd);
 
+  sdtx_desc_t td = {};
+  td.fonts[0] = sdtx_font_kc853();
+  td.logger.func = slog_func;
+  sdtx_setup(&td);
+
   // Song length for the timeline scale: derived from the sequence timing only
   // (no DSP), so it's instant. lengthMs() implies a synth reset, so play(0)
   // after it to (re)start clean. Done before saudio_setup (single-threaded).
@@ -559,6 +575,18 @@ static void frame_cb(void)
   pass.swapchain = sglue_swapchain();
   sg_begin_pass(&pass);
   sgl_draw();
+  if (g_showInfo) {
+    // 1 char = 8 logical px; rows 4..6 sit between the channel strip (ends at
+    // ndc y 0.895 = 31px from the top at 600px) and the scope's top (0.81).
+    float dpi = sapp_dpi_scale();
+    sdtx_canvas(sapp_widthf() / dpi, sapp_heightf() / dpi);
+    sdtx_origin(2.0f, 4.0f);
+    sdtx_home();
+    sdtx_font(0);
+    sdtx_color4f(0.62f, 0.70f, 0.76f, 0.85f);
+    for (int i = 0; i < 3; i++) { sdtx_puts(g_infoLines[i]); sdtx_crlf(); }
+    sdtx_draw();
+  }
   sg_end_pass();
   sg_commit();
 }
@@ -696,6 +724,7 @@ static void event_cb(const sapp_event *e)
       g_paused.store(!g_paused.load()); break;
     case SAPP_KEYCODE_R: g_restart.store(true); break;
     case SAPP_KEYCODE_L: g_loop.store(!g_loop.load()); break;
+    case SAPP_KEYCODE_I: g_showInfo = !g_showInfo; break;
     case SAPP_KEYCODE_LEFT:  seek_by(-5000);  break;
     case SAPP_KEYCODE_RIGHT: seek_by(+5000);  break;
     case SAPP_KEYCODE_DOWN:  seek_by(-30000); break;
@@ -710,6 +739,7 @@ static void event_cb(const sapp_event *e)
 static void cleanup_cb(void)
 {
   saudio_shutdown();
+  sdtx_shutdown();
   sgl_shutdown();
   sg_shutdown();
 }
@@ -717,6 +747,38 @@ static void cleanup_cb(void)
 // ---------------------------------------------------------------------------
 // load the song, then hand off to sokol-app
 // ---------------------------------------------------------------------------
+
+// Describe what the player chose for the song (overlay + stderr + title).
+// forcedEra: the --era N value, or -1 when none was given.
+static void build_info(const char *label, int forcedEra)
+{
+  const char *base = label;
+  for (const char *p = label; *p; p++)
+    if (*p == '/' || *p == '\\') base = p + 1;
+
+  v2redux::Era e = g_player.era();
+  const char *prof = v2redux::eraProfileName(e);
+  char how[128];
+  switch (g_player.eraSource()) {
+  case v2redux::EraSource::Table:
+    snprintf(how, sizeof how, "hash DB: %s", g_player.eraLabel() ? g_player.eraLabel() : "?");
+    break;
+  case v2redux::EraSource::Explicit:
+    snprintf(how, sizeof how, "--era %d (forced)", forcedEra);
+    break;
+  default:
+    snprintf(how, sizeof how, "format default");
+    break;
+  }
+  bool ronan = V2_RONAN && !e.old(v2redux::DELTA_NO_RONAN_CHANNEL);
+
+  snprintf(g_infoLines[0], sizeof g_infoLines[0], "%s   format v%d   %d Hz   Ronan %s",
+           base, g_player.fileVersion(), SAMPLE_RATE, ronan ? "on" : "off");
+  snprintf(g_infoLines[1], sizeof g_infoLines[1], "era: %s  [%s]", prof, how);
+  snprintf(g_infoLines[2], sizeof g_infoLines[2], "host FPU: %s   (i = hide)",
+           v2redux::hostFpuName(e.hostFpu));
+  snprintf(g_title, sizeof g_title, "v2play \xE2\x80\x94 %s \xE2\x80\x94 %s", base, prof);
+}
 
 static bool open_song(const void *data, size_t len, int era, const char *label)
 {
@@ -727,7 +789,8 @@ static bool open_song(const void *data, size_t len, int era, const char *label)
             label, (int)r, g_player.fileVersion());
     return false;
   }
-  fprintf(stderr, "%s: format v%d\n", label, g_player.fileVersion());
+  build_info(label, era);
+  fprintf(stderr, "%s\n%s\n%s\n", g_infoLines[0], g_infoLines[1], g_infoLines[2]);
   return true;
 }
 
@@ -785,7 +848,7 @@ sapp_desc sokol_main(int argc, char *argv[])
   d.width       = 960;
   d.height      = 600;
   d.sample_count = 4;   // 4x MSAA: smooths the scope line + spectrum bar edges
-  d.window_title = "v2play";
+  d.window_title = g_title;
   d.logger.func = slog_func;
   return d;
 }
