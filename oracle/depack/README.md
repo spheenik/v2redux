@@ -11,22 +11,24 @@ used to live in `fr08-extraction/`, `flybye-extraction/`, and `candytron-extract
 
 | file | purpose |
 | --- | --- |
-| `packers.py` | `detect_packer(exe)` (PE section signature) + `unpack(exe)` → flat image |
+| `packers.py` | `detect_packer(exe)` + `unpack(exe)` (aPLib, kkrunchy, kkrunchy_k7, UPX, PE32 flatten) → flat image |
 | `carve.py`   | `find_v2ms(image)` → embedded v2m spans (the canonical `findv2m3` parser) |
+| `locate.py`  | `locate(image)` → auto-locate V2 synth exports, ABI (`sr_ret`), `rdtsc` sites, and host `fldcw` hints |
 | `eras.py`    | `assay(image)` → era-delta constants/opcodes present in a synth image |
 | `disasm.py`  | `disasm(image, va, n)` → decoded instructions (image base `0x400000`) |
 | `tap.py`     | `read(image, va, type, n)` → typed data at a VA (static image peek; data-side of disasm) |
 | `bufcmp.py`  | `compare(a, b, eps)` → oracle contract: `max|d|`/rms/divergence (numpy-accelerated) |
-| `era`        | CLI front end: `era {detect|unpack|carve|assay|disasm|tap|compare} <file>` |
+| `era`        | CLI front end: `era {detect|unpack|carve|locate|assay|disasm|tap|compare} <file>` |
 
 ## CLI
 
 ```
-./era detect  <exe>                 # → aplib | kkrunchy | ruletool | none
-./era unpack  <exe> <out.bin>       # depack to a flat image
-./era carve   <image.bin>           # list embedded v2m spans
+./era detect  <exe>                    # → aplib | kkrunchy | kkrunchy_k7 | upx | ruletool | none
+./era unpack  <exe> <out.bin> [--flat] # depack to a flat image (--flat maps plain PE32 sections)
+./era carve   <image.bin>              # list embedded v2m spans
 ./era carve   <image.bin> --extract i --out song.v2m
-./era assay   <image.bin>           # era-delta const/opcode report
+./era locate  <image.bin> [--base 0x.] # auto-locate V2 synth VAs, ABI, rdtsc, host fldcw hints
+./era assay   <image.bin>              # era-delta const/opcode report
 ./era disasm  <image.bin> <va> [n]  # disassemble n insns at a VA
 ./era tap     <image.bin> <va> [type] [n]  # read typed data at a VA (u32/i32/f32/f64/u16/u8/hex)
 ./era compare <a.f32> <b.f32> [eps] # oracle contract: max|d|, rms, first divergence
@@ -44,13 +46,17 @@ startup reads as 0 statically.
 
 ## Packer routes (`unpack`)
 
-- **aplib** (`rygs and`/`packer.` stub) and **kkrunchy** (single section): both are
+- **aplib** (`rygs and`/`packer.` stub) and **kkrunchy** (early single-section stub):
   unpacked by running the depacker stub under Unicorn — map the image, emulate from
   the PE entry, let the stub decompress in place, stop when it jumps to the
   unresolved OEP (`UC_ERR_INSN_INVALID`), dump `0x400000`. The aPLib stub is pure
   integer; the flybye image round-trips byte-identically.
+- **kkrunchy_k7** (PAQ8L MMX mixer) and **upx** (`UPX0`/`UPX1` or `UPX!`): unpacked
+  under Unicorn with tiny PE Import Directory stubs (`LoadLibraryA`/`GetProcAddress`/
+  `VirtualProtect`/`VirtualAlloc`/`VirtualFree`) so post-import un-filtering
+  (`DisUnFilter`) completes before stopping on the OEP's first unmapped API call.
 - **none** (conventional `.text/.rdata/...`): not packed — `unpack` returns the file
-  image unchanged and `carve` operates on it directly (e.g. zeitmaschine).
+  image unchanged by default (for direct carving), or RVA-flattened with `--flat`.
 - **ruletool** (`ruletool`/`resultat`, fr011): detected but **not** unpacked — raises
   a clear error. Reverse-engineering this earlier packer is out of scope.
 
