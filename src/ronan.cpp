@@ -150,12 +150,13 @@ using namespace v2redux;
 	// of the Ronan BUILD (Era::ronanShape), not of the CW, and holds at every
 	// call site of that build (init, tick, CC4):
 	//   REG=true  (RONAN_SHAPE_DEFAULT: candytron, kkrieger) keeps register
-	//     values across stores (lerp -> fmul pitch, 1-b2 / -rr in ResDef::set,
-	//     SetSR's fmul -0.5 on the unstored quotient) and multiplies db2lin by
-	//     the FLOAT 1/6 (0x3e2aaaab);
+	//     values across stores (lerp -> fmul pitch, 1-b2 / -rr in ResDef::set)
+	//     and multiplies db2lin by the FLOAT 1/6 (0x3e2aaaab);
 	//   REG=false (RONAN_SHAPE_12DOLLS) re-reads the stored floats there and
 	//     multiplies by the DOUBLE 1/6 (disassembled: ResDef::set @0x401a1b,
 	//     db2lin @0x401aa6, one SetFrame @0x401b3b for init/tick/CC4).
+	// (SetSR's fmul -0.5 is not a shape trait: multiplying by -0.5 is exact at
+	// any precision, so it reads the same whether or not the quotient was stored.)
 	// Under PC24 the store/register distinction vanishes (R == St); only the
 	// 1/6 constant differs there.
 	static inline double inv6(bool reg) { return reg ? (double)(1.0f/6.0f) : 1.0/6.0; }

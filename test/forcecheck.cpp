@@ -129,6 +129,21 @@ int main(int argc, char **argv)
   }
 #endif
 
+  // Ronan build shape (Era::withRonanShape): equality, with()/withHostFpu() preserve it
+  CHECK(Era::v(5).withRonanShape(RONAN_SHAPE_DEFAULT) == Era::v(5), "ronanShape DEFAULT != plain era");
+  CHECK(Era::v(5).withRonanShape(RONAN_SHAPE_12DOLLS) != Era::v(5), "ronanShape 12DOLLS == plain era");
+  CHECK(Era::v(5).withRonanShape(RONAN_SHAPE_12DOLLS).ronanShape == RONAN_SHAPE_12DOLLS,
+        "withRonanShape did not set the shape");
+  CHECK(Era::v(5).withRonanShape(RONAN_SHAPE_12DOLLS).with(DELTA_NO_FM_OSC, Era::New).ronanShape
+          == RONAN_SHAPE_12DOLLS, "with() dropped ronanShape");
+  CHECK(Era::v(5).withRonanShape(RONAN_SHAPE_12DOLLS).withHostFpu(HOSTFPU_PC24_DOWN).ronanShape
+          == RONAN_SHAPE_12DOLLS, "withHostFpu() dropped ronanShape");
+  CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN).withRonanShape(RONAN_SHAPE_12DOLLS).hostFpu
+          == HOSTFPU_PC24_DOWN, "withRonanShape() dropped hostFpu");
+  CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN).withRonanShape(RONAN_SHAPE_12DOLLS)
+          != Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN),
+        "eras differing only in ronanShape compare equal");
+
   // Auto + host mode == the explicit resolved era + host mode (hostFpu must
   // survive Auto resolution)
 #if V2_VER_MIN <= 6 && V2_VER_MAX >= 6

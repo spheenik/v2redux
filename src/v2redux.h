@@ -79,6 +79,13 @@ public:
   //                An explicit non-DEFAULT era.hostFpu on the Auto era wins
   //                over the table's; to force default math on a traced song,
   //                pass an explicit era (e.g. eras::fr08, Era::v(n)).
+  //                Era::ronanShape is likewise a build property of the demo's
+  //                Ronan code (12dolls re-reads stored floats / multiplies by
+  //                the double 1/6; see ronan.cpp). On Auto it comes from the
+  //                table entry, and a non-DEFAULT ronanShape on the Auto era
+  //                overrides it. Asymmetry: Auto cannot force RONAN_SHAPE_DEFAULT
+  //                on a table song whose entry says 12DOLLS (DEFAULT means "no
+  //                override"); use an explicit era for that.
   //   eras::xxx    -- a named build profile, e.g. eras::kkrieger2004 or
   //                eras::werkkzeug3, overriding auto resolution.
   //   Era::v(n)/.with(..) -- a raw version or a refined research override.

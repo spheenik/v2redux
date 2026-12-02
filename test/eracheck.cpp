@@ -116,6 +116,25 @@ int main(int argc, char **argv)
           "kkrieger kkrieger2004 vs candytron render unexpectedly identical");
     free(bAuto); free(bCandy);
   }
+
+  // 4b. the Ronan build shape reaches the render: kkrieger's ch15 speech
+  //     rendered with the default shape vs the 12dolls shape (same era and
+  //     host x87 mode otherwise) must differ.
+  {
+    const uint32_t kSpeechFrames = 44100 * 30;
+    Era base = eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN);
+    Player pDef, p12;
+    CHECK(pDef.open(kk, kkLen, base.withRonanShape(RONAN_SHAPE_DEFAULT)) == Result::OK,
+          "kkrieger default-shape open failed");
+    CHECK(p12.open(kk, kkLen, base.withRonanShape(RONAN_SHAPE_12DOLLS)) == Result::OK,
+          "kkrieger 12dolls-shape open failed");
+    CHECK(p12.era().ronanShape == RONAN_SHAPE_12DOLLS, "explicit Ronan shape not honored");
+    float *bDef = renderFrames(pDef, kSpeechFrames);
+    float *b12  = renderFrames(p12, kSpeechFrames);
+    CHECK(memcmp(bDef, b12, sizeof(float) * 2u * kSpeechFrames) != 0,
+          "Ronan shape DEFAULT vs 12DOLLS render identical -- shape not applied?");
+    free(bDef); free(b12);
+  }
 #endif
 
 #if V2_VER_MIN <= 6 && V2_VER_MAX >= 6
