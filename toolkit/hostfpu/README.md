@@ -7,9 +7,8 @@ range; the outputs are dumped as hex float bits / ints.
 
 - `gt.c`      -- 32-bit harness (maps the image, calls the image's set code per CW)
 - `build.sh`  -- `./build.sh <candytron|kkrieger|fr014|flybye|fr019|fr08>` -> `gt_<name>`
-                 (per-image VAs/flags; needs `gcc -m32`; set env var
-                 `V2_ORACLE_TOOLKIT` to the fr_public `v2/v2m/toolkit` dir
-                 (the `oracle.h` include dir); errors out if unset)
+                 (per-image VAs/flags; needs `gcc -m32`; `oracle.h` is taken from the
+                 repo's `oracle/` dir; env var `V2_ORACLE_TOOLKIT` overrides)
 - `analyze.py`-- turns the raw `gt_<name>` output into `tbl_<name>.json`
                  (tables, multi-input deps, outvol3d, validation, init, cpu)
 

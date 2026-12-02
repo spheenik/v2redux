@@ -1,6 +1,6 @@
 #!/bin/sh
 # usage: build.sh name ; builds ./gt_<name>
-T=${V2_ORACLE_TOOLKIT:?set V2_ORACLE_TOOLKIT to the fr_public v2/v2m/toolkit dir (contains oracle.h)}
+T=${V2_ORACLE_TOOLKIT:-$(cd "$(dirname "$0")/../../oracle" && pwd)}   # dir containing oracle.h
 C="gcc -m32 -no-pie -O0 -w gt.c -I$T -o gt_$1"
 case $1 in
 candytron) $C -DIMG_BASE=0x400000u -DIMG_SIZE=0xb5f000u -DVA_INIT=0x41f7e4 -DINIT8 -DVA_GLOB=0x41fe84 -DREV_N=4 -DA_REV=0x67cc78 -DA_MD=0x68a6e8 -DA_COMP=0x68a71c -DA_LC=0x6a597c -DA_HC=0x6a5988 -DA_COBASE=0x422000 -DA_LIN=0x422004 -DA_SIN=0x422008 -DA_COS=0x42200c -DA_FRAME=0x422010 -DIAT_ALLOC=0x42003c -DIAT_ALLOC2=0x420050 -DIAT_FREE=0x420038 ;;
