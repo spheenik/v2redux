@@ -716,11 +716,23 @@ inline const char *hostFpuName(HostFpu m)
   case HOSTFPU_PC24_NEAREST: return "PC24 round-nearest (CW 0x007f)";
   case HOSTFPU_PC24_DOWN:    return "PC24 round-down (CW 0x143f)";
   case HOSTFPU_PC53_CHOP:    return "PC53 chop (CW 0x1e3f)";
+  case HOSTFPU_PC53_NEAREST: return "PC53 round-nearest (CW 0x027f)";
   }
   return "unknown";
 }
 
-// Name of the eras:: catalog profile `e` equals, IGNORING hostFpu (compare with
+// Name of the Ronan build code shape (see RonanShape).
+inline const char *ronanShapeName(RonanShape s)
+{
+  switch (s) {
+  case RONAN_SHAPE_DEFAULT: return "default";
+  case RONAN_SHAPE_12DOLLS: return "12dolls";
+  }
+  return "unknown";
+}
+
+// Name of the eras:: catalog profile `e` equals, IGNORING hostFpu and ronanShape
+// (both are shown separately; see hostFpuName/ronanShapeName) (compare with
 // Era::operator==, i.e. by effective behavior). Static string, never null.
 //   - Auto -> "auto".
 //   - The first match in this fixed order wins: kkrieger2004, werkkzeug3,
@@ -734,7 +746,7 @@ inline const char *hostFpuName(HostFpu m)
 inline const char *eraProfileName(const Era &e)
 {
   if (e.isAuto()) return "auto";
-  const Era b = e.withHostFpu(HOSTFPU_DEFAULT);
+  const Era b = e.withHostFpu(HOSTFPU_DEFAULT).withRonanShape(RONAN_SHAPE_DEFAULT);
   if (b == eras::kkrieger2004) return "kkrieger2004";
   if (b == eras::werkkzeug3) return "werkkzeug3";
   if (b == eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old))

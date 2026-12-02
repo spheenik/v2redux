@@ -788,8 +788,12 @@ static void build_info(const char *label, int forcedEra)
   snprintf(g_infoLines[0], sizeof g_infoLines[0], "%s   format v%d   %d Hz   Ronan %s",
            base, g_player.fileVersion(), SAMPLE_RATE, ronan ? "on" : "off");
   snprintf(g_infoLines[1], sizeof g_infoLines[1], "era: %s  [%s]", prof, how);
-  snprintf(g_infoLines[2], sizeof g_infoLines[2], "host FPU: %s",
-           v2redux::hostFpuName(e.hostFpu));
+  if (e.ronanShape != v2redux::RONAN_SHAPE_DEFAULT)
+    snprintf(g_infoLines[2], sizeof g_infoLines[2], "host FPU: %s   Ronan shape: %s",
+             v2redux::hostFpuName(e.hostFpu), v2redux::ronanShapeName(e.ronanShape));
+  else
+    snprintf(g_infoLines[2], sizeof g_infoLines[2], "host FPU: %s",
+             v2redux::hostFpuName(e.hostFpu));
   snprintf(g_title, sizeof g_title, "v2play \xE2\x80\x94 %s \xE2\x80\x94 %s", base, prof);
 }
 

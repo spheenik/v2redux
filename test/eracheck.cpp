@@ -210,6 +210,9 @@ int main(int argc, char **argv)
                                               .withRonanShape(RONAN_SHAPE_12DOLLS),
               "12dolls Auto did not resolve to eras::kkrieger2004 + PC53_NEAREST + 12DOLLS Ronan shape");
         CHECK(p12.era().ronanShape == RONAN_SHAPE_12DOLLS, "12dolls Ronan shape not resolved");
+        CHECK(strcmp(eraProfileName(p12.era()), "kkrieger2004") == 0,
+              "12dolls profile name '%s'", eraProfileName(p12.era()));
+        CHECK(strcmp(hostFpuName(p12.era().hostFpu), "unknown") != 0, "PC53_NEAREST has no name");
         // the shape is a distinct era property (naming / equality)
         CHECK(p12.era() != eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST),
               "Ronan shape ignored by Era equality");
