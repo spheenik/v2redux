@@ -28,7 +28,7 @@ sample difference over the stereo float output, full scale 1.0).
 The oracle harnesses now load the demo's own x87 control word
 (`oracle_load_host_cw` in `fr_public/v2/v2m/toolkit/oracle.h`; override with env
 `V2_HOST_CW`, hex, e.g. `0x037f`), and `portrender` applies the matching traced
-host mode (`Era::withHostFpu`): candytron/kkrieger2004 = PC24_DOWN,
+host mode (`Era::withHostFpu`; `Era::Auto()` also picks it up for these corpus files via `v2eradb.h`): candytron/kkrieger2004 = PC24_DOWN,
 fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST.
 
 Expected at 240 s (demo-CW oracles, traced host modes):
@@ -40,7 +40,7 @@ Expected at 240 s (demo-CW oracles, traced host modes):
 | fr014 | v3 | 1.46e-5 | |
 | fr019 | v4 | 8.3e-5 | |
 | candytron | v5 | 1.09e-3 | Ronan aspiration-noise residual |
-| kkrieger | v5 | 6.2e-4 | `kkrieger2004` era (FM float); under Auto it diverges (known, format-ungateable FM-phase issue) |
+| kkrieger | v5 | 6.2e-4 | `kkrieger2004` era (FM float); `Era::Auto()` resolves this file to it (+PC24_DOWN) via the hash DB |
 
 Requirements: a 32-bit runtime for the oracle harnesses (`gcc-multilib` /
 `lib32-glibc`), Python 3.
