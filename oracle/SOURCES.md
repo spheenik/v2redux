@@ -18,12 +18,15 @@ Origin paths are relative to `ftp://ftp.scene.org/pub/`.
 | `fr019_party.zip` | 66018 | `1fa7e27a89894df24bfaa404c4a72f8332d6e2df4470b44aee80cbce7e97f818` | `fr-019-party-b.exe` | `parties/2002/mekkasymposium02/in64/` | `fr019.bin` | `887423685612f2909be4deb76ecf64d4` |
 | `fr-030_candytron_final.zip` | 69633 | `3e1b7ae4577c24449f71cb1d2585c09135f4768c69510842c7a99fa1d4522184` | `fr030-candytron-final-101.exe` | `demos/groups/farbrausch/fr-030_candytron_final.zip` | `candytron.bin` | `02a860c393f4d634c18a2ae68e2248de` |
 | `kkrieger-beta.zip` | 102042 | `0de0b9abafd78cf7f57fb264c7136ace52b2653f5c675574d0f10eda0a654c9f` | `pno0001.exe` | `parties/2004/breakpoint04/96kgame/` | `kkrieger.bin` | `6048eecafd410c70a67136ad66dc4cbf` |
+| `dlz-dlls.zip` | 17166 | `6da61485f5969317f58dd2bb160949ab79d3d0f2f8685d27e37a9f7b42292978` | `dalezy_-_12_dolls_for_a_december_moon.exe` | `parties/2005/breakpoint05/executable_music/newstyle/` | `12dolls.bin` | `a61f189df9f70db64147f81ba305b346` |
 | `fr-028.zip` (optional, brullwurfel oracle only) | 65353 | `2dfa53e5c4704cff4d38fcaf43be895605b126e77e9ec22376bc869ddb977f09` | `Brullwurfel.exe` | `demos/groups/farbrausch/` | `brullwurfel.bin` | `a2952d63fc7ed7822ee0ac3bb96f73fa` |
 
 Productions: fr08 = fr-08 ".the .product" (2000-12); fr013_unoff = fr-013
 flybye (2001-12); fr014 = garbage collection (2001-12); fr019_party =
 poemtoahorse party version (2002-03); candytron = fr-030 final-101 (2003-08);
 kkrieger-beta = kkrieger beta (2004-04, kkrunchy_k7, image base 0x7c0000);
+12dolls = "12 dolls for a december moon" by Dalezy / Scoopex & Triad (2005-03,
+Breakpoint 2005 Executable Music Newschool 2nd, UPX);
 fr-028 = brullwurfel musicdisk (2002-09).
 
 ## Other era-hunt zips (not used by `oracle/images.sh`)

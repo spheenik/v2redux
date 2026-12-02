@@ -106,7 +106,7 @@ int main(int argc, char **argv)
   CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN).with(DELTA_NO_FM_OSC, Era::New).hostFpu
           == HOSTFPU_PC24_DOWN, "with() dropped hostFpu");
 #if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
-  for (HostFpu m : { HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP }) {
+  for (HostFpu m : { HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP, HOSTFPU_PC53_NEAREST }) {
     Player ha, hb;
     CHECK(ha.open(data, len, Era::v(5).withHostFpu(m)) == Result::OK, "hostfpu open failed");
     CHECK(hb.open(data, len, Era::v(5).withHostFpu(m)) == Result::OK, "hostfpu reopen failed");
@@ -132,7 +132,7 @@ int main(int argc, char **argv)
   // Auto + host mode == the explicit resolved era + host mode (hostFpu must
   // survive Auto resolution)
 #if V2_VER_MIN <= 6 && V2_VER_MAX >= 6
-  for (HostFpu m : { HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP }) {
+  for (HostFpu m : { HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP, HOSTFPU_PC53_NEAREST }) {
     Player aa, ab;
     CHECK(aa.open(data, len, Era::Auto().withHostFpu(m)) == Result::OK, "auto+host open failed");
     CHECK(aa.era().hostFpu == m, "Auto resolution dropped hostFpu (mode %d)", (int)m);

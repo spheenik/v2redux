@@ -204,7 +204,8 @@ if(V2_BUILD_TESTS)
     add_test(NAME eracheck COMMAND eracheck
       ${V2M_DIR}/embedded/candytron.v2m
       ${V2M_DIR}/embedded/kkrieger.v2m
-      ${V2M_DIR}/pzero_new.v2m)
+      ${V2M_DIR}/pzero_new.v2m
+      ${V2M_DIR}/embedded/12dolls.v2m)
   endif()
 
   # the corpus determinism gate: hashes of v2dump renders vs baselines.sha256.

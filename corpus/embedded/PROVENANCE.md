@@ -21,6 +21,7 @@ Reproducible from `~/downloads/<zip>` via `oracle/depack/era unpack` + `era carv
 | `fr027.v2m` | v5 | fr-027 out of the blue | `fr-027_final.zip` `43f24097262f…` | `3aa68bf67800b9a4…` | early-v5 old-core (§3: renders era-inaccurate) |
 | `fr029.v2m` | v5 | fr-029 | `fr029.zip` `4d6584d61ebb…` | `eb33d567ab798534…` |  |
 | `kkrieger.v2m` | v5 | .kkrieger (beta) | `kkrieger-beta.zip` `0de0b9abafd7…` | `a497ccb3c4626d5b…` |  |
+| `12dolls.v2m` | v5 | 12 dolls for a december moon (Breakpoint 2005) | `dlz-dlls.zip` `6da61485f596…` | `792a4e7549dc6f0f…` | Dalezy / Scoopex & Triad (UPX exec-music, Win32 default CW `0x027f`) |
 
 Not yet carvable (packed-blob / unpack failures): fr-011, fr-020,
 fr-036 zeitmaschine (the known-hard ones). fr-minus-03 farbomat is now carved

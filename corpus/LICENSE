@@ -18,6 +18,16 @@ WHY THEY ARE HERE
     genuine songs and comparing against reference renders from the original
     engines. They are not provided for redistribution as music.
 
+NOT A FARBRAUSCH SONG: 12dolls.v2m
+    embedded/12dolls.v2m is the one song in this directory that is not by
+    Farbrausch / .theprodukkt. It is "12 dolls for a december moon" by Dalezy
+    (Scoopex & Triad), an entry in the Breakpoint 2005 executable music
+    competition. It was carved from the publicly released entry (scene.org:
+    parties/2005/breakpoint05/executable_music/newstyle/dlz-dlls.zip) and is
+    included solely as a test/reference vector for the V2 port. Copyright
+    remains with the author. Permission to include it has been requested; the
+    file will be removed on the author's request.
+
 RIGHTS
     These compositions remain the property of their original authors. No
     copyright or other rights are claimed over them by this repository, and they

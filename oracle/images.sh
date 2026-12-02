@@ -8,7 +8,7 @@
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
 # code and are never committed. Every produced image is md5-checked against the
 # value the oracles were validated with; a mismatch aborts. brullwurfel
-# (fr-028.zip) is produced last and is optional.
+# (fr-028.zip) and 12dolls (dlz-dlls.zip) are produced last and are optional.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIPDIR=${ZIPDIR:-$HOME/downloads}
@@ -52,6 +52,17 @@ mkdir -p "$TMP/kk"
 unzip -oq "$ZIPDIR/kkrieger-beta.zip" pno0001.exe -d "$TMP/kk"
 python3 -I "$HERE/depack/kkr_unpack.py" "$TMP/kk/pno0001.exe" "$OUT/kkrieger.bin"
 check kkrieger 6048eecafd410c70a67136ad66dc4cbf
+
+# optional: 12 dolls for a december moon (dlz-dlls.zip); the sweep wants it but
+# a missing zip must not stop the mandatory images above from being built
+if [ -f "$ZIPDIR/dlz-dlls.zip" ]; then
+    mkdir -p "$TMP/12dolls"
+    unzip -oq "$ZIPDIR/dlz-dlls.zip" dalezy_-_12_dolls_for_a_december_moon.exe -d "$TMP/12dolls"
+    python3 -I "$HERE/depack/era" unpack "$TMP/12dolls/dalezy_-_12_dolls_for_a_december_moon.exe" "$OUT/12dolls.bin"
+    check 12dolls a61f189df9f70db64147f81ba305b346
+else
+    echo "images.sh: WARNING: $ZIPDIR/dlz-dlls.zip missing, skipping 12dolls.bin (optional; see oracle/SOURCES.md)" >&2
+fi
 
 # optional: brullwurfel (v5 Rosetta oracle only; not needed by the sweep)
 if [ -f "$ZIPDIR/fr-028.zip" ]; then

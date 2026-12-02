@@ -1,7 +1,7 @@
 // eracheck -- verify Era::Auto() resolution, built-in sha256_nospeech exception
 // table, and eras::werkkzeug3 behavior through the public Player API.
 //
-// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m>
+// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m>
 
 #include "../src/v2redux.h"
 #include "../src/v2eradb.h"
@@ -43,8 +43,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 4) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m>\n", argv[0]);
+  if (argc != 5) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -173,11 +173,25 @@ int main(int argc, char **argv)
 #if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
   // 7. v5 fallback: a v5 file that is NOT in the table resolves to
   //    eras::kkrieger2004 with default host math (kkrieger.v2m above hits its
-  //    own table entry, so it does not exercise this path).
+  //    own table entry, so it does not exercise this path). Also verify
+  //    12dolls.v2m resolves to eras::kkrieger2004 + HOSTFPU_PC53_NEAREST.
   {
     const char *nonMatch = "not-a-known-v2m-song";
     CHECK(detail::resolveAutoEra(5, nonMatch, strlen(nonMatch)) == eras::kkrieger2004,
           "non-matching v5 fallback != kkrieger2004 (default host math)");
+
+    {
+      size_t d12Len = 0;
+      uint8_t *d12 = loadFile(argv[4], d12Len);
+      CHECK(d12 != nullptr, "failed to load %s", argv[4]);
+      if (d12) {
+        Player p12;
+        CHECK(p12.open(d12, d12Len, Era::Auto()) == Result::OK, "12dolls Auto open failed");
+        CHECK(p12.era() == eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST),
+              "12dolls Auto did not resolve to eras::kkrieger2004 + PC53_NEAREST");
+        free(d12);
+      }
+    }
   }
 #endif
 

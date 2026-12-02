@@ -29,7 +29,7 @@ The oracle harnesses load the demo's own x87 control word
 (`oracle_load_host_cw` in `oracle/oracle.h`; override with env `V2_HOST_CW`, hex,
 e.g. `0x037f`), and `portrender` applies the matching traced
 host mode (`Era::withHostFpu`; `Era::Auto()` also picks it up for these corpus files via `v2eradb.h`): candytron/kkrieger2004 = PC24_DOWN,
-fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST.
+fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST, 12dolls = PC53_NEAREST.
 
 Expected at 240 s (demo-CW oracles, traced host modes):
 
@@ -41,6 +41,7 @@ Expected at 240 s (demo-CW oracles, traced host modes):
 | fr019 | v4 | 8.3e-5 | |
 | candytron | v5 | 1.09e-3 | Ronan aspiration-noise residual |
 | kkrieger | v5 | 6.2e-4 | `kkrieger2004` era (FM float); `Era::Auto()` resolves this file to it (+PC24_DOWN) via the hash DB |
+| 12dolls | v5 | 7.45e-9 | `kkrieger2004` + `HOSTFPU_PC53_NEAREST` (Win32 default CW `0x027f`); `Era::Auto()` resolves via hash DB |
 
 Requirements: a 32-bit runtime for the oracle harnesses (`gcc-multilib` /
 `lib32-glibc`), Python 3 with numpy, and `unicorn` for the image depack. Full
@@ -69,8 +70,9 @@ the sweep does not use). Needs python3 + `unicorn`.
 | fr019 | fr019_party.zip | fr-019-party-b.exe |
 | candytron | fr-030_candytron_final.zip | fr030-candytron-final-101.exe |
 | kkrieger | kkrieger-beta.zip | pno0001.exe (kkr_unpack.py) |
+| 12dolls | dlz-dlls.zip | dalezy_-_12_dolls_for_a_december_moon.exe (UPX) |
 
 Harness invocation styles (encoded in sweep.py): the `c1_*` harnesses carve the
 v2m embedded in the image (`<harness> <image> <out.f32> <chunk> <secs>`);
-`c2_candytron` and `kkrieger` take a v2m argument
+`c2_candytron`, `kkrieger` and `12dolls` take a v2m argument
 (`<harness> <image> <v2m> <out.f32> <secs>`). See `oracle/README.md`.

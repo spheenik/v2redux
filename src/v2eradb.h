@@ -89,6 +89,9 @@ inline constexpr EraException kEraExceptions[] = {
   // kkrieger (beta, v5 default engine): CW 0x143f (PC24, round-down)
   { "764d82ed520e40583f6b507cb7a6aeee73d2005dd9c834ed683261d5a8214055",
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN) },
+  // 12 dolls for a december moon (Breakpoint 2005): CW 0x027f (Win32 default, PC53 nearest)
+  { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
+    eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST) },
 
   // --- v6 Werkkzeug3 / tidex hybrids (eras::werkkzeug3) --------------------
   // V2/Groovemasta 04/elektrospack.v2m / demo #2716 (8f33b0abf340, Ronan ON)
