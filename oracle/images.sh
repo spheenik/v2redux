@@ -1,12 +1,14 @@
 #!/bin/sh
 # Regenerate the depacked demo images the oracles need, from the original demo
 # zips, using only oracle/depack (static Unicorn emulation of the packer stub;
-# no Wine). Needs python3 + unicorn and `unzip`.
+# no Wine). Needs python3 + unicorn, `unzip` and `md5sum`.
 # usage: oracle/images.sh [outdir]
 #   env ZIPDIR  directory holding the demo zips (default ~/downloads)
 #   env IMG_OUT output dir (default <repo>/fidelity/images; arg overrides)
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
-# code and are never committed.
+# code and are never committed. Every produced image is md5-checked against the
+# value the oracles were validated with; a mismatch aborts. brullwurfel
+# (fr-028.zip) is produced last and is optional.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIPDIR=${ZIPDIR:-$HOME/downloads}
@@ -14,22 +16,50 @@ OUT=${1:-${IMG_OUT:-$HERE/../fidelity/images}}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
-# name  zip  exe-inside-zip
+check() {   # name expected-md5
+    got=$(md5sum "$OUT/$1.bin" | cut -d' ' -f1)
+    if [ "$got" != "$2" ]; then
+        echo "images.sh: MD5 MISMATCH for $1.bin: got $got, expected $2" >&2
+        exit 1
+    fi
+    echo "ok  $1.bin  $got"
+}
+need() {    # zip
+    if [ ! -f "$ZIPDIR/$1" ]; then
+        echo "images.sh: missing $ZIPDIR/$1 (see oracle/SOURCES.md for where to get it; set ZIPDIR)" >&2
+        exit 1
+    fi
+}
+
+# name  zip  exe-inside-zip  expected-md5
 for row in \
-    "fr08 fr08_final.zip fr08v101.exe" \
-    "flybye fr013_unoff.zip flybye.exe" \
-    "fr014 fr014.zip mark&sweep.exe" \
-    "fr019 fr019_party.zip fr-019-party-b.exe" \
-    "candytron fr-030_candytron_final.zip fr030-candytron-final-101.exe" \
-    "brullwurfel fr-028.zip Brullwurfel.exe"; do
+    "fr08 fr08_final.zip fr08v101.exe 2c1ebe7efac1000ba9a4be86f38c55b1" \
+    "flybye fr013_unoff.zip flybye.exe 8518a9df1133af7269a13bc4b7d57a3a" \
+    "fr014 fr014.zip mark&sweep.exe 7a58590e9a157ec8cd48ba7d2bd393c5" \
+    "fr019 fr019_party.zip fr-019-party-b.exe 887423685612f2909be4deb76ecf64d4" \
+    "candytron fr-030_candytron_final.zip fr030-candytron-final-101.exe 02a860c393f4d634c18a2ae68e2248de"; do
     set -- $row
+    need "$2"
     mkdir -p "$TMP/$1"
     unzip -oq "$ZIPDIR/$2" "$3" -d "$TMP/$1"
     python3 -I "$HERE/depack/era" unpack "$TMP/$1/$3" "$OUT/$1.bin"
+    check "$1" "$4"
 done
 # kkrieger-beta uses the newer kkrunchy_k7 (split-stream filter): own unpacker,
 # image base 0x7c0000.
+need kkrieger-beta.zip
 mkdir -p "$TMP/kk"
 unzip -oq "$ZIPDIR/kkrieger-beta.zip" pno0001.exe -d "$TMP/kk"
 python3 -I "$HERE/depack/kkr_unpack.py" "$TMP/kk/pno0001.exe" "$OUT/kkrieger.bin"
+check kkrieger 6048eecafd410c70a67136ad66dc4cbf
+
+# optional: brullwurfel (v5 Rosetta oracle only; not needed by the sweep)
+if [ -f "$ZIPDIR/fr-028.zip" ]; then
+    mkdir -p "$TMP/brullwurfel"
+    unzip -oq "$ZIPDIR/fr-028.zip" Brullwurfel.exe -d "$TMP/brullwurfel"
+    python3 -I "$HERE/depack/era" unpack "$TMP/brullwurfel/Brullwurfel.exe" "$OUT/brullwurfel.bin"
+    check brullwurfel a2952d63fc7ed7822ee0ac3bb96f73fa
+else
+    echo "images.sh: WARNING: $ZIPDIR/fr-028.zip missing, skipping brullwurfel.bin (optional; see oracle/SOURCES.md)" >&2
+fi
 echo "images in $OUT:"; (cd "$OUT" && md5sum *.bin)

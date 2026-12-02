@@ -101,6 +101,3 @@ The port's matching modes are `Era::withHostFpu` (`src/v2hostfpu_tables.h`).
 5. Add a row to `fidelity/sweep.py` (`SONGS`, thresholds, era), add the era
    to the port if new, render, compare, and record the baseline in
    `fidelity/README.md`.
-
-`toolkit/` still holds the earlier copies of the depackers and `oracle.h`
-(used by the era-table generator); `oracle/` is the maintained home.

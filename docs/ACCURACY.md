@@ -1,13 +1,16 @@
 # Portable player — accuracy & fidelity record
 
 > **Note on references.** This is the working fidelity record of the port. It
-> cites the research lab where the oracles were built — disassembly notes,
-> carve toolkit, scratch renders (paths like `../v2m/<demo>-extraction/NOTES.md`,
-> `toolkit/`). That lab is the upstream development repository and is **not
-> shipped in this standalone player repo**; the references are preserved as a
-> provenance trail. What *is* here: the player, the era ledger (`v2eras.h`), the
-> corpus, and the determinism gate (`test/check.py`) — enough to reproduce every
-> hash-level claim. The per-section findings below stand on their own.
+> cites the research lab where the oracles were first built (paths like
+> `../v2m/<demo>-extraction/NOTES.md`, per-demo `DELTA.md` and probe files).
+> The oracle harnesses and depack tools now live in this repo under
+> [`oracle/`](../oracle/) (`oracle/harness/`, `oracle/depack/`,
+> `oracle/v5_oracle.c`); references to those have been repointed. The
+> remaining `../v2m/...` paths (NOTES, DELTA, probes) are historical: that lab
+> is the upstream development repository and is **not shipped here**. What *is*
+> here: the player, the era ledger, the corpus, the oracles, and the
+> determinism gate (`test/check.py`). The per-section findings below stand on
+> their own.
 
 This is the fidelity record of the player: how each era was validated against
 the genuine engine, and the handful of sub-perceptual residuals that remain.
@@ -88,7 +91,7 @@ a five-point build timeline: v0 fr08 (2000) · v1 flybye (2001-12) · v5 fr-022
 All seven formerly-ASSUMED rows are now resolved (data edits) — the osc-core
 trio by constant scan, the four player/render rows by disassembly. **No
 EV_ASSUMED row remains at flipsAt 1.** The follow-up render oracle
-(`c1_flybye_harness.c`) then upgraded v1 from correct-by-row to **whole-song
+(`oracle/harness/c1_flybye.c`) then upgraded v1 from correct-by-row to **whole-song
 near-exact** (max|d| ~1.5e-4, never literally bit-exact), catching one row no static read had found: the **voice-pool
 size** (16 in 2000/2001, 32 in both 2002/2003 v5 binaries, 64 in the 2004
 asm) — now `DELTA_POLY_16`/`DELTA_POLY_32` + era-bounded allocator scans
@@ -118,7 +121,7 @@ build-era signal the file lacks (the `v2eras.h` "model change" option) —
 deferred until/unless early-v5 files enter the corpus.
 
 **Done since:** the flybye render-harness oracle was built
-(`c1_flybye_harness.c`); after the voice-pool fix v1 is whole-song near-exact
+(`oracle/harness/c1_flybye.c`); after the voice-pool fix v1 is whole-song near-exact
 (rel-RMS 4.0e-5, max|d| 1.5e-4, zero samples >1e-3) -- never literally
 bit-exact (max|d| is 4.5e-5 with the host control word modeled, see
 "Host control word at setup time").
@@ -166,7 +169,7 @@ literally bit-exact).
 
 **Update 2026-06-07:** the era-gap sweep surfaced **v3 (fr014, fr-022party) and
 v4 (fr019) period engines** (assayed, §3), and the brullwurfel (fr-028, v5)
-**render oracle** is built (`../v2m/brullwurfel-extraction/c3_oracle.c`). So v3/v4
+**render oracle** is built (`oracle/harness/c3_brullwurfel.c`). So v3/v4
 are no longer binary-less, and v5 has a second proven render anchor besides
 candytron. **Update 2026-06-08: v3 (fr014, §8) AND v4 (fr019, §9) now have full
 render oracles** — v3/v4 osc rendering is render-proven (fr019 whole-mix rms
@@ -222,8 +225,8 @@ modern-core sub-era delta. Documented as an unrepresentable early-modern-core
 case (mirrors §3's early-v5 case). The portable is NOT at fault — it is
 bit-exact against its candytron reference.**
 
-The brullwurfel (fr-028, 2002-09) render oracle (`../v2m/brullwurfel-extraction/
-c3_oracle.c` + NOTES) renders song1 (= the fr08 ".the .product" song re-exported
+The brullwurfel (fr-028, 2002-09) render oracle (`oracle/harness/c3_brullwurfel.c`
++ NOTES) renders song1 (= the fr08 ".the .product" song re-exported
 to v5) through brullwurfel's OWN synth. Against the portable v5 path (same v2m,
 60 s): envelope correlation **0.9994**, **identical peak**, but a sample-level
 **rms-diff/rms ≈ 0.148** — not bit-exact. The hunt (channel-solo bisection +
@@ -275,7 +278,7 @@ constant — is not a behavior the v2m can carry). Re-open only if an early-mode
 noise-heavy v2m enters the corpus AND brullwurfel's exact seed init is decoded
 (disasm the syOsc noise-mode seed at the brullwurfel noise-gen site).
 
-Tooling added this session: `C3_SOLO` in `c3_oracle.c` (mirrors `C2_SOLO`/
+Tooling added this session: `C3_SOLO` in `c3_brullwurfel.c` (mirrors `C2_SOLO`/
 `V2SEQ_SOLO`); `V2_PATCHDUMP=<ch>` in `v2core.cpp` `storeV2Values` (dev-only,
 `#ifndef NDEBUG`, dumps a channel's post-mod voice config). check.py 3/3 (genuine-only).
 
@@ -306,14 +309,14 @@ were ALL wrong. The first two were broken-probe artifacts; the third was the
 right STAGE (comp/chorus) but the wrong CAUSE — the comp/chorus algorithms and
 their parsed params are bit-faithful; only the mod-source filter differed.**
 
-`../v2m/fr014-extraction/c1_fr014_harness.c` is the first **render** oracle for
+`oracle/harness/c1_fr014.c` is the first **render** oracle for
 format v3 (previously assay-only, §3). It drives mark&sweep's (fr-014, 2001-12)
 own player on the in-image v3 song (carve 0), rdtsc-pinned, deterministic
 (byte-stable). VAs: OpenV2M 0x40d93d, PlayV2M 0x40da6d, RenderProxy 0x40d7f3
 (stdcall ret8), synthRender 0x40ff6f (sets x87 **PC=24** @0x40ff71), synthInit
 0x40feb2 (SYN@0x50a374 sz 0x1e27b4, 32 voices @0x50c184 stride 0x210),
 playing@0x476af0, rdtsc 0x40e4a0/0x40ead9/0x40ec01. Ronan init (call 0x40df02)
-nop'd. Build: `gcc -m32 -no-pie -O0 c1_fr014_harness.c -o c1_fr014_harness`.
+nop'd. Build: `oracle/build.sh` (originally `gcc -m32 -no-pie -O0 c1_fr014_harness.c`).
 
 **Result:** portable-v3 vs the v3 binary is corr 0.947 / median sample ratio 1.0
 (most of the mix bit-faithful). The whole divergence is **ch8** (pgm7: three
@@ -389,7 +392,7 @@ truth (native v3); matched, not converted-v6.
   + fxr), `V2_NOCOMP` / `V2_NOCHORUS` (skip a channel-FX stage = stage isolation).
 - portable `v2load.cpp`: `V2_MODREMAP` (raw v3 dest → remapped v6 dest per mod;
   `src=N` is the mod source — 0 vel, 1..7 ctl, 8/9 aenv/env2, 10/11 lfo).
-- harness `c1_fr014_harness.c`: `FR014_SOLO=<ch>` (binary-side channel solo),
+- harness `oracle/harness/c1_fr014.c`: `FR014_SOLO=<ch>` (binary-side channel solo),
   `FR014_DUMPVOX=<sec>` (one-shot voice dump: per-voice param[37] Amplify + aenv +
   osc nffrq/nfres + `[ch8 chanvals]` post-mod value array + decoded `[ch8 COMP]`),
   `FR014_BUFPEAK` (running max of voicebuf 0x509730 [post-dist] + chanmix 0x509b30
@@ -397,7 +400,7 @@ truth (native v3); matched, not converted-v6.
   channel-FX render call(s) = binary stage isolation, == portable V2_NOCOMP/…),
   `FR014_STAGE=osc|flt` / `FR014_NOISERAW` (voice-chain NOPs — UNRELIABLE, corrupt
   the shared buffer; prefer gdb). The TRUSTWORTHY binary probe is **gdb** at VAs.
-- Scratch: `era unpack <party.exe> <out.bin>`; fr014 → carve 0 = song0.v2m (v3,
+- Scratch: `oracle/depack/era unpack <party.exe> <out.bin>`; fr014 → carve 0 = song0.v2m (v3,
   the divergent song), carve 1 = song1.v2m (v1); fr019 (v4) and fr-028 (v5
   brullwurfel) unpacked for the flip evidence. Portable solo: `V2SEQ_SOLO=8`.
 
@@ -428,7 +431,7 @@ t=20.3 s -- that turned out to be TWO MORE structural v4 bugs in the FM oscillat
 (341 s) is 0 of 341 sec above 3%, overall rms-diff/rms 0.12%, listening A/B
 indistinguishable.**
 
-`../v2m/fr019-extraction/c1_fr019_harness.c` is the v4 ORACLE. poemtoahorse
+`oracle/harness/c1_fr019.c` is the v4 ORACLE. poemtoahorse
 (fr-019, ms2002 2002-03) fuses OpenV2M+PlayV2M into one stdcall @0x4107f0 (parses
 header -> globals timediv@0x448b98/maxtime@0x448ba0/gdnum@0x448ba8, builds 16
 channel tables @0x448bb4 stride 0x50, calls Reset @0x41003d, sets the playing
@@ -438,7 +441,7 @@ cl,0x20` = v4 POLY 32). rdtsc 0x427ee4/0x42856b/0x428693. No Ronan on the path.
 embedded v4 song = carve 0 @0x41a7cd (timediv 480, 14 active ch). VAs signature-
 matched against fr014's known V2MPlayer methods (OpenV2M imul-0x2710 prologue,
 synthRender's PC=24 `66 25 fff0; 66 0d 3f00`, the byte playing-flag RenderProxy).
-Build: `gcc -m32 -no-pie -O0 c1_fr019_harness.c -o c1_fr019_harness`.
+Build: `oracle/build.sh` (originally `gcc -m32 -no-pie -O0 c1_fr019_harness.c`).
 
 **How it was found.** Whole-mix diff DIVERGE (rms 0.037). Channel-solo bisection
 (`FR019_SOLO`=binary, `V2SEQ_SOLO`=portable): ch2 (noise) bit-exact, ch3 (3x
@@ -545,11 +548,11 @@ no v6 oscseeds/fcdcoffset).
 kkrieger-beta is **kkrunchy_k7**-packed (newer than candytron's kkrunchy; source in
 repo at `kkrunchy_k7/`), which adds an x86 **split-stream disasm filter** (opcodes
 split from operands; reversed by stage `depack2.asm`/`DisUnFilter`). The generic
-`era unpack` faulted at the stub's import-resolution loop (no Windows loader →
+`oracle/depack/era unpack` faulted at the stub's import-resolution loop (no Windows loader →
 `call [LoadLibraryA]` faults) **before** the un-filter ran, leaving `.text` in split
 form — hence the earlier "fild-heart present 7×/0×" and bare-operand LCG findings.
 **Fix:** stub LoadLibraryA/GetProcAddress so the import loop completes → depack2
-un-filters → coherent code (`kkrieger-extraction/kkr_unpack.py`; image base 0x7c0000,
+un-filters → coherent code (`oracle/depack/kkr_unpack.py`; image base 0x7c0000,
 not 0x400000). The own-engine oracle loads and RUNS kkrieger's genuine V2 engine and
 renders **all 13 channels** (peak 0.153). Not a blanket kkrunchy limit; candytron
 (older kkrunchy) was always fine.

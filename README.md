@@ -83,14 +83,16 @@ The test corpus is genuine songs carved from the original demo releases — see
 src/        the engine — library sources, headers, the v2dump CLI
 test/       the test suite (ctest) + the determinism baselines
 corpus/     genuine test songs carved from the demos (see licensing)
-toolkit/    the carve/unpack/oracle tooling that reproduces the corpus
+oracle/     demo oracle harnesses, build.sh, images.sh, depack/ (carve/unpack tools)
+fidelity/   the whole-song sweep against the oracles
+toolkit/    port-side generators (gen_hostfpu_tables.py, hostfpu/)
 docs/       REFERENCE, ACCURACY, CONVENTIONS
 ```
 
 ## Reproducing the corpus
 
 The `corpus/` songs are not just bundled — they are **reproducible** from the
-original demo releases with the tooling in [`toolkit/`](toolkit/):
+original demo releases with the tooling in [`oracle/`](oracle/):
 
 ```sh
 oracle/depack/era unpack <demo.exe> image.bin           # depack the release binary
