@@ -358,8 +358,19 @@ sBool V2MPlayer::Open(const void *a_v2mptr, sU32 a_samplerate)
 	if (!InitBase(a_v2mptr)) return sFALSE;
 
 	Reset();
+	m_base.valid=sTRUE;
 
-	return m_base.valid=sTRUE;
+	// Cache the song length now, while nothing is playing: CalcSongSamples
+	// resets the sequencer + synth, so run it once here and put everything
+	// back exactly as Reset() left it (first play()/Render() are unaffected).
+	{
+		PlayerState saved=m_state;
+		m_songSamples=CalcSongSamples();
+		Reset();
+		m_state=saved;
+	}
+
+	return sTRUE;
 }
 
 

@@ -117,6 +117,8 @@ public:
   // Mutates play state + ticks the synth, so call Play() before Render() after.
   // Returns 0 if no song is open.
   sU32 CalcSongSamples();
+  // Cached CalcSongSamples() result, computed once by Open(); side-effect free.
+  sU32 GetSongSamples() const { return m_songSamples; }
 
 
 
@@ -291,6 +293,7 @@ private:
 	// member variables
 	sU32        m_tpc;
 	v2redux::Era m_era;  // era compat: engine-identity coordinate (Auto = modern)
+	sU32        m_songSamples=0; // cached by Open()
 	sU64        m_seed;     // determinism seed (0 = reference)
 	sU32        m_chanmask; // interactive mute (bit ch = audible); re-applied on Reset
 	sU32        m_noteon[16]; // per-channel note-on counters; display-only

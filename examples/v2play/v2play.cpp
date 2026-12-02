@@ -96,7 +96,8 @@ static std::atomic<uint32_t> g_chanMask{0xffff};
 static uint16_t           g_muted  = 0;   // bit ch set = user-muted (GUI thread)
 static int                g_soloCh = -1;  // soloed channel, or -1 (GUI thread)
 
-// timeline: g_lenMs is the song's loop length (where isPlaying() goes false),
+// timeline: g_lenMs is the song's loop length (the last sequence event; with
+// SongEnd::AfterTail isPlaying() goes false later, once the tail has died),
 // measured once at load; g_scrubbing tracks a timeline drag (GUI thread only).
 static long long          g_lenMs = 0;    // 0 = unknown
 static bool               g_scrubbing = false;
@@ -140,7 +141,7 @@ static void audio_cb(float *buffer, int nframes, int nchan)
   g_player.render(buffer, (uint32_t)nframes);
 
   if (g_loop.load(std::memory_order_relaxed) && !g_player.isPlaying()) {
-    g_player.play(0); g_posFrames = 0; // loop the demo (cuts the ring-out tail)
+    g_player.play(0); g_posFrames = 0; // loop the demo (after the ring-out tail)
   }
   g_posFrames += (uint64_t)nframes;
   g_playMs.store((long long)(g_posFrames * 1000 / SAMPLE_RATE));
@@ -507,9 +508,11 @@ static void init_cb(void)
   sdtx_setup(&td);
 
   // Song length for the timeline scale: derived from the sequence timing only
-  // (no DSP), so it's instant. lengthMs() implies a synth reset, so play(0)
-  // after it to (re)start clean. Done before saudio_setup (single-threaded).
+  // (no DSP) and cached by open(), so it's instant and side-effect free.
+  // Listening player: let the reverb/release tail ring out (hung notes fade)
+  // before looping. Done before saudio_setup (single-threaded).
   if (g_opened) {
+    g_player.setSongEnd(v2redux::Player::SongEnd::AfterTail);
     g_lenMs = g_player.lengthMs();
     fprintf(stderr, "song length: %lld:%02lld\n", g_lenMs / 60000, (g_lenMs / 1000) % 60);
     g_player.play(0);

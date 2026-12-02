@@ -125,9 +125,39 @@ public:
   // era().hostFpu with hostFpuName() (both in v2eras.h).
   const char *eraLabel() const;
 
-  // Start playback at the given song position. Implies a full synth reset.
+  // Start playback at the given song position. Implies a full synth reset and
+  // resets the SongEnd tail state.
   void play(uint32_t fromMs = 0);
-  bool isPlaying() const; // false once the song end was reached (tail may ring)
+
+  // true while the song is playing. When it goes false depends on setSongEnd():
+  // by default at the loop point (the last sequence event; the synth tail may
+  // still ring), in SongEnd::AfterTail after the tail has died away.
+  bool isPlaying() const;
+
+  // What isPlaying() == false means for a listener.
+  enum class SongEnd {
+    // Default. isPlaying() goes false exactly at the loop point (lengthMs()).
+    // Reverb/release tails are still audible there (typically -3..-35 dB), and
+    // notes that were never released ring on; a host that stops on
+    // isPlaying() == false cuts them hard.
+    AtLoopPoint,
+    // After the loop point render() keeps producing the ring-out and
+    // isPlaying() stays true until the stereo peak has been below -60 dBFS for
+    // 500 ms continuously, or maxTailMs after the loop point, whichever comes
+    // first. If the cap is hit while the signal is still above -60 dBFS (hung
+    // notes, e.g. kkrieger), the last 2000 ms before the cap are faded out
+    // linearly (starting only if the signal is still above the threshold then),
+    // so the end is never a hard cut. Afterwards render() outputs silence.
+    // The actual end is only known while rendering (see isPlaying()); it is
+    // not part of lengthMs(). Decisions are made per frame: output, fade and
+    // end are chunk-size invariant.
+    AfterTail,
+  };
+
+  // Select the song-end behaviour (default AtLoopPoint). maxTailMs only
+  // matters for AfterTail. Takes effect from the next render(); not part of
+  // the determinism contract of the default mode (AtLoopPoint is untouched).
+  void setSongEnd(SongEnd mode, uint32_t maxTailMs = 15000);
 
   // Pull-render interleaved stereo float32 at 44100 Hz. Renders silence when
   // nothing is open/playing. Never allocates. Chunk-size invariant: any
@@ -158,9 +188,13 @@ public:
   // (counts even muted channels). Display-only.
   void getChannelNoteOns(uint32_t *dest16) const;
 
-  // Song length in milliseconds: the loop point where isPlaying() goes false,
-  // derived from the sequence timing WITHOUT rendering audio (fast). Implies a
-  // synth reset -- call play() before the next render(). 0 if nothing is open.
+  // Song length in milliseconds: the loop point (the last sequence event; where
+  // isPlaying() goes false in SongEnd::AtLoopPoint), derived from the sequence
+  // timing WITHOUT rendering audio. Computed once by open() and cached: this is
+  // a side-effect-free read, safe to call at any time and from any thread
+  // (as long as no open() runs concurrently). 0 if nothing is open. Based on
+  // 44100 Hz, the only render rate. Ring-out after the loop point is NOT
+  // included; see SongEnd::AfterTail. 
   long long lengthMs() const;
 
   // Per-channel output peak (0..~1+) into dest[0..15], measured since the last

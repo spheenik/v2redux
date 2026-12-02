@@ -9,6 +9,7 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 
 namespace v2redux {
 
@@ -46,6 +47,15 @@ struct PlayerImpl {
   EraSource eraSource = EraSource::VersionDefault;
   const char *eraLabel = nullptr;
   bool opened = false;
+
+  // SongEnd::AfterTail state. Positions are song frames at 44100 Hz.
+  Player::SongEnd songEnd = Player::SongEnd::AtLoopPoint;
+  uint32_t maxTailMs = 15000;
+  bool armed = false;      // play() was called
+  bool tailEnded = false;  // AfterTail: the song is over, render() is silent
+  uint64_t posFrames = 0;  // song position (frames) at the start of the next render
+  uint32_t quietFrames = 0; // consecutive frames below the -60 dBFS threshold
+  bool fadeOn = false;     // fade-out latched
 
   ~PlayerImpl() { free(song); }
 };
@@ -127,13 +137,27 @@ const char *Player::eraLabel() const { return impl_->opened ? impl_->eraLabel : 
 
 void Player::play(uint32_t fromMs)
 {
-  if (impl_->opened)
-    impl_->seq.Play(fromMs);
+  if (!impl_->opened) return;
+  impl_->seq.Play(fromMs);
+  impl_->armed = true;
+  impl_->tailEnded = false;
+  impl_->posFrames = (uint64_t)fromMs * 44100u / 1000u;
+  impl_->quietFrames = 0;
+  impl_->fadeOn = false;
 }
 
-bool Player::isPlaying()
-const {
-  return impl_->opened && const_cast<V2MPlayer &>(impl_->seq).IsPlaying();
+bool Player::isPlaying() const
+{
+  if (!impl_->opened) return false;
+  if (impl_->songEnd == SongEnd::AfterTail && impl_->armed)
+    return !impl_->tailEnded;
+  return const_cast<V2MPlayer &>(impl_->seq).IsPlaying();
+}
+
+void Player::setSongEnd(SongEnd mode, uint32_t maxTailMs)
+{
+  impl_->songEnd = mode;
+  impl_->maxTailMs = maxTailMs;
 }
 
 void Player::render(float *stereoInterleaved, uint32_t frames)
@@ -144,7 +168,53 @@ void Player::render(float *stereoInterleaved, uint32_t frames)
   }
   // V2MPlayer::Render outputs silence when stopped and the synth tail after
   // song end -- matching the API contract.
-  impl_->seq.Render(stereoInterleaved, frames);
+  PlayerImpl *im = impl_;
+  if (im->songEnd != SongEnd::AfterTail || !im->armed) {
+    im->seq.Render(stereoInterleaved, frames);
+    im->posFrames += frames;
+    return;
+  }
+
+  if (im->tailEnded) {
+    memset(stereoInterleaved, 0, sizeof(float) * 2u * frames);
+    im->posFrames += frames;
+    return;
+  }
+  // AfterTail: render the chunk as usual (the sequencer keeps the synth
+  // running past the loop point), then post-process frame by frame so that
+  // output, fade and end decision do not depend on the chunk partition.
+  im->seq.Render(stereoInterleaved, frames);
+  const uint64_t loopFrames = im->seq.GetSongSamples();
+  const uint64_t capFrames = (uint64_t)im->maxTailMs * 44100u / 1000u;
+  const uint64_t fadeLen = capFrames < 88200u ? capFrames : 88200u; // 2000 ms
+  const uint64_t fadeStart = capFrames - fadeLen;
+  const uint32_t quietEnd = 22050; // 500 ms
+  const float threshold = 0.001f;  // -60 dBFS
+
+  uint32_t i = 0;
+  if (im->posFrames < loopFrames) {
+    uint64_t pre = loopFrames - im->posFrames;
+    i = pre < frames ? (uint32_t)pre : frames;
+  }
+  for (; i < frames; i++) {
+    float *f = stereoInterleaved + 2 * (size_t)i;
+    if (im->tailEnded) { f[0] = 0.0f; f[1] = 0.0f; continue; }
+    uint64_t t = im->posFrames + i - loopFrames; // frames since the loop point
+    if (t >= capFrames) { // also covers maxTailMs == 0
+      im->tailEnded = true; f[0] = 0.0f; f[1] = 0.0f; continue;
+    }
+    float l = f[0], r = f[1];
+    float pk = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
+    im->quietFrames = pk < threshold ? im->quietFrames + 1 : 0;
+    if (t == fadeStart) im->fadeOn = true; // still playing => above threshold for a while
+    if (im->fadeOn) {
+      float g = (float)(capFrames - t) / (float)fadeLen;
+      f[0] = l * g; f[1] = r * g;
+    }
+    if (im->quietFrames >= quietEnd || t + 1 >= capFrames)
+      im->tailEnded = true; // this was the last frame of the song
+  }
+  im->posFrames += frames;
 }
 
 void Player::setSeed(uint64_t seed)
@@ -183,8 +253,7 @@ void Player::getChannelNoteOns(uint32_t *dest16) const
 long long Player::lengthMs() const
 {
   if (!impl_->opened) return 0;
-  sU32 smp = const_cast<V2MPlayer &>(impl_->seq).CalcSongSamples();
-  return (long long)smp * 1000 / 44100;
+  return (long long)impl_->seq.GetSongSamples() * 1000 / 44100;
 }
 
 void Player::getChannelLevels(float *dest16)

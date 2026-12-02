@@ -35,6 +35,24 @@ while (p.isPlaying()) {
 ```
 
 Key contracts:
+- `lengthMs()` is the song's **loop point**: the time of the last sequence
+  event, where `isPlaying()` goes false by default. It is computed once by
+  `open()` and cached, so it is a side-effect-free read (safe at any time, also
+  during playback or from another thread; 0 if nothing is open). It does not
+  include the ring-out after the loop point.
+- `setSongEnd(mode, maxTailMs = 15000)` selects what the end means:
+  - `SongEnd::AtLoopPoint` (default) — `isPlaying()` goes false at the loop
+    point. Reverb/release tails (often -3..-35 dB there) are still ringing, and
+    a few songs (e.g. kkrieger) end with notes that are never released and
+    drone on; a host that stops on `isPlaying() == false` cuts both hard.
+  - `SongEnd::AfterTail` — after the loop point `render()` keeps going and
+    `isPlaying()` stays true until the stereo peak has been below -60 dBFS for
+    500 ms, or `maxTailMs` after the loop point. If that cap is hit while the
+    signal is still above -60 dBFS (hung notes), the last 2000 ms before the cap
+    are a linear fade-out, so the end is never a hard cut. Afterwards
+    `render()` outputs silence. The actual end is only known while rendering
+    (it is not part of `lengthMs()`). Chunk-size invariant and allocation-free
+    like the default mode; `play()` resets the tail state.
 - `render()` is **chunk-size invariant** — any partition of N frames yields
   identical bits — and never allocates.
 - `setSeed()` replaces the historical `rdtsc` noise / S&H / distortion seeding;
