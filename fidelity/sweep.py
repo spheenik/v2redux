@@ -67,7 +67,9 @@ def corr_relrms(a, b):
 
 
 def build_portrender(lib):
-    out = os.path.join(SCR, "portrender")
+    # next to the lib, not in the shared _scratch: a second build dir (e.g. a
+    # v6-only one) must not overwrite the binary another build's run reuses
+    out = os.path.join(os.path.dirname(os.path.abspath(lib)), "portrender")
     src = os.path.join(FID, "portrender.cpp")
     if os.path.exists(out) and os.path.getmtime(out) > max(os.path.getmtime(src),
                                                            os.path.getmtime(lib)):

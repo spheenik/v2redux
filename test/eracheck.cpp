@@ -247,8 +247,10 @@ int main(int argc, char **argv)
     if (pp.open(pz, pzLen) == Result::OK) {
       CHECK(pp.eraSource() == EraSource::VersionDefault, "pzero eraSource != VersionDefault");
       CHECK(pp.eraLabel() == nullptr, "pzero eraLabel non-null");
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6   // reduced builds collapse the catalog
       CHECK(strcmp(eraProfileName(pp.era()), "release2004") == 0,
             "pzero profile name '%s'", eraProfileName(pp.era()));
+#endif
     } else CHECK(false, "pzero open failed");
     if (pe.open(pz, pzLen, eras::werkkzeug3) == Result::OK) {
       CHECK(pe.eraSource() == EraSource::Explicit, "explicit eraSource != Explicit");
@@ -260,13 +262,16 @@ int main(int argc, char **argv)
     CHECK(pu.eraSource() == EraSource::VersionDefault && !pu.eraLabel(), "unopened provenance");
 
     CHECK(strcmp(eraProfileName(Era::Auto()), "auto") == 0, "auto name");
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6   // catalog names are only distinct in a full build
     CHECK(strcmp(eraProfileName(eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST)), "fr08") == 0,
           "fr08 name ignoring hostFpu");
     CHECK(strcmp(eraProfileName(Era::v(5).with(DELTA_NO_MOOG, Era::New)), "custom") == 0,
           "custom name");
+#endif
     CHECK(strcmp(eraProfileName(Era::v(6).with(DELTA_NO_MOOG, Era::Old)), "release2004") != 0,
           "v6 with override must not read release2004");
-    HostFpu modes[] = { HOSTFPU_DEFAULT, HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP };
+    HostFpu modes[] = { HOSTFPU_DEFAULT, HOSTFPU_PC24_NEAREST, HOSTFPU_PC24_DOWN, HOSTFPU_PC53_CHOP,
+                      HOSTFPU_PC53_NEAREST };
     for (HostFpu m : modes)
       CHECK(hostFpuName(m) && *hostFpuName(m), "hostFpuName empty");
     CHECK(strstr(hostFpuName(HOSTFPU_PC24_DOWN), "0x143f"), "PC24_DOWN CW text");
