@@ -124,8 +124,9 @@ build wrote a file, so the caller supplies it via `Era`:
     `DELTA_RVB_E_FULLPREC` were New.
   - `HOSTFPU_PC24_DOWN` (CW 0x143f; candytron, kkrieger) -- table overrides.
   - `HOSTFPU_PC53_CHOP` (CW 0x1e3f; flybye, fr014) -- table overrides.
+  - `HOSTFPU_PC53_NEAREST` (CW 0x027f; 12dolls) -- table overrides (Win32 default).
 
-  Domain: 44100 Hz only; `PC24_DOWN` applies to v5 code, `PC53_CHOP` to
+  Domain: 44100 Hz only; `PC24_DOWN` and `PC53_NEAREST` apply to v5 code, `PC53_CHOP` to
   pre-v5 code; the tables touch the *global* FX instances only (per-channel
   chorus/comp are unchanged). Outside the domain the engine falls back to
   default math. No `eras::` profile sets `hostFpu`; it comes from the

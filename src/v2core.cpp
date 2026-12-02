@@ -708,19 +708,22 @@ struct V2Instance
 
   // ---- host x87 setup mode (Era::hostFpu, see v2eras.h HostFpu) ------------
   // The tables only apply at 44100 Hz and for the code variant they were traced
-  // from: PC24_DOWN = v5 "lin" variant (global reverb e carries SRfclinfreq,
-  // low-cut stage present), PC53_CHOP = pre-v5 no-lin variant (reverb e without
-  // lin, no low-cut stage). Anything else: nullptr => default math.
+  // from: PC24_DOWN / PC53_NEAREST = v5 "lin" variant (global reverb e carries
+  // SRfclinfreq, low-cut stage present), PC53_CHOP = pre-v5 no-lin variant
+  // (reverb e without lin, no low-cut stage). Anything else: nullptr => default.
   const hostfpu::Table *hostTable() const
   {
     if (SRsamplerate != 44100)
       return nullptr;
-    // PC24_DOWN: the v5 build only (candytron/kkrieger): lin + low-cut present
-    // AND no master DC filter (that flips at 6, so v6 code is out of domain).
-    if (era.hostFpu == HOSTFPU_PC24_DOWN &&
-        !old(DELTA_RVB_E_FULLPREC) && !old(DELTA_NO_RVB_LOWCUT) &&
-        old(DELTA_NO_MASTER_DCF))
-      return &hostfpu::kPc24Down;
+    // PC24_DOWN / PC53_NEAREST: the v5 build only (candytron/kkrieger/12dolls):
+    // lin + low-cut present AND no master DC filter (that flips at 6, so v6 is out of domain).
+    if (!old(DELTA_RVB_E_FULLPREC) && !old(DELTA_NO_RVB_LOWCUT) &&
+        old(DELTA_NO_MASTER_DCF)) {
+      if (era.hostFpu == HOSTFPU_PC24_DOWN)
+        return &hostfpu::kPc24Down;
+      if (era.hostFpu == HOSTFPU_PC53_NEAREST)
+        return &hostfpu::kPc53Nearest;
+    }
     if (era.hostFpu == HOSTFPU_PC53_CHOP &&
         old(DELTA_RVB_E_FULLPREC) && old(DELTA_NO_RVB_LOWCUT))
       return &hostfpu::kPc53Chop;

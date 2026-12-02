@@ -26,11 +26,11 @@ are gitignored). Both are fully regenerable from the original demo zips.
 | `oracle.h` | shared scaffold: mmap image at its base, SEGV-safe stubs, rdtsc patching, live taps, host x87 CW loader |
 | `harness/c1_{fr08,flybye,fr014,fr019}.c` | one harness per year-2000..2002 demo |
 | `harness/c2_candytron.c`, `harness/c3_brullwurfel.c` | candytron (v5), brullwurfel (v5 musicdisk) |
-| `v5_oracle.c` | generic v5 harness; `build.sh` builds it as `kkrieger` with kkrieger-beta's addresses (`-D` flags) |
+| `v5_oracle.c` | generic v5 harness; `build.sh` builds it as `kkrieger` and `12dolls` with per-demo `-D` addresses |
 | `generic_oracle.c` | runtime-configured oracle for any unpacked V2 binary (all ABIs `sr_ret=8/16/20`, arbitrary base, per-intro `--host-cw`, `rdtsc` pinning, Ronan lyrics) |
 | `run_generic.py` | one-command driver: unpack (aPLib/kkrunchy/kkrunchy_k7/UPX/PE32), auto-locate V2 exports & `rdtsc`, carve `.v2m`, run `generic_oracle` (and optionally compare with `portrender`) |
 | `depack/` | static depackers (no Wine): `era` CLI (`detect`/`unpack`/`carve`/`locate`/`assay`/`disasm`/`tap`/`compare`), `kkr_unpack.py` (kkrieger-beta) |
-| `build.sh` | build all 8 harnesses |
+| `build.sh` | build all 9 harnesses |
 | `images.sh` | regenerate all images from the zips |
 | `SOURCES.md` | zip provenance and sha256 |
 
@@ -45,7 +45,7 @@ kkrunchy_k7 needs its import loop stubbed so the split-stream un-filter runs;
 image base is **0x7c0000**, all others 0x400000). Expected md5:
 
     fr08 2c1ebe7e...  flybye 8518a9df...  fr014 7a58590e...  fr019 88742368...
-    candytron 02a860c3...  kkrieger 6048eeca...  brullwurfel a2952d63...
+    candytron 02a860c3...  kkrieger 6048eeca...  12dolls a61f189d...  brullwurfel a2952d63...
 
 (`stub stop: ...` lines from `era unpack` are the normal end of the packer stub.)
 
@@ -53,13 +53,14 @@ image base is **0x7c0000**, all others 0x400000). Expected md5:
 
     oracle/build.sh [outdir]       # default fidelity/oracles; or env ORACLE_OUT
 
-Produces `c1_fr08 c1_flybye c1_fr014 c1_fr019 c2_candytron c3_brullwurfel kkrieger generic_oracle`.
+Produces `c1_fr08 c1_flybye c1_fr014 c1_fr019 c2_candytron c3_brullwurfel kkrieger 12dolls generic_oracle`.
 
 ## Run (invocation styles)
 
     c1_<song>      <image> <out.f32> <chunk> <secs>     # carves the v2m embedded in the image
     c2_candytron   <image> <song.v2m> <out.f32> <secs>
     kkrieger       <image> <song.v2m> <out.f32> <secs>
+    12dolls        <image> <song.v2m> <out.f32> <secs>
     c3_brullwurfel <image> <song.v2m> <out.f32> [secs]
     generic_oracle --image <image> --v2m <song.v2m> --out <out.f32> \
                    --init 0x... --glob 0x... --midi 0x... --rend 0x... \
@@ -90,6 +91,7 @@ control word, not Linux's default 0x037f (PC64). Harnesses call
 | kkrieger, c2_candytron | 0x143f | PC24, round down |
 | c1_flybye, c1_fr014 | 0x1e3f | PC53, chop |
 | c1_fr08, c1_fr019 | 0x007f | PC24, nearest |
+| 12dolls | 0x027f | PC53, nearest (Win32 CRT default; no D3D / no `fldcw` before SetGlobals) |
 | c3_brullwurfel | not loaded | process default 0x037f; brullwurfel's host CW was never traced |
 | generic_oracle | `--host-cw` (default 0x027f) | Win32 CRT default PC53-nearest unless `--host-cw` or `V2_HOST_CW` is given |
 

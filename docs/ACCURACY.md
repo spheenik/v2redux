@@ -668,6 +668,7 @@ synth's own PC24-nearest render bracket. Traced from the binaries:
 | kkrieger, candytron | 0x143f (PC24, round down) | `PC24_DOWN` | high (explicit `fldcw`) |
 | flybye, fr014 | 0x1e3f (PC53, chop) | `PC53_CHOP` | moderate-high (no CreateDevice/Reset between the `fldcw` and the final SetGlobals) |
 | fr08, fr019 | 0x007f (PC24, nearest; D3D8 default) | `PC24_NEAREST` | high for fr08, moderate for fr019 |
+| 12dolls | 0x027f (PC53, nearest; Win32 CRT default) | `PC53_NEAREST` | high (console exec-music: imports only `KERNEL32`/`DSOUND`/`USER32`, zero `fldcw` outside `synthRender`/`synthProcessMIDI`) |
 
 Sensitive values: reverb gains (gainc0..3, gaina0/1, gainin, damp, lowcut),
 mod-delay (mfreq, mmaxoffs, fbval, dryout, effout), compressor (invol, attack,

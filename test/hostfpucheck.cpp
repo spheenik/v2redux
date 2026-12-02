@@ -123,6 +123,28 @@ static const Golden kGoldChop = {
   0x3fa5fed6u,  // outvol3d.1e3f.autogain1 [0][70]
   0x3e1837f0u,  // outvol3d.1e3f.autogain1 [0][20]
 };
+// 12dolls, tables["027f"] (PC53 nearest, Win32 default)
+static const Golden kGoldPc53Nearest = {
+  0x3f729469u,  // rv_gainc0[50]
+  0x3f7ae15bu,  // rv_gainc3[100]
+  0x3f7e952cu,  // rv_gaina1[37]
+  0x3f340000u,  // rv_gainin[90]
+  0x3f0c0000u,  // rv_damp[70]
+  0x3d45c100u,  // rv_lowcut[60]
+  0x000b5d25u,  // md_mfreq[110]
+  0x000003bfu,  // md_mmaxoffs[120]
+  0x3f100000u,  // md_fbval[100]
+  0x3f180000u,  // md_dryout[90]
+  0x3ed00000u,  // md_effout[90]
+  0x416ac0c7u,  // cp_invol[40]
+  0x3ca5fed7u,  // cp_attack[60]
+  0x3c5744fdu,  // cp_release[50]
+  0x0000052bu,  // cp_dblen[30]
+  0x3db504f3u,  // outvol3d.027f.autogain0 [40][70]
+  0x3e85aac3u,  // outvol3d.027f.autogain0 [100][20]
+  0x3fa5fed7u,  // outvol3d.027f.autogain1 [0][70]
+  0x3e1837f0u,  // outvol3d.027f.autogain1 [0][20]
+};
 
 static void checkGolden(const Golden &g, int base, HostFpu m, bool lowcut)
 {
@@ -181,15 +203,26 @@ int main()
   checkTable(hostfpu::kPc24Down, 5, HOSTFPU_PC24_DOWN, true);
   checkTable(hostfpu::kPc53Chop, 3, HOSTFPU_PC53_CHOP, false);
   checkTable(hostfpu::kPc53Chop, 1, HOSTFPU_PC53_CHOP, false);
+  checkTable(hostfpu::kPc53Nearest, 5, HOSTFPU_PC53_NEAREST, true);
 
   checkOutvol0Hash("PC24_DOWN", hostfpu::kPc24Down);
   checkOutvol0Hash("PC53_CHOP", hostfpu::kPc53Chop);
+  checkOutvol0Hash("PC53_NEAREST", hostfpu::kPc53Nearest);
 
   checkGolden(kGoldDown, 5, HOSTFPU_PC24_DOWN, true);
   checkGolden(kGoldChop, 3, HOSTFPU_PC53_CHOP, false);
   checkGolden(kGoldChop, 1, HOSTFPU_PC53_CHOP, false);
+  checkGolden(kGoldPc53Nearest, 5, HOSTFPU_PC53_NEAREST, true);
   checkChannelUntouched(5, HOSTFPU_PC24_DOWN);
   checkChannelUntouched(3, HOSTFPU_PC53_CHOP);
+  checkChannelUntouched(5, HOSTFPU_PC53_NEAREST);
+
+  // 12 dolls lookahead=15: PC53-nearest -> 661 (0x295), default/PC24-nearest -> 662 (0x296)
+  { Rig p53(5, HOSTFPU_PC53_NEAREST), def(5, HOSTFPU_DEFAULT);
+    p53.set(50, 60, 70, 80, 90, 100, 110, 120, 0, 15, 40, 50, 60, 70);
+    def.set(50, 60, 70, 80, 90, 100, 110, 120, 0, 15, 40, 50, 60, 70);
+    CHECK(p53.s->compr.dblen == 661u && def.s->compr.dblen == 662u,
+          "la=15 pc53=%u def=%u", p53.s->compr.dblen, def.s->compr.dblen); }
 
   // init constants only for PC24_DOWN
   { Rig r(5, HOSTFPU_PC24_DOWN);

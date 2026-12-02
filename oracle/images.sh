@@ -37,7 +37,8 @@ for row in \
     "flybye fr013_unoff.zip flybye.exe 8518a9df1133af7269a13bc4b7d57a3a" \
     "fr014 fr014.zip mark&sweep.exe 7a58590e9a157ec8cd48ba7d2bd393c5" \
     "fr019 fr019_party.zip fr-019-party-b.exe 887423685612f2909be4deb76ecf64d4" \
-    "candytron fr-030_candytron_final.zip fr030-candytron-final-101.exe 02a860c393f4d634c18a2ae68e2248de"; do
+    "candytron fr-030_candytron_final.zip fr030-candytron-final-101.exe 02a860c393f4d634c18a2ae68e2248de" \
+    "12dolls dlz-dlls.zip dalezy_-_12_dolls_for_a_december_moon.exe a61f189df9f70db64147f81ba305b346"; do
     set -- $row
     need "$2"
     mkdir -p "$TMP/$1"

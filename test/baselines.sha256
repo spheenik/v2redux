@@ -1,6 +1,7 @@
 # sha256 of v2dump renders: seed 0, 60s, chunk 4096,
 # full version range build. The cross-host determinism contract
 # (portable-determinism spec): these hashes match on EVERY host.
+367d27208f126f92e1ec7f1bb8edcc0d315eeb55419aa6259a8119942d71c628  12dolls
 19f2eceab26b67b81a9aba75fd82d171df22477322d665933ff9d1f48966adfa  brullwurfel
 a74e03f917fff3ff8bf95d45dce07ba8ddc9c6be77c4faa2cc0005f7f09b3968  candytron
 4342ac7967ce16c485cb9ea8876f0529c639754760dd9f5564c782214472fd0d  farbomat

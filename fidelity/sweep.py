@@ -38,6 +38,8 @@ SONGS = [
          v2m="candytron.v2m", era="candytron",    corr=0.999, maxd=4e-3,   note="Ronan speech residual"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
          v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=2.5e-3, note="kkrieger2004 era (FM float)"),
+    dict(name="12dolls",   img="12dolls.bin",   orc="12dolls",      style="c2",
+         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=1e-6,   note="kkrieger2004 + PC53_NEAREST (0x027f)"),
 ]
 
 

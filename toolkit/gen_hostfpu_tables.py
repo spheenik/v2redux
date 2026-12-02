@@ -6,13 +6,14 @@ analyze.py): each demo image's OWN set routines are run under the host x87
 control word and every sensitive setup output is tabulated per integer
 parameter value. See toolkit/hostfpu/README.md.
 
-  PC24_DOWN : CW 0x143f, from candytron (kkrieger asserted identical)
-  PC53_CHOP : CW 0x1e3f, from fr014    (flybye   asserted identical)
+  PC24_DOWN    : CW 0x143f, from candytron (kkrieger asserted identical)
+  PC53_CHOP    : CW 0x1e3f, from fr014    (flybye   asserted identical)
+  PC53_NEAREST : CW 0x027f, from 12dolls  (v5 "lin" code variant, Win32 default)
 
 Usage:
   python3 toolkit/gen_hostfpu_tables.py \
       tbl_candytron.json tbl_kkrieger.json tbl_fr014.json tbl_flybye.json \
-      [-o src/v2hostfpu_tables.h]
+      tbl_12dolls.json [-o src/v2hostfpu_tables.h]
 """
 import argparse, json, os, sys
 
@@ -169,10 +170,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("candytron"); ap.add_argument("kkrieger")
     ap.add_argument("fr014"); ap.add_argument("flybye")
+    ap.add_argument("dolls12")
     ap.add_argument("-o", "--out", default=os.path.join(ROOT, "src", "v2hostfpu_tables.h"))
     a = ap.parse_args()
-    c, k, f, b = (load(p) for p in (a.candytron, a.kkrieger, a.fr014, a.flybye))
-    if c["cpu"] != f["cpu"] or c["cpu"] != k["cpu"] or c["cpu"] != b["cpu"]:
+    c, k, f, b, d12 = (load(p) for p in (a.candytron, a.kkrieger, a.fr014, a.flybye, a.dolls12))
+    if c["cpu"] != f["cpu"] or c["cpu"] != k["cpu"] or c["cpu"] != b["cpu"] or c["cpu"] != d12["cpu"]:
         print("warning: CPU strings differ between dumps", file=sys.stderr)
     down = pick(c, k, "143f", "PC24_DOWN")
     chop = pick(f, b, "1e3f", "PC53_CHOP")
@@ -186,14 +188,15 @@ def main():
 // Source: each demo image's OWN synthInit / syReverbSet / syModDelSet /
 // syCompSet code, run under the host x87 control word over the full integer
 // parameter range (toolkit/hostfpu/gt.c + analyze.py).
-//   PC24_DOWN (CW 0x143f): %s, identical to %s  (v5 "lin" code variant)
-//   PC53_CHOP (CW 0x1e3f): %s, identical to %s  (v1/v3 no-lin code variant)
+//   PC24_DOWN    (CW 0x143f): %s, identical to %s  (v5 "lin" code variant)
+//   PC53_CHOP    (CW 0x1e3f): %s, identical to %s  (v1/v3 no-lin code variant)
+//   PC53_NEAREST (CW 0x027f): %s  (v5 "lin" code variant, Win32 default)
 // Ground-truth host CPU: %s
 // Valid at 44100 Hz only. Entries are IEEE-754 binary32 bit patterns (ints for
 // the integer words: mfreq, mmaxoffs, dblen), indexed by the integer parameter.
 // Regenerate:
 //   python3 toolkit/gen_hostfpu_tables.py tbl_candytron.json tbl_kkrieger.json \\
-//       tbl_fr014.json tbl_flybye.json
+//       tbl_fr014.json tbl_flybye.json tbl_12dolls.json
 #ifndef V2HOSTFPU_TABLES_H_
 #define V2HOSTFPU_TABLES_H_
 
@@ -203,7 +206,7 @@ namespace v2redux {
 namespace hostfpu {
 
 struct Table {
-""" % (down["image"], k["image"], chop["image"], b["image"], c["cpu"]))
+""" % (down["image"], k["image"], chop["image"], b["image"], d12["image"], c["cpu"]))
     for cf, jw, optional in FIELDS:
         hdr.append("  uint32_t %s[128];\n" % cf)
     hdr.append("  uint32_t cpThr[128];     // outvol, autogain == 0, at outgain 64 (factored sets)\n")
@@ -216,7 +219,9 @@ struct Table {
     hdr.append("inline constexpr uint32_t kPc24DownLin    = %s;\n" % hexv(init[1]))
     hdr.append("inline constexpr uint32_t kPc24DownBoostSin = %s;\n" % hexv(init[2]))
     hdr.append("inline constexpr uint32_t kPc24DownBoostCos = %s;\n\n" % hexv(init[3]))
-    body = emit_set("kPc24Down", down, "143f", True) + emit_set("kPc53Chop", chop, "1e3f", False)
+    body = (emit_set("kPc24Down", down, "143f", True) +
+            emit_set("kPc53Chop", chop, "1e3f", False) +
+            emit_set("kPc53Nearest", d12, "027f", True))
     tail = "}  // namespace hostfpu\n}  // namespace v2redux\n\n#endif\n"
     with open(a.out, "w") as fo:
         fo.write("".join(hdr) + body + tail)
