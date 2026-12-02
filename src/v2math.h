@@ -372,6 +372,13 @@ inline float odGain2(float p1g, float gain1)
 // Requires round-to-nearest-even double arithmetic without excess precision
 // (SSE2 / aarch64 / MSVC x64; not x87 FPU codegen). Overflow and denormals
 // are handled; non-finite inputs fall through to (float)s.
+//
+// Overflow/denormal handling follows IEEE *float* (8-bit exponent), not the x87
+// register's 15-bit exponent: a result beyond FLT_MAX rounds to inf here, where
+// the real FPU would hold it unrounded until stored. Irrelevant for the call
+// sites' ranges (fastatan/fastsin operands are far from either end). A result
+// at or past the FLT_MAX/2^128 midpoint (2^128 - 2^103) rounds to inf, below it
+// to FLT_MAX; the midpoint itself ties to even, i.e. inf.
 
 namespace detail {
 inline uint64_t d2u(double d) { union { double d; uint64_t u; } x; x.d = d; return x.u; }
@@ -384,6 +391,11 @@ inline float roundOnce(double s, double e)
   double fd = (double)f;
   if (fd == s) return f;               // s representable; e is below tie range
   double as = fabs(s);
+  // (float)s overflowed to inf: only the exact FLT_MAX/2^128 midpoint can still
+  // round back to FLT_MAX (when e pulls it below); any other |s| beyond range
+  // is already past the midpoint, so the bit-pattern test below must not run.
+  if (f == INFINITY || f == -INFINITY)
+    if (as != 340282356779733661637539395458142568448.0) return f;  // 2^128 - 2^103
   bool mid;
   if (as < 1.17549435082228751e-38)    // float denormal range: grid is 2^-149
   {

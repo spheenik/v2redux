@@ -27,7 +27,7 @@ rendered through that binary's *own* engine — never a converted file):
 | v2 | — | no period binary exists anywhere; deterministic, validation-only (§4) |
 | **v3** | fr-014 *mark&sweep* (2001) | oracle-proven; max\|d\|=0 over the full song after §11 (was 1.46e-5) |
 | **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; whole song (339 s) max\|d\| 2.6e-40 (denormal; effectively bit-exact), was 8.3e-5 before §11 (§9, §11) |
-| **v5** | *candytron* (2003) + fr-024/fr-029/*.kkrieger* | candytron **whole-song bit-exact** (max\|d\|=0, §12); kkrieger 2.76e-6 (non-Ronan FM-phase floor ~1.1e-6 in the mix); the others ε-floor (§1, §7, §10) |
+| **v5** | *candytron* (2003) + fr-024/fr-029/*.kkrieger* | candytron **whole-song bit-exact** (max\|d\|=0, §12); kkrieger and 12dolls **bit-exact** (max\|d\|=0 at 700 s, §13; both were a fastatan/fastsin double-rounding bug); the others ε-floor (§1, §7, §10) |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\|=0) |
 
 What remains below is **not defects** — it is the irreducible
@@ -723,7 +723,7 @@ Measured vs the period oracles (240 s; full-song runs, rendered up to 700 s, cov
 | flybye | v1 | 4.45e-5 | 0 (full song) |
 | fr014 | v3 | 1.46e-5 | 0 (full song) |
 | fr019 | v4 | 8.29e-5 | 1.86e-5 after the plain-osc fix alone; 0 at 240 s and 2.59e-40 (denormal) over the full 339 s after the FM-osc fix too |
-| candytron / kkrieger / 12dolls | v5 | -- | unchanged by §11 (1.09e-3 / 6.2e-4 / 7.45e-9); candytron and kkrieger later fixed by §12 |
+| candytron / kkrieger / 12dolls | v5 | -- | unchanged by §11 (1.09e-3 / 6.2e-4 / 7.45e-9); candytron and kkrieger later fixed by §12, kkrieger remainder and 12dolls by §13 |
 
 The gate (`DELTA_NATIVE_FSIN` / `DELTA_NATIVE_FPATAN`, flip at 6) also covers
 v5, so v5 songs change bits. There are two oscillator sites: the plain sine
@@ -853,7 +853,36 @@ oracle (max|d| 0, 40 s), as does the original.
 |---|---|---|
 | candytron (whole song) | 1.09e-3 | 0 |
 | kkrieger ch15 | 7.49e-4 | 0 |
-| kkrieger (whole mix) | 6.22e-4 | 2.76e-6 (non-Ronan FM-phase floor, ~1.1e-6) |
+| kkrieger (whole mix) | 6.22e-4 | 2.76e-6 (later found to be the §13 double-rounding bug; now 0) |
 
 Baselines: only candytron and kkrieger hashes changed. fidelity/sweep.py gates
-tightened (candytron 1e-9, kkrieger 1e-5).
+tightened (candytron 1e-9, kkrieger 1e-5; kkrieger and 12dolls later to 0 by §13).
+
+## 13. Single rounding in fastatan/fastsin — kkrieger and 12dolls bit-exact
+
+Same bug class as §11. The asm does `fmul/fadd qword [const]` on the x87 at
+PC=24, which rounds the exact (float op double) result **once** to 24 bits. The
+port wrote `(float)((double)x OP c)`, rounding to double and then to float; that
+is wrong whenever the double lands exactly on a float midpoint while the exact
+value does not. The fastatan/fastsin polynomials are full of such ops.
+
+Found by running the kkrieger binary's own fastatan routine (0x808128) against
+the port over every float input in range: 33 of 251M inputs differed, by up to 2
+ULP; the single-rounded version matches all of them. This was the real source of
+the kkrieger "non-Ronan FM-phase floor" (2.76e-6) and of the 12dolls residual
+(7.45e-9); neither was an FM-phase or era issue.
+
+Fix: `vm::mulf24` / `vm::addf24` in src/v2math.h compute the exact result as an
+unevaluated double pair (error-free transforms, no fma/long double) and round
+once; fastatan/fastsin in src/v2core.cpp use them. test/mathcheck.cpp checks
+them against an exact-rational reference, including overflow, float-denormal and
+binade-edge cases.
+
+| song (700 s) | max\|d\| before | after |
+|---|---|---|
+| kkrieger | 2.76e-6 | 0 |
+| 12dolls | 7.45e-9 | 0 |
+| fr019 | 2.6e-40 | 2.59e-40 (denormal) |
+| fr08 / flybye / fr014 / candytron | 0 | 0 |
+
+fidelity/sweep.py gates for kkrieger and 12dolls are now exactly 0.

@@ -190,7 +190,7 @@ oscillator phase late in a song), **not drift**. Several eras have no ε at all.
 | **v5** *candytron* | whole song | **bit-exact**, max\|d\| = 0 (DSP, voice, sequencer, voice-steal, Ronan; ACCURACY.md §12) |
 | **v5** fr-024 (own engine) | whole song | corr 0.999991, rms\|d\| 0.0010 (ε-floor) |
 | **v5** fr-029 (own engine) | whole song | corr 0.999557, rms\|d\| 0.0051 (ε-floor) |
-| **v5** *.kkrieger* (`eras::kkrieger2004`) | whole song | max\|d\| 2.76e-6 (non-Ronan FM-phase floor) |
+| **v5** *.kkrieger* (`eras::kkrieger2004`) | whole song | **bit-exact**, max\|d\| = 0 at 700 s (ACCURACY.md §13) |
 | **v6** pzero / zeitmaschine vs *synth.asm* | exact | **bit-exact**, max\|d\| = 0 |
 | **cross-arch** x86_64 vs aarch64 | whole corpus | **bit-identical** (every file) |
 

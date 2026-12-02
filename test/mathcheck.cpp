@@ -216,6 +216,60 @@ static bool checkRounding()
     if (rnd32() & 1) tiny = -tiny;
     testAdd(tiny, m);                     // m + tiny: double rounds to the midpoint
   }
+  // ---- targeted edge cases: overflow, float denormals, binade edges ----
+  {
+    const float FMAX = 3.4028234663852886e38f;
+    // overflow: the reported repro (correct result is +inf, not FLT_MAX)
+    testMul(0x1.f6478cp+127f, 0x1.1beecbba166d2p+1);
+    // FLT_MAX/2^128 midpoint = FMAX + 2^103: exact, just below (e<0), just above (e>0)
+    const double M103 = ldexp(1.0, 103);
+    const double dl[] = { 0.0, -ldexp(1.0, 50), ldexp(1.0, 50), -ldexp(1.0, 51), ldexp(1.0, 51),
+                          -ldexp(1.0, 70), ldexp(1.0, 70), -ldexp(1.0, 74), ldexp(1.0, 74) };
+    for (double d : dl) for (float sg : { 1.0f, -1.0f }) { testAdd(sg * FMAX, sg * (M103 + d)); testAdd(sg * FMAX, sg * (M103 + 2 * d)); }
+    // products at/over the top of the range, incl. odd-mantissa bit patterns that
+    // look like a midpoint once past 2^128
+    for (long i = 0; i < 400000; i++) {
+      float a = (float)ldexp(1.0 + (rnd32() & 0x7FFFFF) * ldexp(1.0, -23), 127 - (int)(rnd32() & 1));
+      double c = 1.0 + (double)(int)(rnd32() % 2000001 - 1000000) * 1e-6 + (rnd32() & 1) * 1.0;
+      if (rnd32() & 1) { a = -a; }
+      testMul(a, c);
+      float b = (float)ldexp(1.0 + (rnd32() & 0x7FFFFF) * ldexp(1.0, -23), 104 + (int)(rnd32() & 1));
+      testAdd(b, ldexp(1.0 + rnd32() * (1.0 / 4294967296.0), 102 + (int)(rnd32() & 3)));
+    }
+    // float-denormal results: grid 2^-149, midpoints (2j+1)*2^-150
+    for (long i = 0; i < 400000; i++) {
+      float a = rndFloat();
+      if (a == 0.0f) continue;
+      long j = (long)(rnd32() % 4000) + (rnd32() % 3 == 0 ? (1L << 20) : 0);
+      double m = ldexp((double)(2 * j + 1), -150);          // exact midpoint
+      if (rnd32() & 1) m = -m;
+      testMul(a, m / (double)a);                            // lands on/near it
+      testMul(a, nextafter(m / (double)a, 0.0));
+      testMul(a, nextafter(m / (double)a, 1e300));
+      float dn = (float)(ldexp((double)(int)(rnd32() % 2048), -149));
+      testAdd(dn, ldexp((double)(int)(rnd32() % 2048) + 0.5, -149));
+      testAdd(dn, m);
+      testAdd(dn, nextafter(m, 1e300));
+      testAdd(dn, nextafter(m, -1e300));
+    }
+    // binade edges: results just below/above powers of two, and midpoints there
+    const double dk[] = { 0.0, ldexp(1.0, -40), -ldexp(1.0, -40), ldexp(1.0, -52), -ldexp(1.0, -52),
+                          ldexp(1.0, -30), -ldexp(1.0, -30) };
+    for (int p = -140; p <= 126; p++) {
+      float P = (float)ldexp(1.0, p);
+      float nb[] = { P, nextafterf(P, 0.0f), nextafterf(P, INFINITY), nextafterf(nextafterf(P, 0.0f), 0.0f) };
+      for (float a : nb) {
+        for (int q : { -26, -25, -24, -23 }) for (double d : dk) for (double sg : { 1.0, -1.0 }) {
+          double c = sg * ldexp(1.0, p + q) * (1.0 + d);
+          testAdd(a, c);
+        }
+        for (double d : dk) for (double u : { 1.0, 1.0 - ldexp(1.0, -24), 1.0 + ldexp(1.0, -24),
+                                              1.0 - ldexp(1.0, -25), 1.0 + ldexp(1.0, -25),
+                                              1.0 - ldexp(1.0, -23), 1.0 + ldexp(1.0, -23) })
+          testMul(a, u * (1.0 + d));
+      }
+    }
+  }
   printf("mulf24/addf24: %ld cases (%ld skipped), %ld mismatches vs exact; "
          "naive (float)(double) wrong on %ld mul + %ld add cases\n",
          n, skipped, bad, naiveBadMul, naiveBadAdd);
@@ -224,7 +278,11 @@ static bool checkRounding()
   return true;
 }
 #else
-static bool checkRounding() { printf("mulf24/addf24 check skipped (no __int128)\n"); return true; }
+static bool checkRounding()
+{
+  printf("mulf24/addf24 exact-rounding check: SKIPPED (no __int128)\n");
+  return true;
+}
 #endif
 
 int main()

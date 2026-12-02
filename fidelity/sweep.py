@@ -37,9 +37,9 @@ SONGS = [
     dict(name="candytron", img="candytron.bin", orc="c2_candytron", style="c2",
          v2m="candytron.v2m", era="candytron",    corr=0.9999, maxd=1e-9,  note="bit-exact (Ronan x87-exact)"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
-         v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=1e-5,   note="kkrieger2004 era; non-Ronan FM-phase floor"),
+         v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=0,      note="kkrieger2004 era; bit-exact (single-rounded fastatan/fastsin)"),
     dict(name="12dolls",   img="12dolls.bin",   orc="12dolls",      style="c2",
-         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=1e-6,   note="kkrieger2004 + PC53_NEAREST (0x027f)",
+         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
 ]
 
