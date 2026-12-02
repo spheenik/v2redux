@@ -84,6 +84,8 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
     im->era = detail::resolveAutoEra(detectedVersion_, v2mData, lr.nospeechSize);
     if (era.hostFpu != HOSTFPU_DEFAULT)
       im->era = im->era.withHostFpu(era.hostFpu);
+    if (era.ronanShape != RONAN_SHAPE_DEFAULT)
+      im->era = im->era.withRonanShape(era.ronanShape);
   } else {
     im->era = era;
   }

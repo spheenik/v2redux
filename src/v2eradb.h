@@ -91,7 +91,7 @@ inline constexpr EraException kEraExceptions[] = {
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN) },
   // 12 dolls for a december moon (Breakpoint 2005): CW 0x027f (Win32 default, PC53 nearest)
   { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
-    eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST) },
+    eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS) },
 
   // --- v6 Werkkzeug3 / tidex hybrids (eras::werkkzeug3) --------------------
   // V2/Groovemasta 04/elektrospack.v2m / demo #2716 (8f33b0abf340, Ronan ON)

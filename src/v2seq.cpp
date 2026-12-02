@@ -173,6 +173,8 @@ void V2MPlayer::Reset()
 		// mode is applied on top and hostTable()'s domain gate decides.
 		if (m_era.hostFpu != v2redux::HOSTFPU_DEFAULT)
 			synthSetHostFpu(m_synth, (int)m_era.hostFpu);
+		if (m_era.ronanShape != v2redux::RONAN_SHAPE_DEFAULT)
+			synthSetRonanShape(m_synth, (int)m_era.ronanShape);
 		if (m_seed)
 			synthSetSeed(m_synth, m_seed);
 		// synthInit zeroed the mute mask too; re-apply the interactive mute.

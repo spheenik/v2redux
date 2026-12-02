@@ -146,16 +146,23 @@ using namespace v2redux;
 	// (N24); the init-time code (SetSR, ronanCBInit's d_peq1 and "off" frames)
 	// inherits the demo host's CW: candytron/kkrieger = 0x143f = PC24 round-
 	// DOWN (D24), 12dolls = 0x027f = PC53 nearest (N53).
-	// kReg / inv6 select the code shape of the build that runs under that CW:
-	// candytron+kkrieger (N24/D24) keep register values across stores (flerp ->
-	// fmul pitch, 1-b2 / -rr in ResDef::set) and multiply by the FLOAT 1/6;
-	// 12dolls (N53) re-reads the STORED floats there and multiplies by the
-	// DOUBLE 1/6 (disassembled: ResDef::set @0x401a1b, db2lin @0x401aa6). The
-	// three CWs map 1:1 to these builds in the corpus, so the CW picks the shape.
+	// Rounding (N24/D24/N53) and code SHAPE are independent. Shape is a property
+	// of the Ronan BUILD (Era::ronanShape), not of the CW, and holds at every
+	// call site of that build (init, tick, CC4):
+	//   REG=true  (RONAN_SHAPE_DEFAULT: candytron, kkrieger) keeps register
+	//     values across stores (lerp -> fmul pitch, 1-b2 / -rr in ResDef::set,
+	//     SetSR's fmul -0.5 on the unstored quotient) and multiplies db2lin by
+	//     the FLOAT 1/6 (0x3e2aaaab);
+	//   REG=false (RONAN_SHAPE_12DOLLS) re-reads the stored floats there and
+	//     multiplies by the DOUBLE 1/6 (disassembled: ResDef::set @0x401a1b,
+	//     db2lin @0x401aa6, one SetFrame @0x401b3b for init/tick/CC4).
+	// Under PC24 the store/register distinction vanishes (R == St); only the
+	// 1/6 constant differs there.
+	static inline double inv6(bool reg) { return reg ? (double)(1.0f/6.0f) : 1.0/6.0; }
+
 	struct N24 { static double R(double v) { return (double)(sF32)v; }
 	             static sF32 St(double v) { return (sF32)v; }
-	             static double Pi() { return (double)PI; }
-	             static constexpr bool kReg=true; static double inv6() { return (double)(1.0f/6.0f); } };
+	             static double Pi() { return (double)PI; } };
 	struct D24 {
 		static double R(double v) { return (double)St(v); }
 		static sF32 St(double v)
@@ -165,12 +172,10 @@ using namespace v2redux;
 			return f;
 		}
 		static double Pi() { return (double)St(3.14159265358979323846); }
-		static constexpr bool kReg=true; static double inv6() { return (double)(1.0f/6.0f); }
 	};
 	struct N53 { static double R(double v) { return v; }
 	             static sF32 St(double v) { return (sF32)v; }
-	             static double Pi() { return 3.14159265358979323846; }
-	             static constexpr bool kReg=false; static double inv6() { return 1.0/6.0; } };
+	             static double Pi() { return 3.14159265358979323846; } };
 
 	static const double kLog2e = 1.4426950408889634074;
 
@@ -190,7 +195,7 @@ using namespace v2redux;
 	{
 		sF32 a,b,c;  // coefficients
 
-		template<class P>
+		template<class P,bool REG>
 		void set(sF32 f, sF32 bw, sF32 gain, sF32 fcminuspi_sr, sF32 fc2pi_sr)
 		{
 			double x=P::R((double)fcminuspi_sr*(double)bw);
@@ -204,8 +209,8 @@ using namespace v2redux;
 			// candytron @0x41421b: 1 - b2 - (-rr) on the REGISTER values (not the
 			// stored floats); 12dolls @0x401a73 re-reads the stored b / c.
 			// Identical under PC24 (R == store rounding).
-			double t1=P::R(1.0-(P::kReg?b2:(double)b));
-			double t2=P::R(t1-(P::kReg?-rr:(double)c));
+			double t1=P::R(1.0-(REG?b2:(double)b));
+			double t2=P::R(t1-(REG?-rr:(double)c));
 			a=P::St(P::R(t2*(double)gain));
 		}
 	};
@@ -297,7 +302,8 @@ using namespace v2redux;
 
 		// the demo host's x87 mode for the init-time code (HostFpu)
 		sInt hostfpu;
-		sInt started; // set at the first tick/note/ctl: init-time state is then frozen
+		sInt started; // set at the first tick/ctl: init-time state is then frozen
+		sInt shape;   // RonanShape: the Ronan BUILD's code shape (Era::ronanShape)
 
 		template<class P> void setSR(sInt sr)
 		{
@@ -309,45 +315,60 @@ using namespace v2redux;
 			fc2pi_sr=P::St(q);                       // fst dword [0x6a9f08]
 			fcminuspi_sr=P::St(P::R(q*-0.5));        // fmul on the REGISTER, not the stored float
 		}
-		template<class P> void framesOff()
+		template<class P,bool REG> void framesOff()
 		{
-			SetFrame<P>(phonemes[18],phonemes[18],0,*this); // off
-			SetFrame<P>(phonemes[18],phonemes[18],0,newframe); // off
+			SetFrameS<P,REG>(phonemes[18],phonemes[18],0,*this); // off
+			SetFrameS<P,REG>(phonemes[18],phonemes[18],0,newframe); // off
 		}
 		// (re)run the init-time arithmetic under the host's CW, in the binary's
 		// order: SetSR, the "off" frames reset() leaves, d_peq1. The off frames
 		// are built by the init reset() while the pitch global is still 0 (it is
 		// set to 1 only afterwards @0x414564), so they are rebuilt with pitch=0;
 		// once Ronan is live (started) they are NOT touched: only the constants.
-		template<class P> void initP()
+		template<class P,bool REG> void initP()
 		{
 			setSR<P>((sInt)samplerate);
 			if (!started)
 			{
 				sF32 sv=pitch; pitch=0;
-				framesOff<P>();
+				framesOff<P,REG>();
 				pitch=sv;
 			}
-			d_peq1.template set<P>(12000,4000,2.0f,fcminuspi_sr,fc2pi_sr);
+			d_peq1.template set<P,REG>(12000,4000,2.0f,fcminuspi_sr,fc2pi_sr);
+		}
+		// Rounding from the host CW (init only); shape from the build, orthogonal.
+		// HOSTFPU_PC53_CHOP (fr014/flybye) is NOT modelled for Ronan: no corpus
+		// demo runs Ronan's init under PC53 chop, so it (like DEFAULT and
+		// PC24_NEAREST, which ARE exact) takes the N24 path -- an approximation
+		// for CHOP only.
+		template<bool REG> void initHostS()
+		{
+			if (hostfpu==HOSTFPU_PC24_DOWN) initP<D24,REG>();
+			else if (hostfpu==HOSTFPU_PC53_NEAREST) initP<N53,REG>();
+			else initP<N24,REG>();
 		}
 		void initHost()
 		{
-			if (hostfpu==HOSTFPU_PC24_DOWN) initP<D24>();
-			else if (hostfpu==HOSTFPU_PC53_NEAREST) initP<N53>();
-			else initP<N24>();
+			if (shape==RONAN_SHAPE_12DOLLS) initHostS<false>(); else initHostS<true>();
+		}
+		// render-time SetFrame (tick / CC4): N24 rounding, the build's shape
+		void SetFrameN24(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
+		{
+			if (shape==RONAN_SHAPE_12DOLLS) SetFrameS<N24,false>(p1s,p2s,x,dest);
+			else SetFrameS<N24,true>(p1s,p2s,x,dest);
 		}
 
 		// asm @0x41426b: 2^(((lerp)-70)*(float)(1/6)) -- a multiply by the
 		// float constant 0x3e2aaaab, not a divide by 6
-		template<class P> sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
+		template<class P,bool REG> sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
 		{
-			double e=P::R(P::R(flerpR<P>(db1,db2,x)-70.0)*P::inv6());
+			double e=P::R(P::R(flerpR<P>(db1,db2,x)-70.0)*inv6(REG));
 			return P::St(exp2P<P>(e));
 		}
 
 		// P = the CW the caller runs under (N24 at render time, the host CW at init)
-		template<class P>
-		void SetFrame(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
+		template<class P,bool REG>
+		void SetFrameS(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
 		{
 			// (the lab keeps p1/p2 + the pointer tables static; locals here --
 			// same values, per-instance/thread safe)
@@ -365,14 +386,14 @@ using namespace v2redux;
 			p2=p2s;
 
 			for (sInt i=0; i<7; i++)
-				dest.rdef[i].template set<P>(P::St(P::R((P::kReg?flerpR<P>(*p1f[i],*p2f[i],x):(double)flerpP<P>(*p1f[i],*p2f[i],x))*(double)pitch)),
+				dest.rdef[i].template set<P,REG>(P::St(P::R((REG?flerpR<P>(*p1f[i],*p2f[i],x):(double)flerpP<P>(*p1f[i],*p2f[i],x))*(double)pitch)),
 				                 flerpP<P>(*p1b[i],*p2b[i],x),
-				                 db2lin<P>(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
+				                 db2lin<P,REG>(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
 
-			dest.a_voicing=db2lin<P>(p1.a_voicing,p2.a_voicing,x);
-			dest.a_aspiration=db2lin<P>(p1.a_aspiration,p2.a_aspiration,x);
-			dest.a_frication=db2lin<P>(p1.a_frication,p2.a_frication,x);
-			dest.a_bypass=db2lin<P>(p1.a_bypass,p2.a_bypass,x);
+			dest.a_voicing=db2lin<P,REG>(p1.a_voicing,p2.a_voicing,x);
+			dest.a_aspiration=db2lin<P,REG>(p1.a_aspiration,p2.a_aspiration,x);
+			dest.a_frication=db2lin<P,REG>(p1.a_frication,p2.a_frication,x);
+			dest.a_bypass=db2lin<P,REG>(p1.a_bypass,p2.a_bypass,x);
 		}
 
 		#define NOISEGAIN 0.25f
@@ -407,19 +428,19 @@ using namespace v2redux;
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
 			sU32 sv_sr=samplerate; sF32 sv_fcm=fcminuspi_sr, sv_fc2=fc2pi_sr;
-			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started;
+			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape;
 
 			memset((void*)this, 0, sizeof(*this));
 
 			for (sInt i=0; i<64; i++) texts[i]=sv_texts[i];
 			pitch=sv_pitch; framerate=sv_framerate;
-			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st;
+			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
 			// a CC4 text-select resets under N24 with the current pitch; the init
 			// reset's frames are rebuilt by initHost() (host CW, pitch 0)
-			framesOff<N24>();
+			if (shape==RONAN_SHAPE_12DOLLS) framesOff<N24,false>(); else framesOff<N24,true>();
 			curp1=curp2=18;
 			spos=4;
 		}
@@ -432,6 +453,14 @@ using namespace Ronan;
 extern "C" void __stdcall ronanCBSetSR(syWRonan *wsptr,sInt sr)
 {
 	wsptr->setSR<N24>(sr);
+}
+
+// the Ronan build's code shape (RonanShape, Era::ronanShape); re-runs the init
+// arithmetic like ronanCBSetHostFpu. Same call-order contract.
+extern "C" void __stdcall ronanCBSetShape(syWRonan *wsptr,sInt shape)
+{
+	wsptr->shape=shape;
+	wsptr->initHost();
 }
 
 // the demo host's x87 mode (HostFpu) for the init-time arithmetic; re-runs it.
@@ -457,6 +486,9 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 		}
 	}
 
+	// NOTE re-init: in the binary pitch is a global OUTSIDE the workspace, so a
+	// second init would see the stale pitch (1.0) when it builds the off frames;
+	// the port always builds them with pitch 0 (first-init behaviour).
 	wsptr->started=0;
 	wsptr->reset();
 
@@ -553,7 +585,7 @@ extern "C" void __stdcall ronanCBTick(syWRonan *wsptr)
 	const Phoneme &p1=phonemes[wsptr->curp1];
 	const Phoneme &p2=phonemes[wsptr->curp2];
 	x=(sF32)sFPow(x,(sF32)p1.rank/(sF32)p2.rank);
-	wsptr->SetFrame<N24>(p2,(fabsf(p2.rank-p1.rank)>8.0f)?p2:p1,x,wsptr->newframe);
+	wsptr->SetFrameN24(p2,(fabsf(p2.rank-p1.rank)>8.0f)?p2:p1,x,wsptr->newframe);
 }
 
 extern "C" void __stdcall ronanCBNoteOn(syWRonan *wsptr)

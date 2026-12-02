@@ -284,8 +284,6 @@ static void oracle_taps_close(oracle_chan_tap *t, int n) {
         if (t[i].fp) { fclose(t[i].fp); t[i].fp = NULL; }
 }
 
-#endif // ORACLE_H
-
 // Ronan init-state dump (env RONAN_DUMP=<file>): the demo's own Ronan workspace
 // (91 words at *wsvar) and the globals block (framerate, pitch, d_peq1 abc,
 // ?, samplerate, fcminuspi_sr, fc2pi_sr = 8 words from G-4), as hex words, taken
@@ -300,3 +298,5 @@ static inline void oracle_dump_ronan(uint32_t wsvar, uint32_t G) {
     for (int i = 0; i < 8; i++)  fprintf(f, "g %02x %08x\n", i * 4, ((uint32_t *)(uintptr_t)(G - 4))[i]);
     fclose(f);
 }
+
+#endif // ORACLE_H

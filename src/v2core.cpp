@@ -3635,6 +3635,7 @@ extern "C"
   void __stdcall ronanCBProcess(syWRonan *pthis, sF32 *buf, sU32 len);
   void __stdcall ronanCBSetSR(syWRonan *pthis, sInt samplerate);
   void __stdcall ronanCBSetHostFpu(syWRonan *pthis, sInt mode);
+  void __stdcall ronanCBSetShape(syWRonan *pthis, sInt shape);
 }
 
 #else
@@ -3647,6 +3648,7 @@ static inline void ronanCBSetCtl(syWRonan *, sU32, sU32) {}
 static inline void ronanCBProcess(syWRonan *, sF32 *, sU32) {}
 static inline void ronanCBSetSR(syWRonan *, sInt) {}
 static inline void ronanCBSetHostFpu(syWRonan *, sInt) {}
+static inline void ronanCBSetShape(syWRonan *, sInt) {}
 
 extern "C" void __stdcall synthSetLyrics(void *, const char **) {}
 
@@ -4721,6 +4723,13 @@ void __stdcall synthSetHostFpu(void *pthis, int mode)
   ronanCBSetHostFpu(&syn->ronan, mode); // Ronan's init-time arithmetic (SetSR, d_peq1)
 }
 
+// Ronan build code shape (Era::ronanShape); call after synthSetEra.
+void __stdcall synthSetRonanShape(void *pthis, int shape)
+{
+  V2Synth *syn = (V2Synth *)pthis;
+  ronanCBSetShape(&syn->ronan, shape);
+}
+
 void __stdcall synthSetSourceVersion(void *pthis, int srcver)
 {
   // era compat (see V2Instance::era). Shorthand: a plain format-version base
@@ -4728,6 +4737,7 @@ void __stdcall synthSetSourceVersion(void *pthis, int srcver)
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.era = Era::v(srcver);
   ronanCBSetHostFpu(&syn->ronan, HOSTFPU_DEFAULT); // era.hostFpu was reset: keep Ronan in step
+  ronanCBSetShape(&syn->ronan, RONAN_SHAPE_DEFAULT);
   synthApplyEra(syn);
 }
 
@@ -4739,6 +4749,7 @@ void __stdcall synthSetEra(void *pthis, int base,
   syn->instance.era = Era{ base, (uint32_t)overridden, (uint32_t)forcedNew,
                            HOSTFPU_DEFAULT };
   ronanCBSetHostFpu(&syn->ronan, HOSTFPU_DEFAULT); // era.hostFpu was reset: keep Ronan in step
+  ronanCBSetShape(&syn->ronan, RONAN_SHAPE_DEFAULT);
   synthApplyEra(syn);
 }
 

@@ -73,7 +73,7 @@ static Era pickBaseEra(const char *name)
   if (!strcmp(name, "fr019"))        return eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST);
   if (!strcmp(name, "candytron"))    return eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN);
-  if (!strcmp(name, "12dolls"))      return eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST);
+  if (!strcmp(name, "12dolls"))      return eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS);
   if (!strcmp(name, "werkkzeug3"))   return eras::werkkzeug3;
   if (!strcmp(name, "release2004"))  return eras::release2004;
   if (!strcmp(name, "auto"))         return Era::Auto();
@@ -100,6 +100,12 @@ static Era pickEra(const char *spec)
       else if (!strcmp(val, "chop"))        era = era.withHostFpu(HOSTFPU_PC53_CHOP);
       else if (!strcmp(val, "pc53nearest")) era = era.withHostFpu(HOSTFPU_PC53_NEAREST);
       else { fprintf(stderr, "portrender: bad hostfpu '%s'\n", val); exit(4); }
+      continue;
+    }
+    if (!strcmp(tok, "ronanshape")) {
+      if      (!strcmp(val, "default")) era = era.withRonanShape(RONAN_SHAPE_DEFAULT);
+      else if (!strcmp(val, "12dolls")) era = era.withRonanShape(RONAN_SHAPE_12DOLLS);
+      else { fprintf(stderr, "portrender: bad ronanshape '%s'\n", val); exit(4); }
       continue;
     }
     V2Delta d;

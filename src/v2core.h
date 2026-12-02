@@ -70,6 +70,10 @@ extern "C"
   // before synthSetGlobals; see v2eras.h.
   void __stdcall synthSetHostFpu(void *pthis, int mode);
 
+  // Ronan build code shape (v2redux::RonanShape as int); same call order as
+  // synthSetHostFpu. Reset to the default by synthSetEra/synthSetSourceVersion.
+  void __stdcall synthSetRonanShape(void *pthis, int shape);
+
   // determinism knob: replaces the historical rdtsc seeding (0 = reference)
   void __stdcall synthSetSeed(void *pthis, unsigned long long seed);
 

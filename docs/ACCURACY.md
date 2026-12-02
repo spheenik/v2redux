@@ -799,13 +799,41 @@ off frames with pitch=0, and d_peq1 under the host policy. `synthSetEra` /
 the constants and does not touch the live frames. A CC4 text-select reset stays
 N24 with the current pitch.
 
-Two code shapes, selected by the host CW (the corpus maps them 1:1):
-candytron/kkrieger (N24/D24) keep register values across stores (lerp ->
-`fmul pitch`, `1-b2` and `-rr` in ResDef::set, SetSR's `fmul -0.5` on the
-unstored quotient) and multiply db2lin by the float 1/6; 12dolls (N53, a
-different Ronan compile: ResDef::set `@0x401a1b`, db2lin `@0x401aa6`) re-reads
-the stored floats `b`/`c`/lerp and multiplies by the double 1/6. The N53 path
-was derived from, and verified against, 12dolls only.
+Rounding and code shape are two independent things. Rounding (`N24` / `D24` /
+`N53`) comes from the host CW at init and is `N24` at tick / CC4 time. Shape is
+a property of the Ronan BUILD, carried as `Era::ronanShape` (`RonanShape`,
+`Era::withRonanShape`, set by the hash DB; `synthSetRonanShape` in the core, reset
+by `synthSetEra`) and applies at every call site of that build:
+`RONAN_SHAPE_DEFAULT` (candytron, kkrieger) keeps register values across stores
+(lerp -> `fmul pitch`, `1-b2` and `-rr` in ResDef::set, SetSR's `fmul -0.5` on the
+unstored quotient) and multiplies db2lin by the float 1/6; `RONAN_SHAPE_12DOLLS`
+(a different Ronan compile; one SetFrame `@0x401b3b` serves init, tick and CC4;
+ResDef::set `@0x401a1b`, db2lin `@0x401aa6`) re-reads the stored floats `b`/`c`/lerp
+and always multiplies by the double 1/6, also under the PC24-nearest render CW.
+The 12dolls DB entry (sha256_nospeech `702a4c42...`) is kkrieger2004 +
+`PC53_NEAREST` + `RONAN_SHAPE_12DOLLS`; portrender's `12dolls` era agrees
+(`+ronanshape=default|12dolls` overrides). `eracheck` covers the resolution and
+the equality/naming of the property. The N53 shape was derived from, and verified
+against, 12dolls only. `HOSTFPU_PC53_CHOP` (fr014/flybye) is NOT modelled for
+Ronan init (no corpus demo runs Ronan under chop); it takes the `N24` path, an
+approximation for CHOP only (DEFAULT and PC24_NEAREST are exact there).
+Re-init note: the binary's pitch is a global outside the workspace, so a second
+init would build the off frames with the stale pitch; the port always uses 0.
+
+Render-time shape, checked against the 12dolls engine itself (the oracle harness
+`12dolls`, which has synthSetLyrics) driven with songs that have an active ch15
+(12dolls' own song has none); port era `12dolls`, max|d| vs the oracle:
+
+| song | stream | with shape | shape forced to default |
+|---|---|---|---|
+| kkrieger.v2m (100 s) | ch15 only | 0 | 6.69e-6 |
+| kkrieger.v2m (100 s) | full mix | 2.79e-9 | 7.31e-6 |
+| candytron.v2m (70 s) | ch15 only | 8.94e-8 | 4.63e-6 |
+| candytron.v2m (70 s) | full mix | 1.19e-7 | 4.44e-6 |
+
+The remaining ~1e-7 on the candytron song under the 12dolls engine is
+unexplained (sub-ULP-class flips; 12dolls' inline pow splits with round-to-nearest
+`fist` where the port truncates) and was not chased.
 
 Verified against the binaries' own state, not just renders: the oracle
 harnesses dump Ronan's workspace and globals right after the demo's

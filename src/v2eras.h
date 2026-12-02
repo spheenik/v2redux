@@ -568,6 +568,18 @@ enum HostFpu : uint8_t {
   HOSTFPU_PC53_NEAREST,
 };
 
+// Ronan (speech synth) BUILD code shape (NOT a ledger row, NOT the host CW):
+// the operand/precision shape of the x87 code in the demo's own Ronan, which
+// differs between builds and applies at every call site (init, tick, CC4).
+//   RONAN_SHAPE_DEFAULT  -- candytron, kkrieger: register values kept across
+//                           stores, db2lin x FLOAT 1/6
+//   RONAN_SHAPE_12DOLLS  -- 12 dolls (2005): stored floats re-read in
+//                           ResDef::set / frequency lerp, db2lin x DOUBLE 1/6
+enum RonanShape : uint8_t {
+  RONAN_SHAPE_DEFAULT = 0,
+  RONAN_SHAPE_12DOLLS,
+};
+
 struct Era {
   enum Behavior { Old = 0, New = 1 }; // pre-flip vs post-flip behavior
 
@@ -575,6 +587,7 @@ struct Era {
   uint32_t overridden; // bit d set => row d is forced, ignoring base
   uint32_t forcedNew;  // bit d => the forced value (1 = NEW/post-flip)
   HostFpu  hostFpu;    // host x87 setup mode (see HostFpu); not a ledger row
+  RonanShape ronanShape = RONAN_SHAPE_DEFAULT; // Ronan build code shape; not a ledger row
 
   static constexpr Era v(int formatVersion) {
     return { formatVersion, 0u, 0u, HOSTFPU_DEFAULT };
@@ -588,12 +601,17 @@ struct Era {
              overridden | (1u << (unsigned)d),
              b == New ? (forcedNew |  (1u << (unsigned)d))
                       : (forcedNew & ~(1u << (unsigned)d)),
-             hostFpu };
+             hostFpu, ronanShape };
   }
 
   // Derive a new era with the host x87 setup mode set. Chainable.
   constexpr Era withHostFpu(HostFpu m) const {
-    return { base, overridden, forcedNew, m };
+    return { base, overridden, forcedNew, m, ronanShape };
+  }
+
+  // Derive a new era with the Ronan build shape set. Chainable.
+  constexpr Era withRonanShape(RonanShape s) const {
+    return { base, overridden, forcedNew, hostFpu, s };
   }
 
   // Does the OLD (pre-flip) behavior apply for row d? Forced rows answer from
@@ -613,6 +631,7 @@ struct Era {
   // redundant explicit overrides) and the host FPU mode matches.
   constexpr bool operator==(const Era &o) const {
     if (hostFpu != o.hostFpu) return false;
+    if (ronanShape != o.ronanShape) return false;
     if (isAuto() || o.isAuto()) return isAuto() == o.isAuto();
     for (int d = 0; d < DELTA_COUNT; d++)
       if (old((V2Delta)d) != o.old((V2Delta)d)) return false;
