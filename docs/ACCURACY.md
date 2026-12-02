@@ -22,11 +22,11 @@ rendered through that binary's *own* engine — never a converted file):
 
 | ver | reference binary | result |
 | --- | --- | --- |
-| **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact in this port** (max\|d\|=0 over the full 700 s; 6.1e-7 before the single-rounding fix, §11). The earlier "bit-exact" claim was reached by the pre-port x87 lab core (`-mpc32 -DV2_X87_FAITHFUL`), not by this port |
+| **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact in this port** (max\|d\|=0 over the whole song, 661 s; 6.1e-7 before the single-rounding fix, §11). The earlier "bit-exact" claim was reached by the pre-port x87 lab core (`-mpc32 -DV2_X87_FAITHFUL`), not by this port |
 | **v1** | *flybye* (2001) | max\|d\|=0 over the full song in this port (4.5e-5 before the single-rounding fix, ~1.5e-4 before that; §11) |
 | v2 | — | no period binary exists anywhere; deterministic, validation-only (§4) |
 | **v3** | fr-014 *mark&sweep* (2001) | oracle-proven; max\|d\|=0 over the full song after §11 (was 1.46e-5) |
-| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven, ε-floor, max\|d\| 1.86e-5 (was 8.3e-5 before §11; §9) |
+| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; whole song (339 s) max\|d\| 2.6e-40 (denormal; effectively bit-exact), was 8.3e-5 before §11 (§9, §11) |
 | **v5** | *candytron* (2003) + fr-024/fr-029/*.kkrieger* | candytron per-stage **bit-exact**; the others ε-floor (§1, §7, §10) |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\|=0) |
 
@@ -707,21 +707,29 @@ the eraV0 overdrive (`fpatan; fmul gain2`) the x87 keeps the 64-bit trig
 result unrounded in the register and multiplies it directly, so the product is
 rounded to float32 once. The port rounded the trig result to float first and
 then multiplied (double rounding). Fixed with `sinMulf24` / `atanMulf24`
-(`src/v2math.h`): `(float)((double)g * core(x))`. The expression has no add
-next to the multiply, so `-ffp-contract=off` / SSE2 leave it alone.
+(`src/v2math.h`): `(float)((double)g * core(x))`. This equals the x87 single
+rounding except at near-ties (core is ~2^-55 accurate vs the x87's 2^-64, and
+the product is rounded to 53 then 24 bits); verified empirically against the
+binaries, not proven. The expression has no add next to the multiply, so
+`-ffp-contract=off` / SSE2 leave it alone.
 
-Measured vs the period oracles (240 s; full-song runs agree):
+Measured vs the period oracles (240 s; full-song runs, rendered up to 700 s, cover every song to its end -- whole-song lengths: fr08 661 s, flybye 144 s, fr014 136 s, fr019 339 s -- agree except where noted):
 
 | song | era | max\|d\| before | after |
 |---|---|---|---|
-| fr08 | v0 | 6.11e-7 | 0 (also 0 over 700 s) |
+| fr08 | v0 | 6.11e-7 | 0 (whole song, 661 s) |
 | flybye | v1 | 4.45e-5 | 0 (full song) |
 | fr014 | v3 | 1.46e-5 | 0 (full song) |
-| fr019 | v4 | 8.29e-5 | 1.86e-5 (full song) |
+| fr019 | v4 | 8.29e-5 | 1.86e-5 after the plain-osc fix alone; 0 at 240 s and 2.59e-40 (denormal) over the full 339 s after the FM-osc fix too |
 | candytron / kkrieger / 12dolls | v5 | -- | unchanged (1.09e-3 / 6.2e-4 / 7.45e-9) |
 
 The gate (`DELTA_NATIVE_FSIN` / `DELTA_NATIVE_FPATAN`, flip at 6) also covers
-v5, so v5 songs change bits. Evidence that v5 has the same shape: candytron's
+v5, so v5 songs change bits. There are two oscillator sites: the plain sine
+(`renderSin_v0`; candytron 0x41dfc3) and the FM carrier (`renderFMSin_v5`;
+candytron 0x41e094, fr019 0x4282d8, brullwurfel 0x403fa6); both use
+`v2_sinmul`. `renderFMSin_v5` is only used when `DELTA_NATIVE_FSIN` is old, so
+kkrieger2004/12dolls (float FM scheme, `renderFMSin`) are unaffected. Evidence
+that v5 has the same shape: candytron's
 disassembly shows `fsin; fmul [gain]` (0x41dfc3, 0x41e094) and `fpatan; fmul
 [gain2]` (0x41e60b) with no `fstp` in between; its ch3 solo goes from max|d|
 8.37e-5 to bit-exact (denormal 1.4e-42) and all channels but ch15 from 7.42e-5

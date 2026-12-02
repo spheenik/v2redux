@@ -240,7 +240,10 @@ inline double sinCore(double x)
 }
 
 // fsin; fmul g -- the year-2000 sine oscillator (syOscRender @0x40a646): the
-// unrounded 64-bit fsin result feeds the gain multiply, one float32 rounding.
+// unrounded 64-bit fsin result feeds the gain multiply. Computed as one double
+// product rounded to float: matches the x87 single float32 rounding except at
+// near-ties (sinCore is ~2^-55 accurate vs x87's 2^-64; the product is rounded
+// to 53 then 24 bits). Verified empirically against the binaries.
 inline float sinMulf24(float x, float g) { return (float)((double)g * sinCore((double)x)); }
 
 // cos(x) = sin(x + pi/2): same reduction, quadrant shifted by one. Computed
@@ -331,8 +334,10 @@ inline float atanf24(float x) { return (float)atanCore((double)x); }
 
 // fld1; fpatan; fmul g -- the year-2000 overdrive render (syDistRenderMono
 // @0x40ab88). fpatan's 64-bit result stays UNROUNDED in the register when the
-// fmul consumes it, so the product is rounded to float32 exactly once; going
-// through atanf24() first double-rounds (verified against the genuine binary).
+// fmul consumes it, so the x87 rounds the product to float32 once; going
+// through atanf24() first double-rounds. This helper matches the x87 except at
+// near-ties (atanCore ~2^-55 vs x87 2^-64; product rounded to 53 then 24 bits).
+// Verified empirically against the genuine binary.
 inline float atanMulf24(float x, float g) { return (float)((double)g * atanCore((double)x)); }
 
 // fsin -- the year-2000 native sine (osc sine / LFO). Host fsin was

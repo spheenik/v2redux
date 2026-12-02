@@ -1456,7 +1456,7 @@ private:
       sF32 p = v0_cnt2f(cnt + (sU32)modi);
       cnt += cstep;
 
-      sF32 out = gain * v2_sin(p * fc2pi);
+      sF32 out = v2_sinmul(p * fc2pi, gain); // fsin; fmul [gain], no fstp between
       if (ring)
         dest[i] *= out;
       else
