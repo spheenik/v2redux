@@ -239,6 +239,10 @@ inline double sinCore(double x)
   }
 }
 
+// fsin; fmul g -- the year-2000 sine oscillator (syOscRender @0x40a646): the
+// unrounded 64-bit fsin result feeds the gain multiply, one float32 rounding.
+inline float sinMulf24(float x, float g) { return (float)((double)g * sinCore((double)x)); }
+
 // cos(x) = sin(x + pi/2): same reduction, quadrant shifted by one. Computed
 // directly (no pi/2 add) so it shares sinCore's determinism / accuracy.
 inline double cosCore(double x)
@@ -324,6 +328,12 @@ inline int32_t oscfreqi(float pno, float base)
 
 // fld1; fpatan -- the year-2000 native atan (overdrive waveshaper)
 inline float atanf24(float x) { return (float)atanCore((double)x); }
+
+// fld1; fpatan; fmul g -- the year-2000 overdrive render (syDistRenderMono
+// @0x40ab88). fpatan's 64-bit result stays UNROUNDED in the register when the
+// fmul consumes it, so the product is rounded to float32 exactly once; going
+// through atanf24() first double-rounds (verified against the genuine binary).
+inline float atanMulf24(float x, float g) { return (float)((double)g * atanCore((double)x)); }
 
 // fsin -- the year-2000 native sine (osc sine / LFO). Host fsin was
 // CPU-vendor-dependent; this fixed implementation is the portable reference.

@@ -279,9 +279,19 @@ static inline sF32 v2_sin(sF32 x)
 {
   return v2_fsin(x);
 }
+static inline sF32 v2_sinmul(sF32 x, sF32 g)   // fsin; fmul g (one rounding)
+{
+  return v2redux::vm::sinMulf24(x, g);
+}
 static inline sF32 v2_atanf(sF32 x)  // native atan for the eraV0 overdrive
 {
   return v2_atan(x);
+}
+// native `fpatan; fmul gain2` of the eraV0 overdrive render: the atan stays
+// unrounded (64-bit) into the multiply -- one float32 rounding, not two.
+static inline sF32 v2_atanmul(sF32 x, sF32 g)
+{
+  return v2redux::vm::atanMulf24(x, g);
 }
 static inline sF32 v2_powf(sF32 base, sF32 e)
 {
@@ -1019,7 +1029,7 @@ private:
     {
       sF32 p = v0_cnt2f(c);
       c += step;
-      output(dest + i, v2_sin(p * fc2pi) * gain); // native fsin, gain=gain/128
+      output(dest + i, v2_sinmul(p * fc2pi, gain)); // native fsin, gain=gain/128
     }
     cnt = c;
   }
@@ -2196,7 +2206,7 @@ private:
     // era <v1 (fr08): native x87 atan (fpatan), not the fastatan polynomial
     // (syDistRenderMono @0x40ab88; DELTA.md delta -- fastatan is post-2000).
     if (inst->old(DELTA_NATIVE_FPATAN))
-      return gain2 * v2_atanf(in * gain1 + offs);
+      return v2_atanmul(in * gain1 + offs, gain2);
     return gain2 * fastatan(in * gain1 + offs);
   }
 
