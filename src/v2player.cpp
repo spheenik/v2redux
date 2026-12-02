@@ -55,7 +55,6 @@ struct PlayerImpl {
   bool tailEnded = false;  // AfterTail: the song is over, render() is silent
   uint64_t posFrames = 0;  // song position (frames) at the start of the next render
   uint32_t quietFrames = 0; // consecutive frames below the -60 dBFS threshold
-  bool fadeOn = false;     // fade-out latched
 
   ~PlayerImpl() { free(song); }
 };
@@ -67,6 +66,8 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
 {
   PlayerImpl *im = impl_;
   if (im->opened) { im->seq.Stop(); im->opened = false; }
+  // a re-open never inherits the previous song's tail state
+  im->armed = false; im->tailEnded = false; im->posFrames = 0; im->quietFrames = 0;
   free(im->song); im->song = nullptr; im->songLen = 0;
   detectedVersion_ = -1;
 
@@ -143,7 +144,6 @@ void Player::play(uint32_t fromMs)
   impl_->tailEnded = false;
   impl_->posFrames = (uint64_t)fromMs * 44100u / 1000u;
   impl_->quietFrames = 0;
-  impl_->fadeOn = false;
 }
 
 bool Player::isPlaying() const
@@ -206,14 +206,19 @@ void Player::render(float *stereoInterleaved, uint32_t frames)
     float l = f[0], r = f[1];
     float pk = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
     im->quietFrames = pk < threshold ? im->quietFrames + 1 : 0;
-    if (t == fadeStart) im->fadeOn = true; // still playing => above threshold for a while
-    if (im->fadeOn) {
+    // The fade is a pure function of t: it covers the last fadeLen frames
+    // before the cap for every frame that is still playing (= the tail has not
+    // yet been 500 ms continuously below -60 dBFS), however we got here
+    // (seek into the window, mode or cap changed mid-tail).
+    if (t >= fadeStart) {
       float g = (float)(capFrames - t) / (float)fadeLen;
       f[0] = l * g; f[1] = r * g;
     }
     if (im->quietFrames >= quietEnd || t + 1 >= capFrames)
       im->tailEnded = true; // this was the last frame of the song
   }
+  // maxTailMs == 0: the song ends at the loop point, like AtLoopPoint
+  if (capFrames == 0 && im->posFrames + frames >= loopFrames) im->tailEnded = true;
   im->posFrames += frames;
 }
 

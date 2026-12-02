@@ -137,20 +137,25 @@ public:
   // What isPlaying() == false means for a listener.
   enum class SongEnd {
     // Default. isPlaying() goes false exactly at the loop point (lengthMs()).
-    // Reverb/release tails are still audible there (typically -3..-35 dB), and
-    // notes that were never released ring on; a host that stops on
-    // isPlaying() == false cuts them hard.
+    // Reverb/release tails are still audible there (level in the last 100 ms
+    // before the loop point: -3..-35 dB, measured over the 69-file audit of
+    // 2026-12-03), and notes that were never released ring on; a host that
+    // stops on isPlaying() == false cuts them hard.
     AtLoopPoint,
     // After the loop point render() keeps producing the ring-out and
     // isPlaying() stays true until the stereo peak has been below -60 dBFS for
     // 500 ms continuously, or maxTailMs after the loop point, whichever comes
-    // first. If the cap is hit while the signal is still above -60 dBFS (hung
-    // notes, e.g. kkrieger), the last 2000 ms before the cap are faded out
-    // linearly (starting only if the signal is still above the threshold then),
-    // so the end is never a hard cut. Afterwards render() outputs silence.
-    // The actual end is only known while rendering (see isPlaying()); it is
-    // not part of lengthMs(). Decisions are made per frame: output, fade and
-    // end are chunk-size invariant.
+    // first. The last min(maxTailMs, 2000 ms) before the cap are faded out
+    // linearly for as long as the tail has not ended yet (i.e. it has not been
+    // 500 ms continuously below -60 dBFS), so a capped end is never a hard cut
+    // for maxTailMs >= 2000. maxTailMs == 0 ends at the loop point (same as
+    // AtLoopPoint); with 0 < maxTailMs < 2000 the fade covers the whole tail,
+    // from unity at the loop point to zero at the cap. Afterwards render()
+    // outputs silence. The tail budget counts from the loop point: play(fromMs)
+    // at or after loop point + maxTailMs ends immediately. The actual end is
+    // only known while rendering (see isPlaying()); it is not part of
+    // lengthMs(). Decisions are made per frame: output, fade and end are
+    // chunk-size invariant.
     AfterTail,
   };
 

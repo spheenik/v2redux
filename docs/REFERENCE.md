@@ -42,14 +42,18 @@ Key contracts:
   include the ring-out after the loop point.
 - `setSongEnd(mode, maxTailMs = 15000)` selects what the end means:
   - `SongEnd::AtLoopPoint` (default) — `isPlaying()` goes false at the loop
-    point. Reverb/release tails (often -3..-35 dB there) are still ringing, and
+    point. Reverb/release tails are still ringing (-3..-35 dB in the last 100 ms before the loop point, measured over the 69-file audit of 2026-12-03), and
     a few songs (e.g. kkrieger) end with notes that are never released and
     drone on; a host that stops on `isPlaying() == false` cuts both hard.
   - `SongEnd::AfterTail` — after the loop point `render()` keeps going and
     `isPlaying()` stays true until the stereo peak has been below -60 dBFS for
-    500 ms, or `maxTailMs` after the loop point. If that cap is hit while the
-    signal is still above -60 dBFS (hung notes), the last 2000 ms before the cap
-    are a linear fade-out, so the end is never a hard cut. Afterwards
+    500 ms, or `maxTailMs` after the loop point. The last
+    min(`maxTailMs`, 2000 ms) before the cap are a linear fade-out for as long
+    as the tail has not ended yet, so a capped end is never a hard cut for
+    `maxTailMs >= 2000`. `maxTailMs == 0` ends at the loop point (like
+    `AtLoopPoint`); with 0 < `maxTailMs` < 2000 the fade covers the whole tail.
+    The budget counts from the loop point: `play(fromMs)` at or after loop
+    point + `maxTailMs` ends immediately. Afterwards
     `render()` outputs silence. The actual end is only known while rendering
     (it is not part of `lengthMs()`). Chunk-size invariant and allocation-free
     like the default mode; `play()` resets the tail state.

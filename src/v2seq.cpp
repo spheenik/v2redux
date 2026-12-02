@@ -365,9 +365,12 @@ sBool V2MPlayer::Open(const void *a_v2mptr, sU32 a_samplerate)
 	// back exactly as Reset() left it (first play()/Render() are unaffected).
 	{
 		PlayerState saved=m_state;
+		sU32 savedNoteon[16];
+		for (sInt i=0;i<16;i++) savedNoteon[i]=m_noteon[i];
 		m_songSamples=CalcSongSamples();
 		Reset();
 		m_state=saved;
+		for (sInt i=0;i<16;i++) m_noteon[i]=savedNoteon[i]; // display counters: CalcSongSamples ticks bump them
 	}
 
 	return sTRUE;

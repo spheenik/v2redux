@@ -95,7 +95,7 @@ int main(int argc, char **argv)
     Player p;
     if (p.open(d.data(), d.size()) != v2redux::Result::OK) { CHECK(false, "%s: open", name.c_str()); continue; }
     const long long len = p.lengthMs();
-    const uint32_t from = (uint32_t)(len - 3000);
+    const uint32_t from = (uint32_t)std::max<long long>(0, len - 3000);
     const uint64_t start = (uint64_t)from * SR / 1000;
 
     // AtLoopPoint: isPlaying() false at the loop point. Single-frame renders
@@ -119,7 +119,8 @@ int main(int argc, char **argv)
 
     // AfterTail, two chunk partitions
     Player t1, t2;
-    t1.open(d.data(), d.size()); t2.open(d.data(), d.size());
+    CHECK(t1.open(d.data(), d.size()) == v2redux::Result::OK &&
+          t2.open(d.data(), d.size()) == v2redux::Result::OK, "%s: open t1/t2", name.c_str());
     t1.setSongEnd(Player::SongEnd::AfterTail, CAP);
     t2.setSongEnd(Player::SongEnd::AfterTail, CAP);
     t1.play(from); t2.play(from);
@@ -139,17 +140,26 @@ int main(int argc, char **argv)
     float endPk = peakOf(o1, E > 4410 ? E - 4410 : 0, E);
     CHECK(endPk < 0.01f, "%s: last 100 ms peak %.5f (>= -40 dBFS): hard cut", name.c_str(), endPk);
 
-    // precise end: still playing one frame before, over right at the end
+    // precise end, frame by frame: isPlaying() is true right before endFrame,
+    // false at endFrame and stays false (the loop does not stop at the first false)
     bool capped = E > L + cap - 100; // ran into the cap (hung notes / long tail)
-    Player t3; t3.open(d.data(), d.size());
+    Player t3;
+    CHECK(t3.open(d.data(), d.size()) == v2redux::Result::OK, "%s: open t3", name.c_str());
     t3.setSongEnd(Player::SongEnd::AfterTail, CAP);
     t3.play(from);
-    std::vector<float> scratch(2 * (L + cap));
-    uint64_t endFrame = 0; // total frames rendered when isPlaying() first went false
+    uint64_t endFrame = 0; // frames rendered when isPlaying() first went false
     {
-      uint64_t done = 0;
-      while (t3.isPlaying() && done < L + cap + 10) { t3.render(&scratch[0], 1); done++; if (done >= L + cap) break; }
-      endFrame = done;
+      float fr[2];
+      bool seenEnd = false, stayed = true;
+      for (uint64_t done = 0; done < L + cap + 50; done++) {
+        bool pl = t3.isPlaying();
+        if (!pl && !seenEnd) { seenEnd = true; endFrame = done; }
+        if (pl && seenEnd) stayed = false;
+        t3.render(fr, 1);
+      }
+      CHECK(seenEnd && stayed, "%s: isPlaying() did not end cleanly", name.c_str());
+      CHECK(endFrame > 0 && endFrame >= L, "%s: ended before the loop point (%llu)", name.c_str(),
+            (unsigned long long)endFrame);
     }
     if (capped) {
       CHECK(endFrame == L + cap, "%s: capped end at %llu, expected %llu", name.c_str(),
@@ -166,13 +176,170 @@ int main(int argc, char **argv)
       }
       CHECK(fadeOk, "%s: fade-out not the expected linear ramp", name.c_str());
     } else {
-      CHECK(endFrame <= L + cap, "%s: end after cap", name.c_str());
+      CHECK(endFrame < L + cap, "%s: uncapped song ended at the cap", name.c_str());
+      CHECK(endFrame >= E, "%s: isPlaying() ended before the last audible frame", name.c_str());
     }
     printf("%-18s len %6.1fs  tail %6.0f ms%s%s\n", name.c_str(), len / 1000.0,
            (double)(E - L) * 1000.0 / SR, capped ? "  CAPPED+FADE" : "",
            name == "kkrieger.v2m" ? "  (hung notes)" : "");
     if (name == "kkrieger.v2m")
       CHECK(capped, "kkrieger: expected to hit the cap (hung notes)");
+
+    if (name == "kkrieger.v2m") {
+      const uint64_t loopAbsU = start + L;
+      // expected AfterTail output for plain-render sample `ref` at tail frame t
+      auto expect = [&](float v, uint64_t t, uint64_t capF) {
+        uint64_t fl = capF < 88200 ? capF : 88200;
+        return t >= capF - fl ? v * ((float)(capF - t) / (float)fl) : v;
+      };
+
+      // play(fromMs) landing inside the fade window still fades (no jump to
+      // unity gain and no hard cut at the cap)
+      {
+        uint32_t sf = (uint32_t)((loopAbsU + cap - SR) * 1000 / SR); // ~1 s before the cap
+        uint64_t sfFrames = (uint64_t)sf * SR / 1000;
+        Player ps, pr;
+        CHECK(ps.open(d.data(), d.size()) == v2redux::Result::OK &&
+              pr.open(d.data(), d.size()) == v2redux::Result::OK, "seek: open");
+        ps.setSongEnd(Player::SongEnd::AfterTail, CAP);
+        ps.play(sf); pr.play(sf);
+        const uint64_t N = SR + 2000;
+        std::vector<float> os = renderChunks(ps, N, 1), rs = renderChunks(pr, N, 0);
+        bool okG = true;
+        uint64_t n = 0; // frames until the end
+        while (n < N && !(os[2 * n] == 0.0f && os[2 * n + 1] == 0.0f && sfFrames + n >= loopAbsU + cap)) {
+          uint64_t t = sfFrames + n - loopAbsU;
+          if (os[2 * n] != expect(rs[2 * n], t, cap) || os[2 * n + 1] != expect(rs[2 * n + 1], t, cap)) okG = false;
+          n++;
+        }
+        CHECK(okG, "seek into fade window: output is not ref * linear gain");
+        CHECK(n == loopAbsU + cap - sfFrames, "seek into fade window: ended after %llu frames", (unsigned long long)n);
+        CHECK(!ps.isPlaying(), "seek into fade window: still playing");
+        CHECK(peakOf(os, n > 4410 ? n - 4410 : 0, n) < 0.01f, "seek into fade window: hard cut at the cap");
+        CHECK(fabsf(os[0]) < 0.6f * std::max(fabsf(rs[0]), 1e-3f) + 1e-6f, "seek into fade window: no gain at the first frame");
+        // seeking at/after loop + cap ends immediately
+        ps.play((uint32_t)((loopAbsU + cap + SR) * 1000 / SR));
+        float fr[2]; ps.render(fr, 1);
+        CHECK(!ps.isPlaying(), "seek beyond loop + cap: still playing");
+      }
+
+      // short caps: the fade covers the whole tail (0 < cap < 2000 ms)
+      {
+        const uint32_t C1 = 1000;
+        const uint64_t cap1 = (uint64_t)C1 * SR / 1000;
+        Player p1;
+        CHECK(p1.open(d.data(), d.size()) == v2redux::Result::OK, "cap1: open");
+        p1.setSongEnd(Player::SongEnd::AfterTail, C1);
+        p1.play(from);
+        std::vector<float> o = renderChunks(p1, L + cap1 + 3000, 1);
+        bool ok = true;
+        for (uint64_t t = 0; t < cap1 && ok; t++) {
+          size_t i = (size_t)(L + t) * 2;
+          ok = o[i] == expect(ref[i], t, cap1) && o[i + 1] == expect(ref[i + 1], t, cap1);
+        }
+        CHECK(ok, "maxTailMs=1000: not a linear fade over the whole tail");
+        size_t e1 = (size_t)(L + cap1);
+        CHECK(peakOf(o, e1 - 4410, e1) < 0.01f, "maxTailMs=1000: hard cut");
+        CHECK(peakOf(o, e1, e1 + 3000) == 0.0f, "maxTailMs=1000: output after the cap");
+        CHECK(!p1.isPlaying(), "maxTailMs=1000: still playing");
+      }
+
+      // switching to AfterTail mid-tail (after the fade point of a 15 s cap
+      // would not have been reached yet: here 5 s into the tail, then again
+      // inside the fade window)
+      for (uint64_t switchT : {(uint64_t)5 * SR, cap - 44100}) {
+        Player pm;
+        CHECK(pm.open(d.data(), d.size()) == v2redux::Result::OK, "switch: open");
+        pm.play(from);
+        std::vector<float> o = renderChunks(pm, L + switchT, 1);
+        CHECK(pm.isPlaying() == false, "switch: AtLoopPoint should be over");
+        pm.setSongEnd(Player::SongEnd::AfterTail, CAP);
+        CHECK(pm.isPlaying(), "switch: AfterTail should be playing mid-tail");
+        std::vector<float> o2 = renderChunks(pm, cap - switchT + 3000, 1);
+        bool ok = true;
+        for (uint64_t t = switchT; t < cap && ok; t++) {
+          size_t i = (size_t)(L + t) * 2, j = (size_t)(t - switchT) * 2;
+          ok = o2[j] == expect(ref[i], t, cap) && o2[j + 1] == expect(ref[i + 1], t, cap);
+        }
+        CHECK(ok, "switch to AfterTail at %llu: not ref * linear gain", (unsigned long long)switchT);
+        size_t en = (size_t)(cap - switchT);
+        CHECK(peakOf(o2, en - 4410, en) < 0.01f, "switch to AfterTail: hard cut");
+        CHECK(!pm.isPlaying(), "switch to AfterTail: still playing");
+      }
+    }
+  }
+
+  // ---- re-open: no tail state inherited from the previous song --------------
+  if (files.size() >= 2) {
+    std::vector<uint8_t> da = slurp(dir + "/" + files[0]), db = slurp(dir + "/" + files.back());
+    Player p, fresh;
+    CHECK(p.open(da.data(), da.size()) == v2redux::Result::OK, "reopen: open A");
+    p.setSongEnd(Player::SongEnd::AfterTail, 500);
+    fresh.setSongEnd(Player::SongEnd::AfterTail, 500);
+    uint32_t lenA = (uint32_t)p.lengthMs();
+    p.play(lenA > 1000 ? lenA - 1000 : 0);
+    std::vector<float> junk(2 * 4096);
+    for (int i = 0; i < 40 && p.isPlaying(); i++) p.render(junk.data(), 4096); // A ends (tailEnded)
+    CHECK(!p.isPlaying(), "reopen: A did not end");
+    CHECK(p.open(db.data(), db.size()) == v2redux::Result::OK, "reopen: open B");
+    CHECK(fresh.open(db.data(), db.size()) == v2redux::Result::OK, "reopen: open fresh B");
+    CHECK(p.isPlaying() == fresh.isPlaying(), "reopen: isPlaying() before play() differs from a fresh player");
+    uint32_t na[16], nb[16];
+    p.getChannelNoteOns(na); fresh.getChannelNoteOns(nb);
+    CHECK(!memcmp(na, nb, sizeof na), "reopen: note-on counters differ from a fresh player");
+    for (int i = 0; i < 16; i++) CHECK(na[i] == 0, "open: note-on counter %d is %u", i, na[i]);
+    uint32_t lenB = (uint32_t)p.lengthMs(), fromB = lenB > 2000 ? lenB - 2000 : 0;
+    p.play(fromB); fresh.play(fromB);
+    CHECK(p.isPlaying() && fresh.isPlaying(), "reopen: not playing after play()");
+    const uint64_t N = (uint64_t)SR * 5;
+    std::vector<float> a = renderChunks(p, N, 0), b = renderChunks(fresh, N, 1);
+    CHECK(!memcmp(a.data(), b.data(), a.size() * 4), "reopen: render differs from a fresh player");
+    CHECK(p.isPlaying() == fresh.isPlaying(), "reopen: end state differs from a fresh player");
+  }
+
+  // ---- maxTailMs = 0 ends exactly at the loop point (= AtLoopPoint) ----------
+  {
+    std::vector<uint8_t> d = slurp(argv[2]);
+    Player a, b;
+    CHECK(a.open(d.data(), d.size()) == v2redux::Result::OK &&
+          b.open(d.data(), d.size()) == v2redux::Result::OK, "cap0: open");
+    b.setSongEnd(Player::SongEnd::AfterTail, 0);
+    uint32_t from = (uint32_t)std::max<long long>(0, a.lengthMs() - 1000);
+    a.play(from); b.play(from);
+    float fa[2], fb[2];
+    uint64_t na = 0, nb = 0;
+    while (a.isPlaying() && na < (uint64_t)SR * 10) { a.render(fa, 1); na++; }
+    while (b.isPlaying() && nb < (uint64_t)SR * 10) { b.render(fb, 1); nb++; }
+    CHECK(na > 0 && na == nb, "maxTailMs=0 ends after %llu frames, AtLoopPoint after %llu",
+          (unsigned long long)nb, (unsigned long long)na);
+    b.play(from);
+    std::vector<float> o = renderChunks(b, na + 2000, 1);
+    CHECK(peakOf(o, (size_t)na, (size_t)na + 2000) == 0.0f, "maxTailMs=0: output after the loop point");
+  }
+
+  // ---- full playthrough from 0 (reverb state fully built): the tail ends ----
+  // before the cap, and not with a hard cut. fr022_final = shortest corpus
+  // song with a long (~11 s) tail.
+  {
+    std::vector<uint8_t> d = slurp(dir + "/fr022_final.v2m");
+    Player p;
+    CHECK(p.open(d.data(), d.size()) == v2redux::Result::OK, "playthrough: open");
+    p.setSongEnd(Player::SongEnd::AfterTail, CAP);
+    p.play(0);
+    const uint64_t loopF = (uint64_t)p.lengthMs() * SR / 1000, cap = (uint64_t)CAP * SR / 1000;
+    std::vector<float> o;
+    std::vector<float> chunk(2 * 4096);
+    while (p.isPlaying() && o.size() < 2 * (loopF + cap + 4096)) {
+      p.render(chunk.data(), 4096);
+      o.insert(o.end(), chunk.begin(), chunk.end());
+    }
+    size_t E = o.size() / 2;
+    while (E > 0 && o[2 * E - 2] == 0.0f && o[2 * E - 1] == 0.0f) E--;
+    CHECK(!p.isPlaying(), "playthrough: still playing");
+    CHECK(E > loopF + SR && E < loopF + cap - 2 * SR, "playthrough: tail %.1f s, expected a long tail ending before the cap",
+          ((double)E - (double)loopF) / SR);
+    CHECK(peakOf(o, E - 4410, E) < 0.01f, "playthrough: last 100 ms peak %.5f (hard cut)", peakOf(o, E - 4410, E));
+    printf("playthrough fr022_final: tail %.0f ms\n", ((double)E - (double)loopF) * 1000.0 / SR);
   }
 
   printf(g_fail ? "FAIL: %d check(s)\n" : "PASS: songend\n", g_fail);
