@@ -4711,7 +4711,8 @@ static void synthApplyEra(V2Synth *syn)
 
 // Host x87 setup mode (Era::hostFpu). Call after synthSetEra/SetSourceVersion
 // (which reset it to HOSTFPU_DEFAULT) and BEFORE synthSetGlobals: recomputes the
-// sample-rate constants (PC24_DOWN init constants) for the new mode.
+// sample-rate constants (PC24_DOWN init constants) for the new mode. Ronan's
+// init constants follow too; its off frames only until Ronan is live (started).
 void __stdcall synthSetHostFpu(void *pthis, int mode)
 {
   V2Synth *syn = (V2Synth *)pthis;
@@ -4726,6 +4727,7 @@ void __stdcall synthSetSourceVersion(void *pthis, int srcver)
   // with no ledger overrides.
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.era = Era::v(srcver);
+  ronanCBSetHostFpu(&syn->ronan, HOSTFPU_DEFAULT); // era.hostFpu was reset: keep Ronan in step
   synthApplyEra(syn);
 }
 
@@ -4736,6 +4738,7 @@ void __stdcall synthSetEra(void *pthis, int base,
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.era = Era{ base, (uint32_t)overridden, (uint32_t)forcedNew,
                            HOSTFPU_DEFAULT };
+  ronanCBSetHostFpu(&syn->ronan, HOSTFPU_DEFAULT); // era.hostFpu was reset: keep Ronan in step
   synthApplyEra(syn);
 }
 

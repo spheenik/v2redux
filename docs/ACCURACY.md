@@ -777,9 +777,49 @@ confirmed op-for-op against the candytron image:
 4. **Resonator::tick** (`@0x414231`) association: `(c*p2 + b*p1) + a*in`.
 
 Implementation is pure arithmetic and environment-independent: policies
-`N24`/`D24`/`N53` round each op (`D24` = cast to float, `nextafterf` down if
-above the double) -- no `fesetround`/`_controlfp`, so results are identical on
-x86-64 SSE, ARM64 and MSVC (`-ffp-contract=off` applies via `v2_flags`).
+`N24`/`D24`/`N53` round each op, with no `fesetround`/`_controlfp`, so the
+code is the same on x86-64 SSE, ARM64 and MSVC (`-ffp-contract=off` applies
+via `v2_flags`). `D24` = cast the double to float (nearest), step down with
+`nextafterf` if it is above the double. That is exact for operations whose
+double result is exact (the float-by-float add/sub/mul in lerp/db2lin, scaling
+by 2 / -0.5). For the inexact ones (`x*log2e`, `2pi/sr`, `cos*r`, the exp2
+tail) the double is itself rounded to nearest first, so a true value just below
+a float boundary that rounds up to exactly the boundary in double would be
+rounded to the wrong float: a theoretical ~2^-29-per-op case (double rounding),
+not observed; the bit comparisons below show none on the corpus. `N53` rounds
+nothing beyond the double arithmetic itself.
+
+Init order and the pitch quirk: the binary's init runs SetSR, then reset()
+builds both "off" frames while the pitch global is still 0 (it is set to 1 only
+afterwards: candytron `0x41455f` then `0x414564`; kkrieger `0x446ee7` then
+`0x446eec`), then d_peq1. The port mirrors that: `initHost()` redoes SetSR, the
+off frames with pitch=0, and d_peq1 under the host policy. `synthSetEra` /
+`synthSetSourceVersion` reset Ronan's policy with `era.hostFpu`, and
+`synthSetHostFpu` after Ronan has started (first tick/note/ctl) only recomputes
+the constants and does not touch the live frames. A CC4 text-select reset stays
+N24 with the current pitch.
+
+Two code shapes, selected by the host CW (the corpus maps them 1:1):
+candytron/kkrieger (N24/D24) keep register values across stores (lerp ->
+`fmul pitch`, `1-b2` and `-rr` in ResDef::set, SetSR's `fmul -0.5` on the
+unstored quotient) and multiply db2lin by the float 1/6; 12dolls (N53, a
+different Ronan compile: ResDef::set `@0x401a1b`, db2lin `@0x401aa6`) re-reads
+the stored floats `b`/`c`/lerp and multiplies by the double 1/6. The N53 path
+was derived from, and verified against, 12dolls only.
+
+Verified against the binaries' own state, not just renders: the oracle
+harnesses dump Ronan's workspace and globals right after the demo's
+synthInit+synthSetGlobals under its host CW (`RONAN_DUMP=<file>`,
+`oracle_dump_ronan` in `oracle/oracle.h`), compared bit for bit with the
+port's state after the same calls: candytron (0x143f), kkrieger (0x143f) and
+12dolls (0x027f) all match in the SetSR constants (sr, fcminuspi_sr, fc2pi_sr),
+d_peq1 (a,b,c), pitch and both off frames (25 words each: 7 resonator defs +
+4 amplitudes). (Before the N53 shape fix 12dolls' `a` coefficients differed in
+the last bits; the demos store framerate as float 3.0 / int 3, a representation
+difference only.) A candytron variant with the ch15 CC4 events before the first
+ch15 note removed (so the init off frames are used for the first notes; the
+variant differs from the original from 8.99 s on) renders bit-exact vs the
+oracle (max|d| 0, 40 s), as does the original.
 
 | song | max\|d\| before | after |
 |---|---|---|

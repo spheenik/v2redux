@@ -285,3 +285,18 @@ static void oracle_taps_close(oracle_chan_tap *t, int n) {
 }
 
 #endif // ORACLE_H
+
+// Ronan init-state dump (env RONAN_DUMP=<file>): the demo's own Ronan workspace
+// (91 words at *wsvar) and the globals block (framerate, pitch, d_peq1 abc,
+// ?, samplerate, fcminuspi_sr, fc2pi_sr = 8 words from G-4), as hex words, taken
+// right after synthInit+synthSetGlobals under the host CW. Used to compare the
+// port's state bit-for-bit (see docs/ACCURACY.md section 12).
+static inline void oracle_dump_ronan(uint32_t wsvar, uint32_t G) {
+    const char *path = getenv("RONAN_DUMP");
+    if (!path) return;
+    FILE *f = fopen(path, "w"); if (!f) return;
+    uint32_t ws = *(uint32_t *)(uintptr_t)wsvar;
+    for (int i = 0; i < 91; i++) fprintf(f, "ws %03x %08x\n", i * 4, ((uint32_t *)(uintptr_t)ws)[i]);
+    for (int i = 0; i < 8; i++)  fprintf(f, "g %02x %08x\n", i * 4, ((uint32_t *)(uintptr_t)(G - 4))[i]);
+    fclose(f);
+}

@@ -146,9 +146,16 @@ using namespace v2redux;
 	// (N24); the init-time code (SetSR, ronanCBInit's d_peq1 and "off" frames)
 	// inherits the demo host's CW: candytron/kkrieger = 0x143f = PC24 round-
 	// DOWN (D24), 12dolls = 0x027f = PC53 nearest (N53).
+	// kReg / inv6 select the code shape of the build that runs under that CW:
+	// candytron+kkrieger (N24/D24) keep register values across stores (flerp ->
+	// fmul pitch, 1-b2 / -rr in ResDef::set) and multiply by the FLOAT 1/6;
+	// 12dolls (N53) re-reads the STORED floats there and multiplies by the
+	// DOUBLE 1/6 (disassembled: ResDef::set @0x401a1b, db2lin @0x401aa6). The
+	// three CWs map 1:1 to these builds in the corpus, so the CW picks the shape.
 	struct N24 { static double R(double v) { return (double)(sF32)v; }
 	             static sF32 St(double v) { return (sF32)v; }
-	             static double Pi() { return (double)PI; } };
+	             static double Pi() { return (double)PI; }
+	             static constexpr bool kReg=true; static double inv6() { return (double)(1.0f/6.0f); } };
 	struct D24 {
 		static double R(double v) { return (double)St(v); }
 		static sF32 St(double v)
@@ -158,10 +165,12 @@ using namespace v2redux;
 			return f;
 		}
 		static double Pi() { return (double)St(3.14159265358979323846); }
+		static constexpr bool kReg=true; static double inv6() { return (double)(1.0f/6.0f); }
 	};
 	struct N53 { static double R(double v) { return v; }
 	             static sF32 St(double v) { return (sF32)v; }
-	             static double Pi() { return 3.14159265358979323846; } };
+	             static double Pi() { return 3.14159265358979323846; }
+	             static constexpr bool kReg=false; static double inv6() { return 1.0/6.0; } };
 
 	static const double kLog2e = 1.4426950408889634074;
 
@@ -190,10 +199,13 @@ using namespace v2redux;
 			c=P::St(-rr);
 			double y=P::R((double)fc2pi_sr*(double)f);
 			double bb=P::R(vm::cosCore(y)*r);
-			sF32 bf=P::St(bb*2.0);
-			b=bf;
-			double t1=P::R(1.0-(double)bf);
-			double t2=P::R(t1-(double)c);
+			double b2=bb*2.0;            // fadd st,st: exact in the register
+			b=P::St(b2);                 // fst dword [eax+4]
+			// candytron @0x41421b: 1 - b2 - (-rr) on the REGISTER values (not the
+			// stored floats); 12dolls @0x401a73 re-reads the stored b / c.
+			// Identical under PC24 (R == store rounding).
+			double t1=P::R(1.0-(P::kReg?b2:(double)b));
+			double t2=P::R(t1-(P::kReg?-rr:(double)c));
 			a=P::St(P::R(t2*(double)gain));
 		}
 	};
@@ -216,8 +228,12 @@ using namespace v2redux;
 	};
 
 	// asm @0x414258: ((b-a)*x)+a, every op rounded
+	// flerpR = the value left in st0 on return (the caller keeps using the
+	// register: db2lin's fsub 70, the frequency's fmul pitch); flerpP = fstp float
+	template<class P> static double flerpR(sF32 a,sF32 b,sF32 x)
+	{ return P::R(P::R(P::R((double)b-(double)a)*(double)x)+(double)a); }
 	template<class P> static sF32 flerpP(sF32 a,sF32 b,sF32 x)
-	{ return P::St(P::R(P::R(P::R((double)b-(double)a)*(double)x)+(double)a)); }
+	{ return P::St(flerpR<P>(a,b,x)); }
 	static const sF32 f4=3200;
 	static const sF32 f5=4000;
 	static const sF32 f6=6000;
@@ -281,6 +297,7 @@ using namespace v2redux;
 
 		// the demo host's x87 mode for the init-time code (HostFpu)
 		sInt hostfpu;
+		sInt started; // set at the first tick/note/ctl: init-time state is then frozen
 
 		template<class P> void setSR(sInt sr)
 		{
@@ -288,20 +305,29 @@ using namespace v2redux;
 			// asm @0x4144c4: fpatan -> pi; fmul 4; fadd st,st; fdivp sr; fst
 			// float; fmul -0.5 -- every op under the host CW
 			double two_pi=P::R(P::R(P::Pi())*2.0);
-			fc2pi_sr=P::St(P::R(two_pi/(double)sr));
-			fcminuspi_sr=P::St(P::R((double)fc2pi_sr*-0.5));
+			double q=P::R(two_pi/(double)sr);
+			fc2pi_sr=P::St(q);                       // fst dword [0x6a9f08]
+			fcminuspi_sr=P::St(P::R(q*-0.5));        // fmul on the REGISTER, not the stored float
 		}
 		template<class P> void framesOff()
 		{
 			SetFrame<P>(phonemes[18],phonemes[18],0,*this); // off
 			SetFrame<P>(phonemes[18],phonemes[18],0,newframe); // off
 		}
-		// (re)run the init-time arithmetic under the host's CW: SetSR, the "off"
-		// frames reset() leaves, and d_peq1
+		// (re)run the init-time arithmetic under the host's CW, in the binary's
+		// order: SetSR, the "off" frames reset() leaves, d_peq1. The off frames
+		// are built by the init reset() while the pitch global is still 0 (it is
+		// set to 1 only afterwards @0x414564), so they are rebuilt with pitch=0;
+		// once Ronan is live (started) they are NOT touched: only the constants.
 		template<class P> void initP()
 		{
 			setSR<P>((sInt)samplerate);
-			framesOff<P>();
+			if (!started)
+			{
+				sF32 sv=pitch; pitch=0;
+				framesOff<P>();
+				pitch=sv;
+			}
 			d_peq1.template set<P>(12000,4000,2.0f,fcminuspi_sr,fc2pi_sr);
 		}
 		void initHost()
@@ -315,7 +341,7 @@ using namespace v2redux;
 		// float constant 0x3e2aaaab, not a divide by 6
 		template<class P> sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
 		{
-			double e=P::R(P::R((double)flerpP<P>(db1,db2,x)-70.0)*(double)(1.0f/6.0f));
+			double e=P::R(P::R(flerpR<P>(db1,db2,x)-70.0)*P::inv6());
 			return P::St(exp2P<P>(e));
 		}
 
@@ -339,7 +365,7 @@ using namespace v2redux;
 			p2=p2s;
 
 			for (sInt i=0; i<7; i++)
-				dest.rdef[i].template set<P>(P::St(P::R((double)flerpP<P>(*p1f[i],*p2f[i],x)*(double)pitch)),
+				dest.rdef[i].template set<P>(P::St(P::R((P::kReg?flerpR<P>(*p1f[i],*p2f[i],x):(double)flerpP<P>(*p1f[i],*p2f[i],x))*(double)pitch)),
 				                 flerpP<P>(*p1b[i],*p2b[i],x),
 				                 db2lin<P>(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
 
@@ -365,7 +391,7 @@ using namespace v2redux;
 			return nout*NOISEGAIN;
 		}
 
-		void reset(bool atInit=false)
+		void reset()
 		{
 			// The lab's reset() does memset(workspace,0): it zeroes ALL sequencer
 			// + DSP state (wait4on/wait4off, framecount/scounter/spos, the filter
@@ -381,21 +407,19 @@ using namespace v2redux;
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
 			sU32 sv_sr=samplerate; sF32 sv_fcm=fcminuspi_sr, sv_fc2=fc2pi_sr;
-			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu;
+			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started;
 
 			memset((void*)this, 0, sizeof(*this));
 
 			for (sInt i=0; i<64; i++) texts[i]=sv_texts[i];
 			pitch=sv_pitch; framerate=sv_framerate;
-			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf;
+			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
-			// init-time reset runs under the host CW, a CC4 text-select under N24
-			if (!atInit || hostfpu==HOSTFPU_DEFAULT) framesOff<N24>();
-			else if (hostfpu==HOSTFPU_PC24_DOWN) framesOff<D24>();
-			else if (hostfpu==HOSTFPU_PC53_NEAREST) framesOff<N53>();
-			else framesOff<N24>();
+			// a CC4 text-select resets under N24 with the current pitch; the init
+			// reset's frames are rebuilt by initHost() (host CW, pitch 0)
+			framesOff<N24>();
 			curp1=curp2=18;
 			spos=4;
 		}
@@ -433,7 +457,8 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 		}
 	}
 
-	wsptr->reset(true);
+	wsptr->started=0;
+	wsptr->reset();
 
 	wsptr->framerate=3;
 	wsptr->pitch=1.0f;
@@ -445,11 +470,12 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 
 	wsptr->lastin2=0;
 
-	wsptr->initHost(); // setSR + off frames + d_peq1 under the host CW
+	wsptr->initHost(); // setSR + off frames (pitch 0) + d_peq1 under the host CW
 }
 
 extern "C" void __stdcall ronanCBTick(syWRonan *wsptr)
 {
+	wsptr->started=1;
 	if (wsptr->wait4off || wsptr->wait4on) return;
 
 	if (!wsptr->ptr) return;
@@ -542,6 +568,7 @@ extern "C" void __stdcall ronanCBNoteOff(syWRonan *wsptr)
 
 extern "C" void __stdcall ronanCBSetCtl(syWRonan *wsptr,sU32 ctl, sU32 val)
 {
+	wsptr->started=1;
 	// controller 4, 0-63			: set text #
 	// controller 4, 64-127		: set frame rate
 	// controller 5					: set pitch

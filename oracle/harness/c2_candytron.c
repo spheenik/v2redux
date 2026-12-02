@@ -86,6 +86,7 @@ static void ssReset(){
             UPDATENT(state.chan[ch].ctl[cn].ccnr,state.chan[ch].ctl[cn].ccnt,state.chan[ch].ctl[cn].ccptr,bc->ctl[cn].ccnum); } }
     state.usecs=500000*441; state.num=4; state.den=4; state.tpq=8; state.bar=0; state.beat=0; state.tick=0; state.smplrem=0;
     synthInit(base.patchmap); synthSetGlobals(base.globals);
+    oracle_dump_ronan(0x6a88f8, 0x6a9ef0);
     if(!getenv("C2_NORONAN")) synthSetLyrics(base.speechptrs);  // RONAN
 }
 static void ssTick(){

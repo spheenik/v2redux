@@ -31,12 +31,12 @@ $CC -w v5_oracle.c -o "$OUT/kkrieger" \
     -DVA_GLOB=0x80a530 -DVA_MIDI=0x80a222 -DVA_REND=0x809f08 \
     -DRDTSC0=0x8082ae -DRDTSC1=0x808966 -DVA_LYRICS=0x80742f \
     -DKK_VOICEBASE=0x8c6e5c -DKK_CHANMAP=0x8c4f58 -DKK_RONAN_JNE=0x80a0fb \
-    -DHOST_CW=0x143f
+    -DHOST_CW=0x143f -DRON_WSVAR=0x84286c -DRON_G=0x842874
 # 12dolls = generic v5 harness with 12 dolls for a december moon's addresses (Win32 default CW 0x027f)
 $CC -w v5_oracle.c -o "$OUT/12dolls" \
     -DORACLE_IMG_BASE=0x400000u -DIMG_SIZE=0x2a2000 -DVA_INIT=0x404235 \
     -DVA_GLOB=0x404931 -DVA_MIDI=0x404629 -DVA_REND=0x40430f \
     -DRDTSC0=0x4026be -DRDTSC1=0x402d76 -DVA_LYRICS=0x4023e0 \
-    -DHOST_CW=0x027f
+    -DHOST_CW=0x027f -DRON_WSVAR=0x418aac -DRON_G=0x418ab4
 $CC -w -Wl,-Ttext-segment=0x40000000 generic_oracle.c -o "$OUT/generic_oracle"
 echo "built 9 oracles in $OUT"
