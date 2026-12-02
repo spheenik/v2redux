@@ -3294,8 +3294,11 @@ struct V2Reverb
         }
         if (V2Instance::hostIdx(para->vol, i))     gainin = bits2float(t->rvGainin[i]);
         if (V2Instance::hostIdx(para->highcut, i)) damp   = bits2float(t->rvDamp[i]);
-        // low-cut table exists only for the lin variant (PC24_DOWN); the PC53
-        // variant has no low-cut stage (its render skips the hpf entirely).
+        // Only PC24_DOWN's lowcut differs from default math (its SRfclinfreq
+        // is 0x3f7fffff, not 1.0, so its entries differ from default math). The
+        // PC53_NEAREST table is bit-identical to the default computation, and
+        // PC53_CHOP's is untraced (zeros; that variant has no low-cut stage),
+        // so neither is applied.
         if (t == &hostfpu::kPc24Down && V2Instance::hostIdx(para->lowcut, i))
           lowcut = bits2float(t->rvLowcut[i]);
       }
