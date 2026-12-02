@@ -12,11 +12,11 @@ Origin paths are relative to `ftp://ftp.scene.org/pub/`.
 
 | zip | bytes | sha256 | exe inside | scene.org origin | image | image md5 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `fr08_final.zip` | 66454 | `12a3a2099555c31f7235aea409ede4b648b1f4e98b5cdc00fad002f084c543cc` | `fr08v101.exe` | unknown | `fr08.bin` | `2c1ebe7efac1000ba9a4be86f38c55b1` |
-| `fr013_unoff.zip` | 66318 | `60b203067426a68e13bd4c9ee4fc8e0b404ac634931d87206dac8670b9ff852e` | `flybye.exe` | unknown | `flybye.bin` | `8518a9df1133af7269a13bc4b7d57a3a` |
+| `fr08_final.zip` | 66454 | `12a3a2099555c31f7235aea409ede4b648b1f4e98b5cdc00fad002f084c543cc` | `fr08v101.exe` | `demos/groups/farbrausch/fr08_final.zip` | `fr08.bin` | `2c1ebe7efac1000ba9a4be86f38c55b1` |
+| `fr013_unoff.zip` | 66318 | `60b203067426a68e13bd4c9ee4fc8e0b404ac634931d87206dac8670b9ff852e` | `flybye.exe` | `demos/groups/farbrausch/fr013_unoff.zip` | `flybye.bin` | `8518a9df1133af7269a13bc4b7d57a3a` |
 | `fr014.zip` | 53487 | `ea7f2d3a506e447bd4b5b2e777a5c80691ca80939dbe4ffb2b0e33d1fabf99e5` | `mark&sweep.exe` | `demos/groups/farbrausch/` | `fr014.bin` | `7a58590e9a157ec8cd48ba7d2bd393c5` |
 | `fr019_party.zip` | 66018 | `1fa7e27a89894df24bfaa404c4a72f8332d6e2df4470b44aee80cbce7e97f818` | `fr-019-party-b.exe` | `parties/2002/mekkasymposium02/in64/` | `fr019.bin` | `887423685612f2909be4deb76ecf64d4` |
-| `fr-030_candytron_final.zip` | 69633 | `3e1b7ae4577c24449f71cb1d2585c09135f4768c69510842c7a99fa1d4522184` | `fr030-candytron-final-101.exe` | unknown | `candytron.bin` | `02a860c393f4d634c18a2ae68e2248de` |
+| `fr-030_candytron_final.zip` | 69633 | `3e1b7ae4577c24449f71cb1d2585c09135f4768c69510842c7a99fa1d4522184` | `fr030-candytron-final-101.exe` | `demos/groups/farbrausch/fr-030_candytron_final.zip` | `candytron.bin` | `02a860c393f4d634c18a2ae68e2248de` |
 | `kkrieger-beta.zip` | 102042 | `0de0b9abafd78cf7f57fb264c7136ace52b2653f5c675574d0f10eda0a654c9f` | `pno0001.exe` | `parties/2004/breakpoint04/96kgame/` | `kkrieger.bin` | `6048eecafd410c70a67136ad66dc4cbf` |
 | `fr-028.zip` (optional, brullwurfel oracle only) | 65353 | `2dfa53e5c4704cff4d38fcaf43be895605b126e77e9ec22376bc869ddb977f09` | `Brullwurfel.exe` | `demos/groups/farbrausch/` | `brullwurfel.bin` | `a2952d63fc7ed7822ee0ac3bb96f73fa` |
 
