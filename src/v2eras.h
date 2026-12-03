@@ -614,11 +614,18 @@ enum HostFpu : uint8_t {
 // 0x10089b7) set (CW&0xf0ff)|0x0f3f = PC64+chop and never restore it.
 //   RENDERFPU_PC24_CHOP -- CW 0x0c3f. Reproduced bit-exactly (SSE round-toward-
 //                          zero scope + RZ-aware helpers; see vm::g_rz).
-//   (CW 0x0f3f PC64+chop, ino, is NOT modelled yet: no enumerator until the
-//   x87 register-chain emulation exists, so it cannot be selected by mistake.)
+//   RENDERFPU_PC64_CHOP -- CW 0x0f3f (ino). Register-carried intermediates run
+//                          at a 64-bit mantissa with chop and are rounded to
+//                          float only at the asm's m32 stores. Needs the
+//                          register type vm::xr: bit-exact where it is x87
+//                          long double (x86 GCC/Clang), a ~4e-7 approximation
+//                          where it is double (MSVC, ARM). Only the routines
+//                          ported to the xr path are exact; the rest still
+//                          run as PC24 chop (see docs/ACCURACY.md section 15).
 enum RenderFpu : uint8_t {
   RENDERFPU_PC24_NEAREST = 0,
   RENDERFPU_PC24_CHOP,
+  RENDERFPU_PC64_CHOP,
 };
 
 // Ronan (speech synth) BUILD code shape (NOT a ledger row, NOT the host CW):
@@ -806,6 +813,7 @@ inline const char *renderFpuName(RenderFpu r)
   switch (r) {
   case RENDERFPU_PC24_NEAREST: return "PC24 round-nearest (port math)";
   case RENDERFPU_PC24_CHOP:    return "PC24 chop (CW 0x0c3f)";
+  case RENDERFPU_PC64_CHOP:    return "PC64 chop (CW 0x0f3f)";
   }
   return "unknown";
 }

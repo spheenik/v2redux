@@ -33,6 +33,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <fenv.h>
+#include <float.h>
 #ifdef _MSC_VER
 #include <intrin.h>
 #pragma fenv_access(on)   // fesetround is used below (RneScope) and in v2core.cpp
@@ -52,6 +53,26 @@ namespace vm {
 //  * the double cores (exp2/log2/sin/cos/atan) are accuracy-engineered for RNE
 //    and run under an RneScope (lrint also follows the mode).
 inline thread_local bool g_rz = false;
+// --- xr: the "x87 register" type (RENDERFPU_PC64_CHOP) ------------------------
+// ino's render CW is PC64 + chop: every value that stays in an x87 register
+// between two m32 stores carries a 64-bit mantissa, truncated at every op.
+// xr is that register: long double where it IS the x87 80-bit format (x86
+// GCC/Clang, LDBL_MANT_DIG==64) -- the compiler emits the same fadd/fmul under
+// the same CW, bit-exact -- and double elsewhere (MSVC x64, ARM: a ~4e-7
+// approximation of the 64-bit mantissa). The xr code paths do arithmetic in xr
+// and cast to float only where the asm stores m32 (fstp dword): the cast is a
+// chop under RZ, like the store.
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(__x86_64__)) && LDBL_MANT_DIG == 64 && !defined(V2_FORCE_XR_DOUBLE)
+typedef long double xr;
+#define V2_XR_EXACT 1
+inline unsigned short x87GetCw() { unsigned short cw; asm volatile("fnstcw %0" : "=m"(cw)); return cw; }
+inline void x87SetCw(unsigned short cw) { asm volatile("fldcw %0" :: "m"(cw)); }
+#else
+typedef double xr;
+#define V2_XR_EXACT 0
+inline unsigned short x87GetCw() { return 0; }
+inline void x87SetCw(unsigned short) {}
+#endif
 struct RneScope {            // run a double core under round-to-nearest
   int old; bool on;
   RneScope() : old(0), on(g_rz) { if (on) { old = fegetround(); fesetround(FE_TONEAREST); V2_COMPILER_BARRIER(); } }
@@ -328,6 +349,33 @@ inline float pow2f(float y)
   double r = (double)y - (double)yi;       // exact, in (-1, 1)
   float m24 = (float)exp2Core(r);          // the faddp PC=24 rounding
   return ldexpf(m24, (int)yi);             // exact (single rounding if subnormal)
+}
+
+// --- xr (PC64 chop) transcendental/convert helpers ---------------------------
+// The asm's pow2 tail (fld1; fld st1; fprem; f2xm1; faddp; fscale; fstp st1)
+// at a 64-bit mantissa. Where xr is the x87 long double the real instructions
+// run (bit-exact incl. the chop rounding of f2xm1/faddp, same CPU family as the
+// oracle); elsewhere a double core approximates it (~2^-53 relative).
+inline xr xrPow2(xr x)
+{
+#if V2_XR_EXACT
+  xr r = x;
+  asm volatile("fld1\n\tfld %%st(1)\n\tfprem\n\tf2xm1\n\tfaddp\n\tfscale\n\tfstp %%st(1)"
+               : "+t"(r) :: "st(1)", "st(2)");
+  return r;
+#else
+  double d = (double)x;
+  double di = trunc(d);
+  return (xr)ldexp(exp2Core(d - di), (int)di);
+#endif
+}
+
+// fistp under RC=chop: truncation; out of range / NaN -> integer indefinite.
+inline int32_t xrFistp(xr v)
+{
+  if (!(v > (xr)-2147483649.0 && v < (xr)2147483648.0))
+    return (int32_t)0x80000000;
+  return (int32_t)v;
 }
 
 // asm pow (synth.asm:399): base^e via fyl2x (64-bit) feeding the pow2 tail.

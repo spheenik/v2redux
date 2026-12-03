@@ -11,6 +11,7 @@
 
 // the behavior-delta ledger (V2Delta ids + oldBehavior); see v2eras.h
 using namespace v2redux;
+typedef vm::xr xr;   // the x87 register type of the PC64 chop paths (v2math.h)
 
 // TODO:
 // - VU meters?
@@ -650,6 +651,10 @@ struct V2Instance
 {
   static const int MAX_FRAME_SIZE = 280; // in samples
 
+  // RENDERFPU_PC64_CHOP: take the xr (x87 register) code paths. Read once per
+  // routine call, outside the sample loops; the PC24 paths are untouched.
+  bool xr64() const { return era.renderFpu == RENDERFPU_PC64_CHOP; }
+
   // Era compat (fr08-extraction/DELTA.md): the v2m format version the song
   // was ORIGINALLY authored as, before any canonicalization upgrade.
   // SRCVER_MODERN (= the 2004 core, format v6) by default;
@@ -904,6 +909,17 @@ struct V2Osc
     // asm syOscChgPitch (synth.asm:488-502): x87 at PC=24. fci128=0.0078125
     // (=1/128, exact), fci12=0.083333333333 (rounded 1/12, a MULTIPLY not a
     // divide), pow2 via f2xm1, freq stored with fistp (round-to-nearest).
+    if (inst->xr64())
+    {
+      // asm syOscChgPitch @0x8082b5 (render CW PC64+chop): both chains stay in
+      // x87 registers; nffrq is stored m32, freq goes through a TRUNCATING fistp.
+      nffrq = (sF32)(vm::xrPow2((((xr)pitch + (xr)64.0f) * (xr)0.0078125f - (xr)1) * (xr)10)
+                     * (xr)inst->SRfclinfreq);
+      const xr t = (((xr)pitch + (xr)note) - (xr)60) * (xr)0.083333333333f;
+      freq = vm::xrFistp(vm::xrPow2(t) * (xr)(inst->old(DELTA_OSC_FREQ_CONST) ? fcoscbase_v0
+                                                                              : inst->SRfcobasefrq));
+      return;
+    }
     nffrq = inst->SRfclinfreq * calcfreq((pitch + 64.0f) * 0.0078125f);
     // whole freq tail (·fci12, pow2, ·base, fistp) as one x87 sequence with a
     // 24-bit fci12 -- bit-exact with the asm (no 80-bit constant / excess precision).
@@ -958,14 +974,17 @@ struct V2Osc
       break;
     case OSC_TRI_SAW:
       if (inst->old(DELTA_OSC_BOXFILTER)) renderTriSaw_v0(dest, nsamples);
+      else if (inst->xr64())              renderTriSaw_xr(dest, nsamples);
       else                                renderTriSaw(dest, nsamples);
       break;
     case OSC_PULSE:
       if (inst->old(DELTA_OSC_BOXFILTER)) renderPulse_v0(dest, nsamples);
+      else if (inst->xr64())              renderPulse_xr(dest, nsamples);
       else                                renderPulse(dest, nsamples);
       break;
     case OSC_SIN:
       if (inst->old(DELTA_NATIVE_FSIN)) renderSin_v0(dest, nsamples);
+      else if (inst->xr64())            renderSin_xr(dest, nsamples);
       else                              renderSin(dest, nsamples);
       break;
     case OSC_NOISE:
@@ -1385,6 +1404,124 @@ private:
       t = t * fcpi - fc1p5pi;
 
       output(dest + i, gain * fastsin(t));
+    }
+  }
+
+  // RENDERFPU_PC64_CHOP tri/saw + pulse (asm syOscRender @0x808377). The whole
+  // per-sample expression chain and the loop invariants (1/f, gain/col, ...)
+  // live in x87 registers at 64-bit chop; the only m32 accesses are the counter
+  // bit tricks (utof23: exact) and the dest read-modify-write. Op order follows
+  // the asm case handlers (0x808423.. tri/saw, 0x808557.. pulse).
+  static inline xr utof23x(sU32 u) { return (xr)bits2float((u >> 9) | 0x3f800000) - (xr)1; }
+
+  void renderTriSaw_xr(sF32 *dest, sInt nsamples)
+  {
+    sInt freq_save = freq;
+    if (inst->old(DELTA_OSC_FREQ_CONST)) freq <<= 2;
+
+    const xr g = gain;
+    const xr f = utof23x((sU32)freq);
+    const xr omf = (xr)1 - f;
+    const xr rcpf = (xr)1 / f;
+    const xr col = utof23x(brpt);
+    const xr c1 = g / col;
+    const xr c2 = -(g / ((xr)1 - col));
+    const bool r = ring;
+
+    sU32 state = osm_init();
+    for (sInt i=0; i < nsamples; i++)
+    {
+      xr p = (xr)bits2float((cnt >> 9) | 0x3f800000) - ((xr)bits2float((brpt >> 9) | 0x3f800000));
+      xr y = 0;
+      switch (osm_tick(state))
+      {
+      case OSMTC_UP:
+        y = p + p; y = y - f; y = y * c1;
+        break;
+      case OSMTC_DOWN:
+        y = p + p; y = y - f; y = y * c2;
+        break;
+      case OSMTC_UP_DOWN:      // asm 0x808469
+        { xr a = p * p; a = a * c2; xr b = p - f; b = b * b; b = b * c1; y = (a - b) * rcpf; }
+        break;
+      case OSMTC_DOWN_UP:      // asm 0x808423
+        { xr t = p + (xr)1; t = t - f; xr a = t * t; a = a * c2; xr b = p * p; b = b * c1;
+          y = -((a - b) + g) * rcpf; }
+        break;
+      case OSMTC_UP_DOWN_UP:   // asm 0x80843d
+        { xr a = p + p; xr q = a + omf; q = omf * q; q = q * c1; y = -(q + g) * rcpf; }
+        break;
+      case OSMTC_DOWN_UP_DOWN: // asm 0x808453
+        { xr a = p + p; xr q = a + omf; q = omf * q; q = q * c2; y = -(q + g) * rcpf; }
+        break;
+      default:
+        assert(false);
+        break;
+      }
+      y = y + g;
+      y = r ? y * (xr)dest[i] : y + (xr)dest[i];
+      dest[i] = (sF32)y;
+    }
+    freq = freq_save;
+  }
+
+  void renderPulse_xr(sF32 *dest, sInt nsamples)
+  {
+    sInt freq_save = freq;
+    if (inst->old(DELTA_OSC_FREQ_CONST)) freq <<= 2;
+
+    const xr g = gain;
+    const xr f = utof23x((sU32)freq);
+    const xr gdf = g / f;
+    const xr col1 = (xr)bits2float((brpt >> 9) | 0x3f800000);   // col + 1 (exact)
+    const xr c2col = (col1 + col1) - (xr)2;                      // 2*col
+    const xr cc212 = c2col * gdf - g;
+    const xr cc121 = ((col1 + col1) - (xr)4) * gdf + g;           // 2*(col-1)*gdf + gain
+    const bool r = ring;
+
+    sU32 state = osm_init();
+    for (sInt i=0; i < nsamples; i++)
+    {
+      const xr cntf = (xr)bits2float((cnt >> 9) | 0x3f800000);
+      xr o = 0;
+      switch (osm_tick(state))
+      {
+      case OSMTC_UP:           o = g; break;
+      case OSMTC_DOWN:         o = -g; break;
+      case OSMTC_UP_DOWN:      { xr d = col1 - cntf; d = d + d; d = d * gdf; o = d + g; } break;
+      case OSMTC_DOWN_UP:      { xr p = cntf - (xr)1; p = p + p; p = p * gdf; o = p - g; } break;
+      case OSMTC_UP_DOWN_UP:   o = cc121; break;
+      case OSMTC_DOWN_UP_DOWN: o = cc212; break;
+      default: assert(false); break;
+      }
+      o = r ? o * (xr)dest[i] : o + (xr)dest[i];
+      dest[i] = (sF32)o;
+    }
+    freq = freq_save;
+  }
+
+  // RENDERFPU_PC64_CHOP: asm syOscRender sine @0x8085aa. Between the two m32
+  // accesses (the phase->float bit trick stored at [ebp+0x28], and the output
+  // fadd/fmul + fstp dword) everything is in x87 registers at 64-bit chop:
+  // t*pi - 1.5pi, the fastsin polynomial (double coeffs), *gain, +/* dest.
+  void renderSin_xr(sF32 *dest, sInt nsamples)
+  {
+    const xr c7 = -0.00018542, c5 = 0.0083143, c3 = -0.16666; // qword coeffs
+    const xr kpi = fcpi, k15pi = fc1p5pi, g = gain;
+    const bool r = ring;
+    for (sInt i=0; i < nsamples; i++)
+    {
+      sU32 phase = cnt + 0x40000000;
+      cnt += freq;
+      if (phase & 0x80000000) phase = ~phase;
+      xr t = (xr)bits2float((phase >> 8) | 0x3f800000);
+      t = t * kpi;  t = t - k15pi;
+      xr x2 = t * t;
+      xr p = c7 * x2;  p = p + c5;  p = p * x2;  p = p + c3;  p = p * x2;
+      p = p + (xr)1;   p = p * t;
+      p = p * g;
+      p = r ? p * (xr)dest[i] : p + (xr)dest[i];
+      dest[i] = (sF32)p;
     }
   }
 
@@ -2414,6 +2551,11 @@ struct V2Voice
 
 
     // volume ramping slope
+    // asm @0x808e08: ((out*(1/128)) - curvol) * fciframe in x87 registers, one
+    // m32 store. PC64 chop: a single xr chain (the float chain rounds per op).
+    if (inst->xr64())
+      volramp = (sF32)(((xr)env[0].out * (xr)0.0078125f - (xr)curvol) * (xr)inst->SRfciframe);
+    else
     volramp = (env[0].out / 128.0f - curvol) * inst->SRfciframe;
     DEBUG_PLOT_VAL(&curvol, curvol);
   }
@@ -2489,6 +2631,23 @@ struct V2Voice
         fprintf(stderr, "[vol] curvol=%.5f flt0.cfreq=%.5f flt0.res=%.4f flt1.cfreq=%.5f env2.out=%.4f env2.val=%.4f aenv.out=%.4f\n",
                 curvol, vcf[0].cfreq, vcf[0].res, vcf[1].cfreq, env[1].out, env[1].val, env[0].out); } }
 #endif
+    if (inst->xr64())
+    {
+      // asm @0x808f08: curvol lives in an x87 register across the whole loop
+      // (cv += volramp is never stored), out*lvol / out*rvol are added to the
+      // m32 dest and stored. 64-bit chop per op, float only at the stores.
+      xr cv = curvol;
+      const xr vr = volramp, lv = lvol, rv = rvol;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        xr out = (xr)voice[i] * cv;
+        cv = cv + vr;
+        dest[i].l = (sF32)(out * lv + (xr)dest[i].l);
+        dest[i].r = (sF32)(out * rv + (xr)dest[i].r);
+      }
+      curvol = (sF32)cv;
+      return;
+    }
     sF32 cv = curvol;
     for (sInt i=0; i < nsamples; i++)
     {
@@ -3622,6 +3781,18 @@ private:
     if (gain == 0.0f)
       return;
 
+    if (inst->xr64())
+    {
+      // asm @0x809ccf: fld src; fmul gain; fadd dest; fstp dest -- the product
+      // stays in a 64-bit chop register until the m32 store.
+      const xr g = gain;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        dest[i].l = (sF32)((xr)src[i].l * g + (xr)dest[i].l);
+        dest[i].r = (sF32)((xr)src[i].r * g + (xr)dest[i].r);
+      }
+      return;
+    }
     for (sInt i=0; i < nsamples; i++)
     {
       dest[i].l += gain * src[i].l;
@@ -3634,6 +3805,14 @@ private:
     if (gain == 0.0f)
       return;
 
+    if (inst->xr64())
+    {
+      // asm @0x809c92: (l+r)*gain + dest, all in registers, one m32 store
+      const xr g = gain;
+      for (sInt i=0; i < nsamples; i++)
+        dest[i] = (sF32)(((xr)src[i].l + (xr)src[i].r) * g + (xr)dest[i]);
+      return;
+    }
     for (sInt i=0; i < nsamples; i++)
       dest[i] += gain * (src[i].l + src[i].r);
   }
@@ -4684,6 +4863,31 @@ private:
 
     // low cut/high cut
     sF32 lcf = lcfreq, hcf = hcfreq;
+    if (instance.xr64())
+    {
+      // asm @0x80a17c: lcbuf/hcbuf (both channels) live in x87 registers for the
+      // whole buffer and are stored back (m32) once at the end; per sample
+      // x = in - lc; lc += lcf*x; hc += hcf*(x - hc); out = hc (or x if hcf==1)
+      // all run at 64-bit chop, floats only at the in/out/state m32 accesses.
+      xr lc[2] = { lcbuf[0], lcbuf[1] }, hc[2] = { hcbuf[0], hcbuf[1] };
+      const xr lcx = lcf, hcx = hcf;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        for (sInt ch=0; ch < 2; ch++)
+        {
+          xr x = (xr)mix[i].ch[ch] - lc[ch];
+          lc[ch] = lc[ch] + lcx * x;
+          if (hcf != 1.0f)
+          {
+            hc[ch] = hc[ch] + hcx * (x - hc[ch]);
+            x = hc[ch];
+          }
+          mix[i].ch[ch] = (sF32)x;
+        }
+      }
+      for (sInt ch=0; ch < 2; ch++) { lcbuf[ch] = (sF32)lc[ch]; hcbuf[ch] = (sF32)hc[ch]; }
+    }
+    else
     for (sInt i=0; i < nsamples; i++)
     {
       for (sInt ch=0; ch < 2; ch++)
@@ -4745,14 +4949,19 @@ void __stdcall synthInit(void *pthis, const void *patchmap, int samplerate)
 // (Era::hostFpu) and stay outside, as in the demo.
 struct RenderFpuScope
 {
-  int oldRound; bool oldRz; bool on;
+  int oldRound; bool oldRz; bool on; unsigned short oldCw; bool setCw;
   explicit RenderFpuScope(const V2Synth *s)
-    : oldRound(0), oldRz(false), on(s->instance.era.renderFpu != RENDERFPU_PC24_NEAREST)
+    : oldRound(0), oldRz(false), on(s->instance.era.renderFpu != RENDERFPU_PC24_NEAREST),
+      oldCw(0), setCw(s->instance.era.renderFpu == RENDERFPU_PC64_CHOP)
   {
     if (!on) return;
     oldRound = fegetround();
     oldRz = vm::g_rz;
-    fesetround(FE_TOWARDZERO);
+    if (setCw) oldCw = vm::x87GetCw();
+    fesetround(FE_TOWARDZERO);   // SSE RZ; on glibc also the x87 RC
+    // PC64+chop (CW 0x0f3f): fesetround leaves the x87 precision field alone
+    // (and MinGW starts at PC53), so set PC=64 explicitly for the xr paths.
+    if (setCw) vm::x87SetCw((unsigned short)((vm::x87GetCw() & ~0x0300) | 0x0300));
     vm::g_rz = true;
     V2_COMPILER_BARRIER();
   }
@@ -4762,6 +4971,7 @@ struct RenderFpuScope
     V2_COMPILER_BARRIER();
     vm::g_rz = oldRz;
     fesetround(oldRound);
+    if (setCw) vm::x87SetCw(oldCw);
   }
 };
 
