@@ -114,10 +114,11 @@ How `Era::Auto()` resolves (`src/v2eradb.h`): hash the raw v2m bytes up to the
 end of the patch block (`sha256_nospeech`, so stripped or reattached speech
 trailers do not matter) and look it up in the exception table. A hit gives the
 era and its host CW. Otherwise a v5 file gets `kkrieger2004` and every other
-version gets `Era::v(version)`. The table has 27 entries: 11 early v5
-Farbrausch songs (`candytron`), 10 traced corpus demo songs (fr-022 final and
-fr-027 as `fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino, and 5 v6
-hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
+version gets `Era::v(version)`. The table has 31 entries: 5 early v5
+Farbrausch songs (`candytron`), 10 songs of the brullwurfel musicdisk
+(`brullwurfel`), 10 traced corpus demo songs (fr-022 final and fr-027 as
+`fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino,
+and 5 v6 hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
 v5 default because 59 of 60 ripped v5 demos and most Modland v5 files run that
 engine. `Era::operator==` compares behavior, not construction.
 
