@@ -159,6 +159,16 @@ def main():
             corr, relrms = corr_relrms(read_mono(of), read_mono(pf))
             maxd = max_abs_diff(of, pf)
             ok = corr >= s["corr"] and maxd <= s["maxd"]
+            # max_abs_diff compares min(len): a truncated render must not pass.
+            # The oracle stops where the song ends (the port keeps rendering
+            # silence up to --secs; the c1 oracle may overshoot by < 1 chunk),
+            # so: the port must cover the whole oracle, and both must reach minsecs.
+            la, lb = os.path.getsize(of) // 4, os.path.getsize(pf) // 4
+            need = int(s.get("minsecs", 0) * SR) * 2
+            if min(la, lb) < need or lb < la - 2 * 4096:
+                print("%-10s FAIL     render length: oracle %d, port %d floats (need >= %d, port covers oracle)" % (
+                    s["name"], la, lb, need))
+                ok = False
             fails += not ok
             print("%-10s %-8s %-9.5f %-9.5f %-10.3g %s" % (
                 s["name"], "PASS" if ok else "FAIL", corr, relrms, maxd, s["note"]))

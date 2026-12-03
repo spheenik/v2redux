@@ -78,6 +78,11 @@ if [ -f "$ZIPDIR/quite_ino_afterparty.zip" ]; then
     python3 -I "$HERE/depack/era" unpack "$TMP/ino/ino_party_16x9.exe" "$OUT/ino.bin"
     check ino d3112c881df89ad483be58d63df65785
     cp "$TMP/ino/preston_-_ino.v2m" "$OUT/ino.v2m"
+    got=$(md5sum "$OUT/ino.v2m" | cut -d' ' -f1)
+    if [ "$got" != "f6d6021a4846aef93442c4c087ce7f75" ]; then
+        echo "images.sh: MD5 MISMATCH for ino.v2m: got $got, expected f6d6021a4846aef93442c4c087ce7f75" >&2; exit 1
+    fi
+    echo "ok  ino.v2m  $got"
 else
     echo "images.sh: WARNING: $ZIPDIR/quite_ino_afterparty.zip missing, skipping ino.bin (optional; see oracle/SOURCES.md)" >&2
 fi

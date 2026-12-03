@@ -111,6 +111,11 @@ if(V2_BUILD_TESTS)
   target_link_libraries(hostfpucheck PRIVATE v2_defs v2_flags)
   target_include_directories(hostfpucheck PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   add_test(NAME hostfpucheck COMMAND hostfpucheck)
+  # same, for the PC64 validity gate (must hold in reduced builds too)
+  add_executable(renderfpucheck test/renderfpucheck.cpp src/ronan.cpp)
+  target_link_libraries(renderfpucheck PRIVATE v2_defs v2_flags)
+  target_include_directories(renderfpucheck PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  add_test(NAME renderfpucheck COMMAND renderfpucheck)
 
   if(TARGET twoinstance)
     add_test(NAME twoinstance COMMAND twoinstance

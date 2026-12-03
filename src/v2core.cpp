@@ -727,9 +727,25 @@ struct V2Instance
     if (era.renderFpu != RENDERFPU_PC64_CHOP) return false;
     if (xrKeyValid && xrKeyBase == era.base && xrKeyOv == era.overridden && xrKeyNew == era.forcedNew)
       return xrOk;
-    xrOk = renderFpuPc64Valid(era);
+    xrOk = pc64Valid();
     xrKeyBase = era.base; xrKeyOv = era.overridden; xrKeyNew = era.forcedNew; xrKeyValid = true;
     return xrOk;
+  }
+  // renderFpuPc64Valid() evaluated with THIS instance's resolution of the
+  // ledger (old(): in single-version builds the compile-time version rows, the
+  // era masks are unrepresentable), not the raw era masks.
+  bool pc64Valid() const
+  {
+    if (era.isAuto()) return false;
+    for (int d = 0; d < DELTA_COUNT; d++)
+      if (old((V2Delta)d) != eras::werkkzeug1.old((V2Delta)d)) return false;
+    return true;
+  }
+  // The render CW mode this instance really runs (PC64_CHOP degrades to
+  // PC24_CHOP where the xr paths are not valid).
+  RenderFpu effectiveRenderFpu() const
+  {
+    return (era.renderFpu == RENDERFPU_PC64_CHOP && !xr64()) ? RENDERFPU_PC24_CHOP : era.renderFpu;
   }
   mutable bool xrOk = false, xrKeyValid = false;
   mutable int xrKeyBase = 0; mutable uint32_t xrKeyOv = 0, xrKeyNew = 0;
@@ -5558,11 +5574,17 @@ void __stdcall synthInit(void *pthis, const void *patchmap, int samplerate)
 struct RenderFpuScope
 {
   int oldRound; bool oldRz; bool on; unsigned short oldCw; bool setCw;
+#if !V2_XR_EXACT
+  fexcept_t oldUnderflow;   // host sticky FE_UNDERFLOW (x87ClearEx/x87Status emulation clears it)
+#endif
   explicit RenderFpuScope(const V2Synth *s)
     : oldRound(0), oldRz(false), on(s->instance.era.renderFpu != RENDERFPU_PC24_NEAREST),
       oldCw(0), setCw(s->instance.xr64())
   {
     if (!on) return;
+#if !V2_XR_EXACT
+    fegetexceptflag(&oldUnderflow, FE_UNDERFLOW);
+#endif
     oldRound = fegetround();
     oldRz = vm::g_rz;
     if (setCw) oldCw = vm::x87GetCw();
@@ -5582,6 +5604,9 @@ struct RenderFpuScope
     vm::g_rz = oldRz;
     fesetround(oldRound);
     if (setCw) vm::x87SetCw(oldCw);
+#if !V2_XR_EXACT
+    fesetexceptflag(&oldUnderflow, FE_UNDERFLOW);
+#endif
   }
 };
 

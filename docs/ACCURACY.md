@@ -1122,3 +1122,20 @@ is unknown, so `Auto` for unknown v5 stays `kkrieger2004`.
 **Reduced builds.** v5-only reduced builds (`V2_VER_MIN=MAX=5`) ignore era masks,
 so there kkrieger2004/12dolls/default-v5 lose the Note source (same known
 limitation as `NATIVE_FSIN`/`CC6_HICUT`).
+
+**PC64 validity gate is per-instance.** `renderFpuPc64Valid(era)` is the catalog
+predicate (all ledger rows == `eras::werkkzeug1`). The engine decides with the
+same rows it executes: `V2Instance::pc64Valid()` uses `V2Instance::old()`, which
+in a single-version build (`V2_VER_MIN == V2_VER_MAX`) ignores the era masks and
+returns `oldBehavior(d, V2_VER_MIN)`. So in a v5-only or v6-only build a
+werkkzeug1 era is not valid (the compiled rows are candytron's / the v6 rows) and
+PC64_CHOP degrades to PC24_CHOP; only the full 0..6 build takes the xr paths for
+ino. `test/renderfpucheck` pins this in reduced builds too.
+
+**Vendor caveat (unverified on Intel).** The PC64 hash pinned in `eracheck` 7d
+and the ino oracle comparison were produced on AMD (Ryzen 9950X). The xr path
+executes the host's x87 `f2xm1`/`fscale`/`fprem` (and `fpatan` at set time in
+`V2Dist::set`); the last bit of these transcendental/partial-remainder results
+is not architecturally pinned across vendors, so the whole-song bit-exactness
+and the 7d PC64 hashes are unverified on Intel CPUs. The hash check is kept;
+a mismatch on a different CPU first suggests this, not an engine regression.

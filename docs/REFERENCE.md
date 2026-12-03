@@ -97,7 +97,7 @@ Key contracts:
     lookup order, `kkrieger2004`/`werkkzeug1`/`werkkzeug3` first). `hostFpuName(mode)` names
     the host x87 mode with its traced control word; `renderFpuName(mode)` the render-time one
     (`Era::renderFpu`, `withRenderFpu`: `PC24_NEAREST` default, `PC24_CHOP` 0x0c3f,
-    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value; a PC64_CHOP request on any other era renders as `PC24_CHOP`, see `effectiveRenderFpu()` and ACCURACY.md sec. 15).
+    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value; a PC64_CHOP request on any other era renders as `PC24_CHOP`, see `effectiveRenderFpu()` and ACCURACY.md sec. 15; reduced single-version builds never take the PC64 xr paths, the gate uses the instance's own `old()`).
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
   - `setChannelScopeCallback(cb, user)` — per-channel stereo scope tap, fired
