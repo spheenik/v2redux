@@ -32,11 +32,12 @@ defined in the [glossary](docs/ACCURACY.md#glossary).
 | v5 | *candytron*, *.kkrieger* beta, fr-022 (final), fr-024, fr-027, fr-029, *brullwurfel*, 12dolls, *ino* |
 | v6 | the 2004 public release; Werkkzeug3 hybrids (fr-048, fr-052, ...) |
 
-Eight songs (fr08, flybye, fr014, fr019, candytron, kkrieger, ino, 12dolls) are
+Ten songs (fr08, flybye, fr014, fr019, fr-022 final, fr-027, candytron, kkrieger, ino, 12dolls) are
 checked sample for sample against the demo's own synth, rendered offline. Seven
-match bit for bit over the whole song; fr019 matches to 392 s and then differs
-by 2.6e-40 in a denormal tail. Two early-v5 builds (fr022_final, fr027) render with the wrong era
-because their old core is not modelled. The per-song table, the evidence and
+match bit for bit over the whole song; fr019, fr-022 final and fr-027 match to
+392 s, 345 s and 438 s and then differ by at most 3.6e-39 in a denormal tail. The two
+early-v5 builds (fr-022 final, fr-027) run the old synth core and render as
+`eras::fr022`. The per-song table, the evidence and
 the known limits are in [`docs/ACCURACY.md`](docs/ACCURACY.md#status).
 
 The output is also deterministic: the same file, seed and build give the same

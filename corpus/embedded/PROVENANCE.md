@@ -18,9 +18,9 @@ version ([glossary](../../docs/ACCURACY.md#glossary)).
 | `fr019.v2m` | v4 | fr-019 poem to a horse (ms2002 party) | `fr019_party.zip` `1fa7e27a8989…` | `9c7e7e07bead2067…` |  |
 | `brullwurfel.v2m` | v5 | fr-028 brüllwürfel (musicdisk) | `fr-028.zip` `2dfa53e5c470…` | `75a6192810da581e…` |  |
 | `candytron.v2m` | v5 | fr-030 candytron (final == party) | `fr-030_candytron_final.zip` `3e1b7ae4577c…` | `5bf17fb8d58d608c…` |  |
-| `fr022_final.v2m` | v5 | fr-022 ein schlag (final) | `fr-022_final.zip` `2774a44e0401…` | `54c5b6982be94402…` | early-v5 old-core (renders era-inaccurate, see docs/ACCURACY.md#known-limits) |
+| `fr022_final.v2m` | v5 | fr-022 ein schlag (final) | `fr-022_final.zip` `2774a44e0401…` | `54c5b6982be94402…` | early-v5 old core, `eras::fr022` (docs/ACCURACY.md#early-v5-old-core) |
 | `fr024.v2m` | v5 | fr-024 | `fr024.zip` `eeffa806d154…` | `0d2ae1f73a1f6841…` |  |
-| `fr027.v2m` | v5 | fr-027 out of the blue | `fr-027_final.zip` `43f24097262f…` | `3aa68bf67800b9a4…` | early-v5 old-core (renders era-inaccurate, see docs/ACCURACY.md#known-limits) |
+| `fr027.v2m` | v5 | fr-027 out of the blue | `fr-027_final.zip` `43f24097262f…` | `3aa68bf67800b9a4…` | early-v5 old core, `eras::fr022` (docs/ACCURACY.md#early-v5-old-core) |
 | `fr029.v2m` | v5 | fr-029 | `fr029.zip` `4d6584d61ebb…` | `eb33d567ab798534…` |  |
 | `kkrieger.v2m` | v5 | .kkrieger (beta) | `kkrieger-beta.zip` `0de0b9abafd7…` | `a497ccb3c4626d5b…` |  |
 | `12dolls.v2m` | v5 | 12 dolls for a december moon (Breakpoint 2005) | `dlz-dlls.zip` `6da61485f596…` | `792a4e7549dc6f0f…` | Dalezy / Scoopex & Triad (UPX exec-music, Win32 default CW `0x027f`) |

@@ -75,7 +75,8 @@ compare against an oracle.
 | 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024, fr-029 | v5 | `candytron` | n/a | corr 0.99999 / 0.99956, last measured June 2026 | none |
 | brullwurfel (fr-028) | v5 | `candytron` | n/a | residual from a noise-seed difference between builds ([limits](#known-limits)), last measured June 2026 | none |
-| fr022_final, fr027 | v5 | `candytron` | n/a | era-inaccurate: early-v5 old core, not modelled ([limits](#known-limits)) | none |
+| fr-022 final (ein.schlag) | v5 | `fr022` | PC24 nearest | bit-exact to 345 s, then a 5.8e-40 denormal tail ([details](#early-v5-old-core)) | sweep, max\|d\| <= 1e-38, optional (needs `fr-022_final.zip`) |
+| fr-027 (out of the blue) | v5 | `fr022` | PC24 nearest | bit-exact to 438.6 s, then a 3.6e-39 denormal tail ([details](#early-v5-old-core)) | sweep, max\|d\| <= 1e-38, optional (needs `fr-027_final.zip`) |
 | werkkzeug3 hybrids (ELEKTROSPACK, Short Stuff, tristar, fr-048, fr-052) | v6 | `werkkzeug3` | n/a | profile from disassembly of the three hybrid builds and a 180 s oracle comparison | none |
 | public release (pzero, zeitmaschine, ...) | v6 | `release2004` | n/a | bit-exact against `synth.asm` (earlier record, June 2026) | none |
 | any | v2 | `Era::v(2)` | n/a | no test song exists | none |
@@ -96,6 +97,7 @@ Catalog (`eras::` in `src/v2eras.h`), one entry per disassembled period binary:
 | profile | what it is |
 | --- | --- |
 | `fr08`, `flybye`, `fr014`, `fr019`, `candytron` | `Era::v(0)`, `v(1)`, `v(3)`, `v(4)`, `v(5)`: the clean cases |
+| `fr022` | `candytron` with the five build-date rows old: a v5 file played by the 2000-2001 core (fr-022 final, fr-027) |
 | `kkrieger2004` | a v5 file played by the 2004 engine: native fsin and fpatan replaced by the polynomials, folded bitcrusher gain, no ch15 CC6 hicut, Note mod source present |
 | `werkkzeug1` | `kkrieger2004` without the Note mod source, rendering at PC64 chop (ino) |
 | `werkkzeug3` | v6 file played by an intermediate engine: pool 32, no Moog, no DC filters, rdtsc seeds, osc-only keysync, SVF without the DC undo |
@@ -105,8 +107,9 @@ How `Era::Auto()` resolves (`src/v2eradb.h`): hash the raw v2m bytes up to the
 end of the patch block (`sha256_nospeech`, so stripped or reattached speech
 trailers do not matter) and look it up in the exception table. A hit gives the
 era and its host CW. Otherwise a v5 file gets `kkrieger2004` and every other
-version gets `Era::v(version)`. The table has 25 entries: 13 early v5
-Farbrausch songs (`candytron`), the 6 traced corpus demo songs, ino, and 5 v6
+version gets `Era::v(version)`. The table has 25 entries: 11 early v5
+Farbrausch songs (`candytron`), the 8 traced corpus demo songs (fr-022 final and
+fr-027 as `fr022`), ino, and 5 v6
 hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
 v5 default because 59 of 60 ripped v5 demos and most Modland v5 files run that
 engine. `Era::operator==` compares behavior, not construction.
@@ -127,6 +130,8 @@ in a period binary or by a render comparison against one:
   sources >= 8 (`cmp al,8; jae`) in fr014 0x40fe39, fr019 0x429900, candytron
   0x41f741, kkrieger 0x449d8b and 12dolls 0x404192. fr014 channel 8 had an
   aenv to comp.outgain mod that inflated makeup gain about 3.7x when applied.
+  The same loop reads source 0 ("velocity") from the channel struct, so it is the
+  channel's `a1gain` there, not a voice velocity ([bug list](#known-asm-bugs-reproduced)).
 - `DELTA_POLY_16` flips at 3 and `DELTA_POLY_32` at 6: the voice pool is 16 in
   fr08 and flybye, 32 in fr014, fr019, fr-022 and candytron, 64 in the 2004 asm.
   flybye diverged at 66.42 s, its first moment with more than 16 voices. The
@@ -140,12 +145,13 @@ in a period binary or by a render comparison against one:
   through Ronan, and its ch15 music is silenced if the port does. Fixed by
   this row; candytron and kkrieger need the routing for speech.
 
-Still `EV_ASSUMED`: `NOISE_LCG_MSVC`, `OSC_FREQ_CONST`, `TICK_BEFORE_SET`,
-`SUBFRAME_RENDER`, `RVB_E_FULLPREC` (see [Host control word](#host-control-word))
-and `NO_RONAN_CHANNEL` at flipsAt 5, and `POLY_16` at 3. The five at flipsAt 5 (except the Ronan row) are the same
-build-date change: old core through fr-022 final (2002-08), new core in
-brullwurfel (2002-09). Format v5 straddles it, so flipsAt 5 is a proxy that is right for the
-late v5 songs and wrong for the early ones (see [limits](#known-limits)).
+Still `EV_ASSUMED`: `NO_RONAN_CHANNEL` at flipsAt 5 and `POLY_16` at 3.
+`NOISE_LCG_MSVC`, `OSC_FREQ_CONST`, `TICK_BEFORE_SET`, `SUBFRAME_RENDER` and
+`RVB_E_FULLPREC` (see [Host control word](#host-control-word)) are proven on both
+sides: old in fr-022 final and fr-027, new in candytron. They are the same
+build-date change (old core through fr-027 and fr-022 final, 2002-07/08; new core
+in brullwurfel, 2002-09). Format v5 straddles it, so flipsAt 5 is only the proxy
+for unnamed v5 files; the two early songs are named in the hash DB (`fr022`).
 
 ## Bug classes
 
@@ -214,6 +220,18 @@ semantics at exactly these places rendered all 700 s with 0 differing samples.
 It is not in the player because it costs speed in hot paths, which values stay
 in registers is code-specific, and the effect is inaudible. The sweep allows
 max|d| <= 1e-38 for fr019; the other songs end before their tails reach denormals.
+
+### Early v5 old core
+
+fr-022 final and fr-027 are v5 files played by the 2000-2001 synth core, so
+`eras::fr022` is `candytron` with `NOISE_LCG_MSVC`, `OSC_FREQ_CONST`,
+`TICK_BEFORE_SET`, `SUBFRAME_RENDER` and `RVB_E_FULLPREC` old. The host CW is
+0x007f (PC24 nearest) for both; with it each song renders bit-exact against its
+own engine (`oracle/run_generic.py` on the unpacked demo) up to a denormal tail
+after the last note, the same x87-register effect as [fr019](#fr019-denormal-tail):
+fr-022 from 345.07 s (max 5.8e-40), fr-027 from 438.6 s (max 3.6e-39). The sweep
+allows max|d| <= 1e-38. No other ledger row is needed. fr-027 also exercised the
+channel-velocity source quirk in the [bug list](#known-asm-bugs-reproduced).
 
 ### Host control word
 
@@ -311,15 +329,17 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   peak/mono/on. Such a compressor starts at gain 0.0 and fades in over about
   25 ms.
 - `BUG_V2_COMP_NAN_LEVEL`: see above.
+- Channel mod "velocity" source (`DELTA_CHANMOD_NO_VOICE_SRC`, old through v5):
+  the channel mod loop runs with `ebp` on the channel struct, so source 0 is
+  `fld [ebp+4]` = the channel's `a1gain` (fr-027 0x40eb03, candytron 0x41f739,
+  the same code in all ten period images), not the voice velocity. The v6 asm
+  (`storeChanValues`) reads `syWV2.velo`. Era-gated, not a compile switch. It
+  shows only in songs with a velocity to channel-parameter mod (fr-027 ch1:
+  velocity to comp outgain, which with a voice velocity would cut the channel
+  to 1/16).
 
 ## Known limits
 
-- **Early v5 old-core builds (fr022_final, fr027).** Their synth still has the
-  MSVC noise generator, the baked oscillator frequency and the old player
-  and reverb code. The file only says "v5", so the player renders them with the
-  `candytron` core: 89% relative RMS error and correlation 0.63 on fr022_final.
-  Fixing it needs a build signal the file does not carry. Both songs resolve to
-  `candytron` in the hash DB.
 - **brullwurfel (fr-028, 2002-09).** Same modern LCG as candytron but a
   different per-voice noise seed. A noise-heavy channel (ch1 of the re-exported
   fr08 song) is decorrelated from the port, which equals candytron to 1 ULP. A

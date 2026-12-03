@@ -93,7 +93,7 @@ era equals (ignoring `hostFpu`), else `"custom"`. `hostFpuName()` and
 
 ### Catalog
 
-The `eras::` profiles are `fr08`, `flybye`, `fr014`, `fr019`, `candytron`,
+The `eras::` profiles are `fr08`, `flybye`, `fr014`, `fr019`, `fr022`, `candytron`,
 `kkrieger2004`, `werkkzeug1`, `werkkzeug3` and `release2004`. Each is
 `constexpr`, so every behavior gate folds at compile time. What each one models
 is in [ACCURACY.md](ACCURACY.md#era-model); each behavior is a row in the delta
@@ -159,7 +159,7 @@ the last bit between CPU vendors (checked on AMD Zen 5 only). See
 | `twoinstance` | two concurrent players are independent; render before open is silent |
 | `songend` | `AtLoopPoint` and `AfterTail` end behavior, fade, chunk invariance |
 | `forcecheck` | explicit era and forced-version resolution, rejection of out-of-range versions |
-| `eracheck` | SHA-256 self-check, the `Era::Auto()` table, `werkkzeug1` and `werkkzeug3` resolution |
+| `eracheck` | SHA-256 self-check, the `Era::Auto()` table, `fr022` resolution and the old channel velocity source, `werkkzeug1` and `werkkzeug3` resolution |
 | `scopecheck` | scope callback lockstep and determinism, `canonicalData()` |
 | `corpus_hashes` | renders the corpus and compares SHA-256 with `test/baselines.sha256` (determinism only) |
 | `fidelity` | `fidelity/sweep.py` against the oracles; registered only when the oracle binaries exist ([setup](../fidelity/README.md)) |

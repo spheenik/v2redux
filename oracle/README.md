@@ -29,7 +29,7 @@ regenerated from the original demo zips.
 | `harness/c2_candytron.c`, `harness/c3_brullwurfel.c` | candytron (v5), brullwurfel (v5 musicdisk) |
 | `v5_oracle.c` | v5 harness; `build.sh` builds it as `kkrieger` and `12dolls` with per-demo `-D` addresses |
 | `generic_oracle.c` | runtime-configured oracle for any unpacked V2 binary (ABIs `sr_ret=8/16/20`, arbitrary base, `--host-cw`, `rdtsc` pinning, Ronan lyrics) |
-| `run_generic.py` | driver for `generic_oracle`: unpack, locate the V2 exports, carve the song, render, optionally compare with the port. Host-CW selection is described in `--help`. Used by the sweep for ino. |
+| `run_generic.py` | driver for `generic_oracle`: unpack, locate the V2 exports, carve the song, render, optionally compare with the port. Host-CW selection is described in `--help`. Used by the sweep for ino, fr-022 final and fr-027. |
 | `depack/` | static depackers, no Wine: the `era` CLI and `kkr_unpack.py` ([README](depack/README.md)) |
 | `build.sh` | builds the 9 harnesses (`c1_fr08`, `c1_flybye`, `c1_fr014`, `c1_fr019`, `c2_candytron`, `c3_brullwurfel`, `kkrieger`, `12dolls`, `generic_oracle`) |
 | `images.sh` | regenerates all images from the zips |
@@ -100,6 +100,7 @@ the default of the API the demo initialises. The port stores the same value in
 | c1_flybye, c1_fr014 | 0x1e3f | PC53, chop | explicit `fldcw`; no `CreateDevice`/`Reset` between it and the last `SetGlobals` | moderate-high |
 | c1_fr08 | 0x007f | PC24, nearest | Direct3D 8 default | high |
 | c1_fr019 | 0x007f | PC24, nearest | Direct3D 8 default | moderate |
+| fr-022 final, fr-027 (`run_generic.py`; the sweep passes `--host-cw`) | 0x007f | PC24, nearest | Direct3D 8 default (both import `Direct3DCreate8`; the only `fldcw` sites are in render and ProcessMIDI, fr-022 0x40f280 to 0x40f50d, fr-027 0x40ec60 to 0x40eeed). Whole-song bit-exact at 0x007f; the chop mode 0x1e3f leaves a 1.6e-6 residual in fr-022 | moderate-high |
 | 12dolls | 0x027f | PC53, nearest | Win32 CRT default; imports only KERNEL32, DSOUND, USER32 and has no `fldcw` outside render and ProcessMIDI | high |
 | ino (`run_generic.py`; the sweep passes `--host-cw`) | 0x007f | PC24, nearest | Direct3D 9 `CreateDevice` without `FPU_PRESERVE` (ino.bin 0x10035ff to 0x100363d); synth init runs lazily from the audio callback, so the order against `CreateDevice` is not proven | moderate; the render is identical at 0x007f and 0x027f |
 | c3_brullwurfel | not loaded | process default 0x037f | not traced | unknown |
