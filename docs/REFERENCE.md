@@ -96,11 +96,22 @@ Key contracts:
     the host x87 mode with its traced control word.
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
-  - `setChannelScopeCallback(cb, user)` — synchronous per-channel post-FX
-    stereo slice tap fired from `render()` in exact sample lockstep across v0
-    and v1–v6 (zero overhead when unset).
+  - `setChannelScopeCallback(cb, user)` — per-channel stereo scope tap, fired
+    synchronously from `render()` in exact sample lockstep (the frames
+    delivered during one `render()` sum to the frames requested; v0 and v1–v6;
+    zero overhead when unset). Signal: each channel after its channel FX
+    (boost/dist/chorus/comp) and channel volume, *before* the reverb/delay
+    sends and the master chain (DCF, low/high cut, compressor). Not affected
+    by channel mute (muted channels still deliver, like `getChannelLevels`),
+    nor by the `AfterTail` fade / tail-end zeroing. `chStereo[ch]` is `nullptr`
+    when channel `ch` is off. Contract: runs on the thread calling `render()`;
+    the callback must not call any `Player` mutator (`open`, `play`,
+    `setSongEnd`, `setChannelMask`, `setChannelScopeCallback`, ...); the setter
+    must not race `render()` (call it from the render thread or while idle). Attaching mid-play
+    leaves the first partial internal frame (< 280 samples) null.
   - `canonicalData(&len)` — read-only pointer to the opened song's canonical
-    v6 V2M buffer (upgraded on `open()` from any format v0–v6).
+    v6 V2M buffer (upgraded on `open()` from any format v0–v6); valid until
+    the next `open()` or destruction, `nullptr` when nothing is open.
 
 ### `v2dump` CLI
 

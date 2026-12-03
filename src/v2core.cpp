@@ -4544,7 +4544,7 @@ private:
       ptrs[ch] = ((instance.chanScopeActiveMask >> ch) & 1u)
                ? &instance.chanScopeBuf[ch][offset].l
                : nullptr;
-    instance.chanScopeCb(instance.chanScopeUser, ptrs, (unsigned int)nread);
+    instance.chanScopeCb(instance.chanScopeUser, ptrs, (uint32_t)nread);
   }
 
   void renderFrame(sInt nsamples)

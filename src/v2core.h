@@ -89,7 +89,7 @@ extern "C"
   // post-FX mix contribution, or NULL when channel ch has no active voices.
   typedef void (*V2ChanScopeCallback)(void *user,
                                       const float *const chStereo[16],
-                                      unsigned int nframes);
+                                      uint32_t nframes);
   void __stdcall synthSetChanScopeCallback(void *pthis,
                                            V2ChanScopeCallback cb,
                                            void *user);

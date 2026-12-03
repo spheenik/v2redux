@@ -64,11 +64,13 @@ enum class EraSource {
                   // (v5 -> eras::kkrieger2004, otherwise Era::v(version))
 };
 
-// Display-only per-channel stereo scope callback fired synchronously from
-// render() in exact sample lockstep with master output. chStereo[ch] points to
-// nframes interleaved (L, R) float32 pairs for channel ch's post-FX mix
-// contribution, or nullptr when channel ch had no active voices during this
-// sub-block. Zero overhead when unset.
+// Display-only per-channel stereo scope callback (see setChannelScopeCallback).
+// Fired synchronously from render() in exact sample lockstep with the master
+// output: the nframes delivered across all callbacks during one render() call
+// sum to exactly the frames requested. chStereo[ch] points to nframes
+// interleaved (L, R) float32 pairs, or is nullptr when channel ch is off (no
+// active voices) for that sub-block. The pointers are valid only during the
+// callback. Zero overhead when unset.
 using ChannelScopeCallback = void (*)(void *user,
                                       const float *const chStereo[16],
                                       uint32_t nframes);
@@ -216,14 +218,28 @@ public:
   // the mix, independent of its mute state. Display-only.
   void getChannelLevels(float *dest16);
 
-  // Attach/detach a display-only per-channel stereo scope tap (fired from
-  // render() in exact sample lockstep with master output). Persists across
-  // play()/seek. Pass nullptr to disable.
+  // Attach/detach (cb = nullptr) a display-only per-channel stereo scope tap.
+  // Signal: each channel's stereo output after its channel FX (boost, dist,
+  // chorus, comp) and channel volume (chgain), BEFORE the reverb/delay sends
+  // and the master chain (DCF, low/high cut, master compressor). It is NOT
+  // affected by channel mute (setChannelMask): muted channels still deliver
+  // their signal, like getChannelLevels(). It is NOT affected by the
+  // SongEnd::AfterTail fade or tail-end zeroing (those act on the master
+  // output only). Channels that are off deliver nullptr.
+  // Contract: invoked synchronously on the thread calling render(), during
+  // render(); the callback must not call any Player mutator (open, play,
+  // setSongEnd, setChannelMask, setChannelScopeCallback, ...). Persists across
+  // play()/seek and open(). setChannelScopeCallback itself must not race
+  // render(): call it from the render thread or while not rendering.
+  // Attaching mid-play: the part of the engine's internal frame (< 280 samples)
+  // that was already rendered without a tap reports nullptr; everything after
+  // it is delivered normally.
   void setChannelScopeCallback(ChannelScopeCallback cb, void *user);
 
   // Canonical v6 V2M buffer for the currently opened song (v0..v6 files are
-  // canonicalized on open(); valid until the next open() or destruction).
-  // Returns nullptr (and sets *lengthOut = 0 if non-null) if nothing is open.
+  // canonicalized on open()). The pointer stays valid until the next open() or
+  // destruction. Returns nullptr (and sets *lengthOut = 0 if non-null) if
+  // nothing is open.
   const uint8_t *canonicalData(size_t *lengthOut = nullptr) const;
 
 private:
