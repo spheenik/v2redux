@@ -733,7 +733,7 @@ struct V2Instance
     return (era.renderFpu == RENDERFPU_PC64_CHOP && !xr64()) ? RENDERFPU_PC24_CHOP : era.renderFpu;
   }
   mutable bool xrOk = false, xrKeyValid = false;
-  mutable int xrKeyBase = 0; mutable uint32_t xrKeyOv = 0, xrKeyNew = 0;
+  mutable int xrKeyBase = 0; mutable uint64_t xrKeyOv = 0, xrKeyNew = 0;
 
   // Era compat: the v2m format version the song
   // was ORIGINALLY authored as, before any canonicalization upgrade.
@@ -5699,11 +5699,11 @@ void __stdcall synthSetSourceVersion(void *pthis, int srcver)
 }
 
 void __stdcall synthSetEra(void *pthis, int base,
-                           unsigned int overridden, unsigned int forcedNew)
+                           uint64_t overridden, uint64_t forcedNew)
 {
   // era compat (richer): the full Era coordinate, base + override masks.
   V2Synth *syn = (V2Synth *)pthis;
-  syn->instance.era = Era{ base, (uint32_t)overridden, (uint32_t)forcedNew,
+  syn->instance.era = Era{ base, overridden, forcedNew,
                            HOSTFPU_DEFAULT };
   ronanCBSetHostFpu(&syn->ronan, HOSTFPU_DEFAULT); // era.hostFpu was reset: keep Ronan in step
   ronanCBSetShape(&syn->ronan, RONAN_SHAPE_DEFAULT);

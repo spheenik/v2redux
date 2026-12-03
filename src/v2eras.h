@@ -421,10 +421,10 @@ inline bool behaviorVersionValid(int v)
 // build provenance names a profile from the `eras::` catalog, or refines one
 // with .with(). base < 0 is the auto/modern sentinel (no period gating).
 //
-// Representation is two 32-bit masks (DELTA_COUNT < 32), so a constexpr Era --
+// Representation is two 64-bit masks (DELTA_COUNT <= 64), so a constexpr Era --
 // every `eras::` entry is one -- folds every gate at compile time, even across
 // a multi-version compiled range (no longer needs V2_VER_MIN == V2_VER_MAX).
-static_assert(DELTA_COUNT <= 32, "Era override masks are 32-bit");
+static_assert(DELTA_COUNT <= 64, "Era override masks are 64-bit");
 
 // Host x87 setup mode (NOT a ledger row). The original synth's synthInit /
 // calcNewSampleRate and the GLOBAL instances' set calls (global reverb, global
@@ -510,8 +510,8 @@ struct Era {
   enum Behavior { Old = 0, New = 1 }; // pre-flip vs post-flip behavior
 
   int      base;       // format-version baseline 0..6 (-1 = auto/modern)
-  uint32_t overridden; // bit d set => row d is forced, ignoring base
-  uint32_t forcedNew;  // bit d => the forced value (1 = NEW/post-flip)
+  uint64_t overridden; // bit d set => row d is forced, ignoring base
+  uint64_t forcedNew;  // bit d => the forced value (1 = NEW/post-flip)
   HostFpu  hostFpu;    // host x87 setup mode (see HostFpu); not a ledger row
   RonanShape ronanShape = RONAN_SHAPE_DEFAULT; // Ronan build code shape; not a ledger row
   RenderFpu renderFpu = RENDERFPU_PC24_NEAREST; // render-time x87 CW; not a ledger row
@@ -525,9 +525,9 @@ struct Era {
   // Derive a new era with one ledger row pinned to Old/New. Chainable.
   constexpr Era with(V2Delta d, Behavior b) const {
     return { base,
-             overridden | (1u << (unsigned)d),
-             b == New ? (forcedNew |  (1u << (unsigned)d))
-                      : (forcedNew & ~(1u << (unsigned)d)),
+             overridden | ((uint64_t)1 << (unsigned)d),
+             b == New ? (forcedNew |  ((uint64_t)1 << (unsigned)d))
+                      : (forcedNew & ~((uint64_t)1 << (unsigned)d)),
              hostFpu, ronanShape, renderFpu };
   }
 

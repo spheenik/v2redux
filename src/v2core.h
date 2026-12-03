@@ -64,7 +64,7 @@ extern "C"
   // pin a build that the format version cannot express (e.g. eras::kkrieger2004
   // = base 5 with NATIVE_FSIN/FPATAN forced New). Call after synthInit.
   void __stdcall synthSetEra(void *pthis, int base,
-                             unsigned int overridden, unsigned int forcedNew);
+                             uint64_t overridden, uint64_t forcedNew);
 
   // host x87 setup mode (v2redux::HostFpu as int). Call after synthSetEra and
   // before synthSetGlobals; see v2eras.h.
