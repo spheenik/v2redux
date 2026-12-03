@@ -9,6 +9,9 @@ parameter value. See toolkit/hostfpu/README.md.
   PC24_DOWN    : CW 0x143f, from candytron (kkrieger asserted identical)
   PC53_CHOP    : CW 0x1e3f, from fr014    (flybye   asserted identical)
   PC53_NEAREST : CW 0x027f, from 12dolls  (v5 "lin" code variant, Win32 default)
+  PC53_CHOP_V5 : CW 0x1e3f, from candytron (v5 "lin" code variant; fr-024/fr-029
+                 run their v5 set code under this host CW). The candytron dump
+                 must have been made with CWs 143f,1e3f,027f.
 
 Usage:
   python3 toolkit/gen_hostfpu_tables.py \
@@ -191,6 +194,7 @@ def main():
 //   PC24_DOWN    (CW 0x143f): %s, identical to %s  (v5 "lin" code variant)
 //   PC53_CHOP    (CW 0x1e3f): %s, identical to %s  (v1/v3 no-lin code variant)
 //   PC53_NEAREST (CW 0x027f): %s  (v5 "lin" code variant, Win32 default)
+//   PC53_CHOP_V5 (CW 0x1e3f): %s  (v5 "lin" code variant, fr-024/fr-029 host CW)
 // Ground-truth host CPU: %s
 // Valid at 44100 Hz only. Entries are IEEE-754 binary32 bit patterns (ints for
 // the integer words: mfreq, mmaxoffs, dblen), indexed by the integer parameter.
@@ -206,7 +210,7 @@ namespace v2redux {
 namespace hostfpu {
 
 struct Table {
-""" % (down["image"], k["image"], chop["image"], b["image"], d12["image"], c["cpu"]))
+""" % (down["image"], k["image"], chop["image"], b["image"], d12["image"], c["image"], c["cpu"]))
     for cf, jw, optional in FIELDS:
         hdr.append("  uint32_t %s[128];\n" % cf)
     hdr.append("  uint32_t cpThr[128];     // outvol, autogain == 0, at outgain 64 (factored sets)\n")
@@ -219,9 +223,17 @@ struct Table {
     hdr.append("inline constexpr uint32_t kPc24DownLin    = %s;\n" % hexv(init[1]))
     hdr.append("inline constexpr uint32_t kPc24DownBoostSin = %s;\n" % hexv(init[2]))
     hdr.append("inline constexpr uint32_t kPc24DownBoostCos = %s;\n\n" % hexv(init[3]))
+    init5 = c["init"]["1e3f"]
+    assert len(init5) == 5 and init5[4] == "00000080"
+    hdr.append("// PC53_CHOP_V5 init constants, CW 0x1e3f.\n")
+    hdr.append("inline constexpr uint32_t kPc53ChopV5Cobase = %s;\n" % hexv(init5[0]))
+    hdr.append("inline constexpr uint32_t kPc53ChopV5Lin    = %s;\n" % hexv(init5[1]))
+    hdr.append("inline constexpr uint32_t kPc53ChopV5BoostSin = %s;\n" % hexv(init5[2]))
+    hdr.append("inline constexpr uint32_t kPc53ChopV5BoostCos = %s;\n\n" % hexv(init5[3]))
     body = (emit_set("kPc24Down", down, "143f", True) +
             emit_set("kPc53Chop", chop, "1e3f", False) +
-            emit_set("kPc53Nearest", d12, "027f", True))
+            emit_set("kPc53Nearest", d12, "027f", True) +
+            emit_set("kPc53ChopV5", c, "1e3f", True))
     tail = "}  // namespace hostfpu\n}  // namespace v2redux\n\n#endif\n"
     with open(a.out, "w") as fo:
         fo.write("".join(hdr) + body + tail)

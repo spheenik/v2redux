@@ -56,9 +56,11 @@ inline constexpr EraException kEraExceptions[] = {
   // corpus/embedded/brullwurfel.v2m (fr-028, 2002-09)
   { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", eras::candytron, "fr-028 brullwurfel (2002-09)" },
   // V2/KB/fr-024 welcome to ... (breakpoint 2003).v2m / corpus fr024
-  { "47e8e1fef57875b68ec7f83a0a3dfcaa99c36e4f485e1d055775f4052cc29103", eras::candytron, "fr-024 welcome to... (breakpoint 2003)" },
+  // traced host x87 CW 0x1e3f (PC53, chop; fldcw in the demo)
+  { "47e8e1fef57875b68ec7f83a0a3dfcaa99c36e4f485e1d055775f4052cc29103", eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr-024 welcome to... (breakpoint 2003)" },
   // V2/Wayfinder/fr-029 dopplerdefekt.v2m / corpus fr029
-  { "3ac8e1d03ec120ea5f5c3b97e6d449accf87b6dbaf8b8853935ac4293ecf02dc", eras::candytron, "fr-029 dopplerdefekt" },
+  // traced host x87 CW 0x1e3f (PC53, chop; fldcw in the demo)
+  { "3ac8e1d03ec120ea5f5c3b97e6d449accf87b6dbaf8b8853935ac4293ecf02dc", eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr-029 dopplerdefekt" },
   // V2/KB/fr-011 picknick in the meadows (brullwurfel edition).v2m
   { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", eras::candytron, "fr-011 picknick in the meadows (brullwurfel ed.)" },
   // V2/KB/fr-013 flybye - loader (brullwurfel edition).v2m

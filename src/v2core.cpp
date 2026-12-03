@@ -830,7 +830,7 @@ struct V2Instance
   {
     if (SRsamplerate != 44100)
       return nullptr;
-    // PC24_DOWN / PC53_NEAREST: the v5 build only (candytron/kkrieger/12dolls):
+    // PC24_DOWN / PC53_NEAREST / PC53_CHOP (v5): the v5 build only (candytron/kkrieger/12dolls/fr-024/fr-029):
     // lin + low-cut present AND no master DC filter (that flips at 6, so v6 is out of domain).
     if (!old(DELTA_RVB_E_FULLPREC) && !old(DELTA_NO_RVB_LOWCUT) &&
         old(DELTA_NO_MASTER_DCF)) {
@@ -838,6 +838,8 @@ struct V2Instance
         return &hostfpu::kPc24Down;
       if (era.hostFpu == HOSTFPU_PC53_NEAREST)
         return &hostfpu::kPc53Nearest;
+      if (era.hostFpu == HOSTFPU_PC53_CHOP)
+        return &hostfpu::kPc53ChopV5;
     }
     if (era.hostFpu == HOSTFPU_PC53_CHOP &&
         old(DELTA_RVB_E_FULLPREC) && old(DELTA_NO_RVB_LOWCUT))
@@ -866,6 +868,13 @@ struct V2Instance
       SRfclinfreq  = bits2float(hostfpu::kPc24DownLin);
       SRfcBoostSin = bits2float(hostfpu::kPc24DownBoostSin);
       SRfcBoostCos = bits2float(hostfpu::kPc24DownBoostCos);
+    }
+    if (SRsamplerate == 44100 && hostTable() == &hostfpu::kPc53ChopV5)
+    {
+      SRfcobasefrq = bits2float(hostfpu::kPc53ChopV5Cobase);
+      SRfclinfreq  = bits2float(hostfpu::kPc53ChopV5Lin);
+      SRfcBoostSin = bits2float(hostfpu::kPc53ChopV5BoostSin);
+      SRfcBoostCos = bits2float(hostfpu::kPc53ChopV5BoostCos);
     }
     // x87 fsincos at CW 0x007f (PC24 nearest) yields boost sin 0x3caf0f9f; the
     // port's v2_fsin gives ...9e (1 ulp). Traced from kkrieger.bin 0x8081e9 and

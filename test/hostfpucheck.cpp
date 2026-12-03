@@ -146,6 +146,20 @@ static const Golden kGoldPc53Nearest = {
   0x3e1837f0u,  // outvol3d.027f.autogain1 [0][20]
 };
 
+// candytron, tables["1e3f"] (PC53 chop, v5 "lin" code variant; fr-024/fr-029)
+static const Golden kGoldChopV5 = {
+  0x3f729468u, 0x3f7ae15au, 0x3f7e952cu, 0x3f340000u,
+  0x3f0bffffu,  // rv_damp[70]
+  0x3d45c0ffu,  // rv_lowcut[60]
+  0x000b5d24u, 0x000003bfu, 0x3f100000u, 0x3f180000u, 0x3ed00000u,
+  0x416ac0c6u,  // cp_invol[40]
+  0x3ca5fed6u, 0x3c5744fcu, 0x0000052au,
+  0x3db504f3u,  // outvol3d.1e3f.autogain0 [40][70]
+  0x3e85aac3u,  // outvol3d.1e3f.autogain0 [100][20]
+  0x3fa5fed6u,  // outvol3d.1e3f.autogain1 [0][70]
+  0x3e1837f0u,  // outvol3d.1e3f.autogain1 [0][20]
+};
+
 static void checkGolden(const Golden &g, int base, HostFpu m, bool lowcut)
 {
   // (revtime, highcut, lowcut, vol, amount, fb, mrate, mdepth, autogain, look, thr, att, rel, outgain)
@@ -204,18 +218,22 @@ int main()
   checkTable(hostfpu::kPc53Chop, 3, HOSTFPU_PC53_CHOP, false);
   checkTable(hostfpu::kPc53Chop, 1, HOSTFPU_PC53_CHOP, false);
   checkTable(hostfpu::kPc53Nearest, 5, HOSTFPU_PC53_NEAREST, true);
+  checkTable(hostfpu::kPc53ChopV5, 5, HOSTFPU_PC53_CHOP, true);
 
   checkOutvol0Hash("PC24_DOWN", hostfpu::kPc24Down);
   checkOutvol0Hash("PC53_CHOP", hostfpu::kPc53Chop);
   checkOutvol0Hash("PC53_NEAREST", hostfpu::kPc53Nearest);
+  checkOutvol0Hash("PC53_CHOP_V5", hostfpu::kPc53ChopV5);
 
   checkGolden(kGoldDown, 5, HOSTFPU_PC24_DOWN, true);
   checkGolden(kGoldChop, 3, HOSTFPU_PC53_CHOP, false);
   checkGolden(kGoldChop, 1, HOSTFPU_PC53_CHOP, false);
   checkGolden(kGoldPc53Nearest, 5, HOSTFPU_PC53_NEAREST, true);
+  checkGolden(kGoldChopV5, 5, HOSTFPU_PC53_CHOP, true);
   checkChannelUntouched(5, HOSTFPU_PC24_DOWN);
   checkChannelUntouched(3, HOSTFPU_PC53_CHOP);
   checkChannelUntouched(5, HOSTFPU_PC53_NEAREST);
+  checkChannelUntouched(5, HOSTFPU_PC53_CHOP);
 
   // 12 dolls lookahead=15: PC53-nearest -> 661 (0x295), default/PC24-nearest -> 662 (0x296)
   { Rig p53(5, HOSTFPU_PC53_NEAREST), def(5, HOSTFPU_DEFAULT);
@@ -230,9 +248,14 @@ int main()
     CHECK(bitsf(r.s->instance.SRfcobasefrq) == hostfpu::kPc24DownCobase, "cobase");
     CHECK(bitsf(r.s->instance.SRfcBoostSin) == hostfpu::kPc24DownBoostSin, "sin");
     CHECK(bitsf(r.s->instance.SRfcBoostCos) == hostfpu::kPc24DownBoostCos, "cos"); }
-  { Rig r(5, HOSTFPU_DEFAULT), q(5, HOSTFPU_PC53_CHOP);
+  { Rig r(3, HOSTFPU_DEFAULT), q(3, HOSTFPU_PC53_CHOP);
     CHECK(bitsf(r.s->instance.SRfclinfreq) == 0x3f800000u, "default lin");
-    CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "chop leaves consts"); }
+    CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "chop (v3) leaves consts"); }
+  { Rig q(5, HOSTFPU_PC53_CHOP);
+    CHECK(bitsf(q.s->instance.SRfclinfreq) == hostfpu::kPc53ChopV5Lin, "v5 chop lin");
+    CHECK(bitsf(q.s->instance.SRfcobasefrq) == hostfpu::kPc53ChopV5Cobase, "v5 chop cobase");
+    CHECK(bitsf(q.s->instance.SRfcBoostSin) == hostfpu::kPc53ChopV5BoostSin, "v5 chop sin");
+    CHECK(bitsf(q.s->instance.SRfcBoostCos) == hostfpu::kPc53ChopV5BoostCos, "v5 chop cos"); }
   { Rig r(5, HOSTFPU_DEFAULT), q(5, HOSTFPU_PC53_NEAREST);
     CHECK(bitsf(r.s->instance.SRfclinfreq) == 0x3f800000u, "default lin");
     CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "nearest leaves consts"); }

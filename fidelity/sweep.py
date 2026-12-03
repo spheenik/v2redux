@@ -80,6 +80,16 @@ SONGS = [
          v2m="farbomat.v2m", era="auto",        corr=0.9999, maxd=0,
          note="bit-exact; fr014 engine + PC24_NEAREST (no fldcw, D3D8 default)",
          optional=True, skipmsg="fidelity/images/farbomat.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # v5 candytron engine under host CW 0x1e3f (PC53 chop; hash DB: candytron +
+    # HOSTFPU_PC53_CHOP). Images from fr024.zip / fr029.zip via oracle/images.sh.
+    dict(name="fr024",     img="fr024.bin",     hostcw="0x1e3f",
+         v2m="fr024.v2m",  era="auto",          corr=0.9999, maxd=0,
+         note="bit-exact; candytron + PC53_CHOP (fldcw 0x1e3f)",
+         optional=True, skipmsg="fidelity/images/fr024.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    dict(name="fr029",     img="fr029.bin",     hostcw="0x1e3f",
+         v2m="fr029.v2m",  era="auto",          corr=0.9999, maxd=0,
+         note="bit-exact; candytron + PC53_CHOP (fldcw 0x1e3f)",
+         optional=True, skipmsg="fidelity/images/fr029.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),

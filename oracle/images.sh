@@ -105,11 +105,13 @@ for row in \
 done
 
 # optional: the v3 party versions fr-022 (fr-022.zip) and fr-minus-03 farbomat
-# (fr-minus-03-party.zip). Besides the image, the carved song must be the
+# (fr-minus-03-party.zip), and the v5 fr-024 / fr-029 (fr024.zip, fr029.zip). Besides the image, the carved song must be the
 # corpus file (md5 of corpus/embedded/<name>.v2m).
 for row in \
     "fr022_party fr-022.zip fr-022.exe e2f1c5e8cd6677ca06dadf8ea0c202d9 c9d89f3d977955a1f36e49048872bae2 98c881e365b5a8ad288105468b30bb27" \
-    "farbomat fr-minus-03-party.zip fr-minus-03-party.exe 725fa004f47a1498475d10f244ef3e29 baaca2350c4edf94f22caac795bc4399 2fc58ca4aab3b7dbe55983a36147b2cd"; do
+    "farbomat fr-minus-03-party.zip fr-minus-03-party.exe 725fa004f47a1498475d10f244ef3e29 baaca2350c4edf94f22caac795bc4399 2fc58ca4aab3b7dbe55983a36147b2cd" \
+    "fr024 fr024.zip fr024.exe c8039e8ce0ee7b65d6561bfeaeecd6fb 494035fd00dbdae8aaa7ae3dd3c85211 f78e273f2934cb8856dc458467f69e3e" \
+    "fr029 fr029.zip fr029.exe 002820fa02b666c3c2b9346324067f6c 3c93fa4774f101b0f6b0b1443540b9fc bfefef98989d463ef84452f2b72055a5"; do
     set -- $row
     if [ -f "$ZIPDIR/$2" ]; then
         mkdir -p "$TMP/$1"

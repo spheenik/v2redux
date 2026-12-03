@@ -137,7 +137,9 @@ if(V2_BUILD_TESTS)
       ${V2M_DIR}/embedded/fr027.v2m
       ${V2M_DIR}/embedded/fr022_final.v2m
       ${V2M_DIR}/embedded/fr022_party.v2m
-      ${V2M_DIR}/embedded/farbomat.v2m)
+      ${V2M_DIR}/embedded/farbomat.v2m
+      ${V2M_DIR}/embedded/fr024.v2m
+      ${V2M_DIR}/embedded/fr029.v2m)
   endif()
   if(TARGET scopecheck)
     add_test(NAME scopecheck COMMAND scopecheck

@@ -45,8 +45,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 9) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m>\n", argv[0]);
+  if (argc != 11) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m> <fr024.v2m> <fr029.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -513,6 +513,22 @@ int main(int argc, char **argv)
     CHECK(pp.era() == eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP), "fr022_party not fr014 + PC53_CHOP");
     CHECK(pf.era() == eras::fr014.withHostFpu(HOSTFPU_PC24_NEAREST), "farbomat not fr014 + PC24_NEAREST");
     free(pty); free(fbm);
+  }
+#endif
+
+#if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
+  // 12. fr-024 / fr-029: candytron engine, host CW 0x1e3f (PC53 chop).
+  {
+    size_t aLen = 0, bLen = 0;
+    unsigned char *a24 = loadFile(argv[9], aLen);
+    unsigned char *a29 = loadFile(argv[10], bLen);
+    if (!a24 || !a29) return 2;
+    Player p24, p29;
+    CHECK(p24.open(a24, aLen, Era::Auto()) == Result::OK, "fr024 Auto open failed");
+    CHECK(p29.open(a29, bLen, Era::Auto()) == Result::OK, "fr029 Auto open failed");
+    CHECK(p24.era() == eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr024 not candytron + PC53_CHOP");
+    CHECK(p29.era() == eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr029 not candytron + PC53_CHOP");
+    free(a24); free(a29);
   }
 #endif
 
