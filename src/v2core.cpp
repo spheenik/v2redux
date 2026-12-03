@@ -2492,7 +2492,7 @@ struct V2Dist
 
     case BITCRUSHER:
       x = para->param1 * 256.0f + 1.0f;
-      crush2 = (sInt)x;
+      crush2 = vm::fistp(x);
       // era <v1 (fr08): the 2000 crusher set (@0x40ab0b) stores crush1 =
       // 32768/x WITHOUT gain1 -- gain1 is a separate per-sample multiply in
       // its render (@0x40abef: fmul gain1; fmul crush1). 2004 folds gain1
@@ -2503,7 +2503,7 @@ struct V2Dist
         crush1 = 32768.0f / x;
       else
         crush1 = gain1 * (32768.0f / x);
-      crxor = ((sInt)para->param2) << 9;
+      crxor = vm::fistp(para->param2) << 9;
       break;
 
     case DECIMATOR:
