@@ -29,13 +29,13 @@ SR   = 44100
 #                  (the oracle is oracle/run_generic.py; image/song from fidelity/images/)
 SONGS = [
     dict(name="fr08",      img="fr08.bin",      orc="c1_fr08",      style="c1",
-         v2m="fr08.v2m",      era="fr08",         corr=0.9999, maxd=0,     note="bit-exact (§11)"),
+         v2m="fr08.v2m",      era="fr08",         corr=0.9999, maxd=0,     note="bit-exact"),
     dict(name="flybye",    img="flybye.bin",    orc="c1_flybye",    style="c1",
-         v2m="flybye.v2m",    era="flybye",       corr=0.9999, maxd=0,     note="bit-exact (§11 single rounding)"),
+         v2m="flybye.v2m",    era="flybye",       corr=0.9999, maxd=0,     note="bit-exact"),
     dict(name="fr014",     img="fr014.bin",     orc="c1_fr014",     style="c1",
-         v2m="fr014.v2m",     era="fr014",        corr=0.999, maxd=0,     note="bit-exact (§11 single rounding)"),
+         v2m="fr014.v2m",     era="fr014",        corr=0.999, maxd=0,     note="bit-exact"),
     dict(name="fr019",     img="fr019.bin",     orc="c1_fr019",     style="c1",
-         v2m="fr019.v2m",     era="fr019",        corr=0.9999, maxd=1e-38, note="bit-exact to 392 s; denormal tail (§14)"),
+         v2m="fr019.v2m",     era="fr019",        corr=0.9999, maxd=1e-38, note="bit-exact to 392 s; denormal tail (docs/ACCURACY.md#fr019-denormal-tail)"),
     dict(name="candytron", img="candytron.bin", orc="c2_candytron", style="c2",
          v2m="candytron.v2m", era="candytron",    corr=0.9999, maxd=0,     note="bit-exact (Ronan x87-exact)"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",

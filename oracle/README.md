@@ -108,7 +108,7 @@ control word, not Linux's default 0x037f (PC64). Harnesses call
 | generic_oracle | `--host-cw` (default 0x027f) | Win32 CRT default PC53-nearest unless `--host-cw` or `V2_HOST_CW` is given |
 
 Override with env `V2_HOST_CW` (hex), e.g. `V2_HOST_CW=0x037f` for the old
-PC64 behaviour. Evidence: `docs/ACCURACY.md`, "Host control word at setup time".
+PC64 behaviour. Background: [`docs/ACCURACY.md`](../docs/ACCURACY.md#host-control-word).
 The port's matching modes are `Era::withHostFpu` (`src/v2hostfpu_tables.h`).
 
 ## Adding a new demo harness
@@ -121,7 +121,7 @@ The port's matching modes are `Era::withHostFpu` (`src/v2hostfpu_tables.h`).
    `corpus/embedded/PROVENANCE.md`.
 3. Find the host CW in the disassembly (`era disasm`): the last `fldcw`
    before the demo's `synthSetGlobals`, with no D3D `CreateDevice`/`Reset`
-   in between. Note it in `docs/ACCURACY.md`.
+   in between. Note it in the table above.
 4. Write `harness/<name>.c` on `oracle.h`: locate synthInit / ProcessMIDI /
    SetGlobals / Render and the rdtsc seed sites by disasm, replay any demo
    globals the skipped wrapper would have set (brullwurfel: `[0x55ee71]=0.25`),
@@ -130,3 +130,21 @@ The port's matching modes are `Era::withHostFpu` (`src/v2hostfpu_tables.h`).
 5. Add a row to `fidelity/sweep.py` (`SONGS`, thresholds, era), add the era
    to the port if new, render, compare, and record the baseline in
    `fidelity/README.md`.
+
+## Debug taps
+
+Environment variables read by the oracle harnesses and by debug builds of the
+port (`#ifndef NDEBUG` in `src/v2core.cpp`). Meant for localizing a divergence
+by channel or stage, not for normal use.
+
+| variable | where | effect |
+| --- | --- | --- |
+| `V2_HOST_CW` | `oracle/oracle.h` | override the demo host control word (hex) |
+| `RONAN_DUMP=<file>` | `oracle/oracle.h` | dump Ronan's workspace after init |
+| `C1_RONAN`, `C2_NORONAN` | `c1_fr08.c`, `c1_flybye.c`, `c2_candytron.c` | switch Ronan on (c1) or off (c2) in the harness |
+| `C2_CHUNK`, `C3_CHUNK` | `c2_candytron.c`, `c3_brullwurfel.c` | render chunk size |
+| `FR014_SOLO`, `FR019_SOLO`, `C3_SOLO` | `c1_fr014.c`, `c1_fr019.c`, `c3_brullwurfel.c` | render one channel only |
+| `V2SEQ_SOLO=<ch>` | `src/v2seq.cpp` | port: render one channel only |
+| `V2_PATCHDUMP=<ch>`, `V2_CHANPARM=<ch>` | `src/v2core.cpp` | port: dump a channel's patch or parameters |
+| `V2_MIXTAP`, `V2_CHANTRACE`, `V2_VCETAP` | `src/v2core.cpp` | port: tap the mix, channel or voice output |
+| `V2_NOCOMP`, `V2_NOCHORUS` | `src/v2core.cpp` | port: bypass a stage |

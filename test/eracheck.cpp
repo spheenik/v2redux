@@ -306,7 +306,7 @@ int main(int argc, char **argv)
       CHECK(hashRender(c, eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_DOWN), h64), "7d %s PC64 open", c.name);
       CHECK(strcmp(h64, c.h64) == 0, "7d %s PC64_CHOP hash %s != %s (pinned on AMD Zen 5; the xr path "
             "runs host f2xm1/fscale/fprem/fpatan whose last bit is not architecturally pinned across "
-            "vendors -- unverified on Intel, see ACCURACY.md sec.15)", c.name, h64, c.h64);
+            "vendors -- unverified on Intel, see docs/ACCURACY.md#known-limits)", c.name, h64, c.h64);
       CHECK(strcmp(h64, h24) != 0, "7d %s: PC64 render equals PC24_CHOP (xr path not taken)", c.name);
 #endif
     }

@@ -182,8 +182,8 @@ static int oracle_write_f32(const char *path, const float *buf, size_t frames)
 // PC24-nearest themselves and restore it). Linux defaults to 0x037f (PC64),
 // which differs from every real demo. Call once before the first call into
 // the image. Override with env V2_HOST_CW (hex, e.g. 0x037f for the old
-// behaviour). Per-demo values and evidence: v2redux docs/ACCURACY.md,
-// "Host control word at setup time".
+// behaviour). Per-demo values and evidence: docs/ACCURACY.md, "Host control word"
+// and the table in oracle/README.md.
 static inline void oracle_load_host_cw(uint16_t demo_default, const char *tag) {
     uint16_t cw = demo_default;
     const char *e = getenv("V2_HOST_CW");
@@ -288,7 +288,7 @@ static void oracle_taps_close(oracle_chan_tap *t, int n) {
 // (91 words at *wsvar) and the globals block (framerate, pitch, d_peq1 abc,
 // ?, samplerate, fcminuspi_sr, fc2pi_sr = 8 words from G-4), as hex words, taken
 // right after synthInit+synthSetGlobals under the host CW. Used to compare the
-// port's state bit-for-bit (see docs/ACCURACY.md section 12).
+// port's state bit-for-bit (see docs/ACCURACY.md, "Ronan").
 static inline void oracle_dump_ronan(uint32_t wsvar, uint32_t G) {
     const char *path = getenv("RONAN_DUMP");
     if (!path) return;

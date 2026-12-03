@@ -99,7 +99,7 @@ inline constexpr EraException kEraExceptions[] = {
   // --- Werkkzeug1 v1200 player (no voice Note mod source) ------------------
   // Quite - ino (DiHALT 2010, pouet 55300): D3D9 CreateDevice without
   // FPU_PRESERVE -> CW 0x007f at setup (PC24 nearest). Its render entries run
-  // PC64+chop, carried by eras::werkkzeug1 (docs/ACCURACY.md sec.15). Song not
+  // PC64+chop, carried by eras::werkkzeug1 (docs/ACCURACY.md, "Render-time chop"). Song not
   // in the repo.
   { "d7968953047585d7bbc44299aec44c3eb67c46b918510b2ce0f0ae3b6e51ea84",
     eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "ino (Quite, DiHALT 2010)" },

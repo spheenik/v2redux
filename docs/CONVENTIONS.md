@@ -12,7 +12,7 @@ Scope of that statement: it is true for the render path and `ProcessMIDI`
 `synthSetGlobals`) it holds only when the demo host ran PC24 nearest; the
 original set-time math ran under the host program's own control word, and
 other words (PC24 round-down, PC53 chop) are modeled by the `HostFpu` tables
-(`Era::withHostFpu`, ACCURACY.md "Host control word at setup time").
+(`Era::withHostFpu`, ACCURACY.md#host-control-word).
 
 ## Build flags (enforced by CMakeLists.txt)
 

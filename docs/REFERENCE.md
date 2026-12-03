@@ -97,7 +97,7 @@ Key contracts:
     lookup order, `kkrieger2004`/`werkkzeug1`/`werkkzeug3` first). `hostFpuName(mode)` names
     the host x87 mode with its traced control word; `renderFpuName(mode)` the render-time one
     (`Era::renderFpu`, `withRenderFpu`: `PC24_NEAREST` default, `PC24_CHOP` 0x0c3f,
-    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value; a PC64_CHOP request on any other era renders as `PC24_CHOP`, see `effectiveRenderFpu()` and ACCURACY.md sec. 15; reduced single-version builds never take the PC64 xr paths, the gate uses the instance's own `old()`).
+    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value; a PC64_CHOP request on any other era renders as `PC24_CHOP`, see `effectiveRenderFpu()` and ACCURACY.md#render-time-chop; reduced single-version builds never take the PC64 xr paths, the gate uses the instance's own `old()`).
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
   - `setChannelScopeCallback(cb, user)` — per-channel stereo scope tap, fired
@@ -149,16 +149,16 @@ validation — ground truth is always the genuine embedded song at its native er
 
 | version | reference binary | fidelity |
 | --- | --- | --- |
-| **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact in this port** (max\|d\| = 0 over the whole 661 s song; 6.1e-7 before the single-rounding fix, ACCURACY.md §11) |
-| **v1** | *flybye* (2001) | max\|d\| = 0 over the full song vs the oracle under the host control word (4.5e-5 before the single-rounding fix, ACCURACY.md §11) |
-| v2 | — | no period binary *or file* exists anywhere; renders deterministically at native-era behaviour, but era-correctness is **unprovable** until a v2 file surfaces (the farbomat lead carved as v3 — see ACCURACY.md §4) |
-| **v3** | fr-014 *mark & sweep* (2001); also fr-022 party, *farbomat* | oracle-proven; whole song max\|d\| = 0 (was corr 0.99989 / 1.46e-5 before ACCURACY.md §11) |
-| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md §14), was 8.3e-5 before §11 |
-| **v5** | *candytron* (2003) + fr-024 / fr-029 / *.kkrieger* | candytron and .kkrieger whole song **bit-exact** (incl. Ronan, ACCURACY.md §12/§13); fr-024/fr-029 ε-floor |
+| **v0** | fr-08 *.the .product* (2000) | **whole-song bit-exact in this port** (max\|d\| = 0 over the whole 661 s song; 6.1e-7 before the single-rounding fix, ACCURACY.md#single-rounding) |
+| **v1** | *flybye* (2001) | max\|d\| = 0 over the full song vs the oracle under the host control word (4.5e-5 before the single-rounding fix, ACCURACY.md#single-rounding) |
+| v2 | — | no period binary *or file* exists anywhere; renders deterministically at native-era behaviour, but era-correctness is **unprovable** until a v2 file surfaces (the farbomat lead carved as v3 — see ACCURACY.md#known-limits) |
+| **v3** | fr-014 *mark & sweep* (2001); also fr-022 party, *farbomat* | oracle-proven; whole song max\|d\| = 0 (was corr 0.99989 / 1.46e-5 before ACCURACY.md#single-rounding) |
+| **v4** | fr-019 *poem to a horse* (2002) | oracle-proven; bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md#fr019-denormal-tail), was 8.3e-5 before the single-rounding fix |
+| **v5** | *candytron* (2003) + fr-024 / fr-029 / *.kkrieger* | candytron and .kkrieger whole song **bit-exact** (incl. Ronan, ACCURACY.md#ronan, ACCURACY.md#single-rounding); fr-024/fr-029 ε-floor |
 | **v6** | *synth.asm* (2004) | **bit-exact** (max\|d\| = 0) |
 
 `v2` is the only gap, and an external one: no v2-format demo binary is known to
-exist to serve as an oracle. See [`ACCURACY.md`](ACCURACY.md) §3–§4.
+exist to serve as an oracle. See [`ACCURACY.md`](ACCURACY.md#known-limits).
 
 ### Era model
 
@@ -180,7 +180,7 @@ build wrote a file, so the caller supplies it via `Era`:
     `src & 3`). Werkkzeug1 v1200 player runtime (Quite *ino*, DiHALT 2010). Its
     render entries run PC64+chop, so the profile carries
     `renderFpu = RENDERFPU_PC64_CHOP` (bit-exact on x86 GCC/Clang via `long double`,
-    max|d| 4.3e-7 on ino elsewhere; ACCURACY.md sec. 15).
+    max|d| 4.3e-7 on ino elsewhere; ACCURACY.md#render-time-chop).
   - `eras::werkkzeug3`: format-v6 hybrid (*fr-048*, *fr-052*, *ELEKTROSPACK*,
     *Short Stuff*) with AuxA/B, fastsin/fastatan, and 14 `fcdcoffset` sites,
     but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,
@@ -204,7 +204,7 @@ build wrote a file, so the caller supplies it via `Era`:
   default math. No `eras::` profile sets `hostFpu`; it comes from the
   `Era::Auto()` hash DB (traced corpus demos) or from the caller. Under `Auto`,
   an explicit non-default caller `hostFpu` overrides the DB's mode. See
-  ACCURACY.md "Host control word at setup time".
+  ACCURACY.md#host-control-word.
 - Each `eras::` entry is `constexpr` (two 32-bit masks) and folds every era gate
   at compile time.
 
@@ -240,14 +240,14 @@ oscillator phase late in a song), **not drift**. Several eras have no ε at all.
 
 | reference | window | result |
 | --- | --- | --- |
-| **v0** fr-08 vs the year-2000 binary | whole song (661 s) | **bit-exact**, max\|d\| = 0 (this port, after ACCURACY.md §11) |
+| **v0** fr-08 vs the year-2000 binary | whole song (661 s) | **bit-exact**, max\|d\| = 0 (this port, after ACCURACY.md#single-rounding) |
 | **v1** *flybye* vs the 2001 binary | whole song | max\|d\| = 0 (was 4.5e-5, ~1.5e-4 before that) |
-| **v3** fr-014 vs *mark & sweep* | whole song | max\|d\| = 0 (was 1.46e-5 before ACCURACY.md §11) |
-| **v4** fr-019 vs *poem to a horse* | render to 700 s | bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md §14), was 8.3e-5 before §11 |
-| **v5** *candytron* | whole song | **bit-exact**, max\|d\| = 0 (DSP, voice, sequencer, voice-steal, Ronan; ACCURACY.md §12) |
+| **v3** fr-014 vs *mark & sweep* | whole song | max\|d\| = 0 (was 1.46e-5 before ACCURACY.md#single-rounding) |
+| **v4** fr-019 vs *poem to a horse* | render to 700 s | bit-exact to 392 s; denormal-tail residual max\|d\| 2.59e-40 (ACCURACY.md#fr019-denormal-tail), was 8.3e-5 before the single-rounding fix |
+| **v5** *candytron* | whole song | **bit-exact**, max\|d\| = 0 (DSP, voice, sequencer, voice-steal, Ronan; ACCURACY.md#ronan) |
 | **v5** fr-024 (own engine) | whole song | corr 0.999991, rms\|d\| 0.0010 (ε-floor) |
 | **v5** fr-029 (own engine) | whole song | corr 0.999557, rms\|d\| 0.0051 (ε-floor) |
-| **v5** *.kkrieger* (`eras::kkrieger2004`) | whole song | **bit-exact**, max\|d\| = 0 at 700 s (ACCURACY.md §13) |
+| **v5** *.kkrieger* (`eras::kkrieger2004`) | whole song | **bit-exact**, max\|d\| = 0 at 700 s (ACCURACY.md#single-rounding) |
 | **v6** pzero / zeitmaschine vs *synth.asm* | exact | **bit-exact**, max\|d\| = 0 |
 | **cross-arch** x86_64 vs aarch64 | whole corpus | **bit-identical** (every file) |
 
@@ -281,6 +281,5 @@ by design.
 
 ---
 
-Living threshold ledger: [`v2eras.h`](../v2eras.h). The disassembly notes,
-carve toolkit, and reference renders behind these claims live in the upstream
-research repository — see the note at the top of [`ACCURACY.md`](ACCURACY.md).
+Living threshold ledger: [`v2eras.h`](../src/v2eras.h). Fidelity status and
+evidence: [`ACCURACY.md`](ACCURACY.md#status).

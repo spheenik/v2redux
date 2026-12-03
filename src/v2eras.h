@@ -250,10 +250,11 @@ struct V2DeltaRow {
 //    phase at freq<<2 (fr019 `shl esi,2`) because FREQ_CONST is still old there:
 //    renderTriSaw/renderPulse scale freq by 4 when old(FREQ_CONST), like
 //    renderSin_v0. v2 has no binary -> assumed box like its v1 neighbor.
-//    The SAME freq<<2 + a v4 FM modulation-depth of 4.0 (vs v5's 2.0) also fix
-//    the v4 FM oscillator (renderFMSin_v5), both gated old(FREQ_CONST) -- with
-//    those, fr019 whole-song is 0/341 sec >3%, rms-diff 0.12% (ACCURACY-LOOSE-
-//    ENDS.md §9). The leftover 0.12% is a carrier-phase/keysync offset, inaudible.
+//    The same freq<<2 (v4 only, gated old(FREQ_CONST)) applies to the v4 FM
+//    carrier (renderFMSin_v5, fr019 0x4282a7). The FM modulation depth is 4.0
+//    in both integer-scheme builds, v4 and v5 (fr019 0x427e7c, candytron
+//    0x41dbd0), and is not gated. fr019 is bit-exact to 392 s (see
+//    docs/ACCURACY.md, "fr019 denormal tail").
 //  - flipsAt 5 + ASSUMED on the osc-core PAIR (NOISE_LCG_MSVC, OSC_FREQ_CONST):
 //    these were WRONGLY flipsAt 1. The fr-013 flybye binary
 //    (format v1, plays tpinv2.v2m) PROVES them OLD at v1 -- its synth has the
@@ -596,8 +597,8 @@ static_assert(DELTA_COUNT <= 32, "Era override masks are 32-bit");
 // falls back to default math. Per-channel FX set calls run inside ProcessMIDI
 // (PC24 nearest) and are never affected -- except in the werkkzeug1/ino build,
 // whose ProcessMIDI entry (ino.bin 0x10089b7) sets (CW&0xf0ff)|0x0f3f = PC64+chop;
-// that is modelled by Era::renderFpu = RENDERFPU_PC64_CHOP (docs/ACCURACY.md
-// sec.15). Not baked into any eras:: profile.
+// that is modelled by Era::renderFpu = RENDERFPU_PC64_CHOP (docs/ACCURACY.md,
+// "Render-time chop"). Not baked into any eras:: profile.
 enum HostFpu : uint8_t {
   HOSTFPU_DEFAULT = 0,
   HOSTFPU_PC24_NEAREST,
@@ -626,7 +627,7 @@ enum HostFpu : uint8_t {
 //                          it renders as PC24_CHOP (renderFpuPc64Valid /
 //                          effectiveRenderFpu). Only the routines
 //                          ported to the xr path are exact; the rest still
-//                          run as PC24 chop (see docs/ACCURACY.md section 15).
+//                          run as PC24 chop (see docs/ACCURACY.md, "Render-time chop").
 //                          Baked into eras::werkkzeug1.
 enum RenderFpu : uint8_t {
   RENDERFPU_PC24_NEAREST = 0,
@@ -750,7 +751,7 @@ namespace eras {
   // Everything else stays v5: NO_DCOFFSET old (no 2^-18 bias in the synth
   // render), POLY_32 old (pool 32), CHANMOD_NO_VOICE_SRC old (skip src>=8).
   // So NOT a v6 engine -- forcing v6 would wrongly inject the DC bias and grow
-  // the pool to 64. See ACCURACY-LOOSE-ENDS.md sec.10.
+  // the pool to 64.
   inline constexpr Era kkrieger2004 = Era::v(5)
                                         .with(DELTA_NATIVE_FSIN,        Era::New)
                                         .with(DELTA_NATIVE_FPATAN,      Era::New)
@@ -765,7 +766,7 @@ namespace eras {
   // kkrieger's. Its render/ProcessMIDI entries set the x87 CW
   // (saved&0xf0ff)|0x0f3f = PC64 + chop (ino.bin 0x10086c3/0x10089b7), a property
   // of the Werkkzeug1 v1200 player build, so the profile carries
-  // RENDERFPU_PC64_CHOP (docs/ACCURACY.md sec.15).
+  // RENDERFPU_PC64_CHOP (docs/ACCURACY.md, "Render-time chop").
   inline constexpr Era werkkzeug1 =
       kkrieger2004.with(DELTA_NO_MODSRC_NOTE, Era::Old).withRenderFpu(RENDERFPU_PC64_CHOP);
 
@@ -874,7 +875,7 @@ inline const char *eraProfileName(const Era &e)
 // (hostFpu/ronanShape are not xr inputs). Any other era requesting PC64_CHOP
 // renders as RENDERFPU_PC24_CHOP -- same chop CW family, the proven PC24 paths
 // -- instead of silently running v5 xr code on, say, a v1 song. See
-// docs/ACCURACY.md sec.15.
+// docs/ACCURACY.md, "Render-time chop".
 inline constexpr bool renderFpuPc64Valid(const Era &e)
 {
   if (e.isAuto()) return false;
