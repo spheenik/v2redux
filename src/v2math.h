@@ -58,24 +58,29 @@ inline thread_local bool g_rz = false;
 // between two m32 stores carries a 64-bit mantissa, truncated at every op.
 // xr is that register: long double where it IS the x87 80-bit format (x86
 // GCC/Clang, LDBL_MANT_DIG==64) -- the compiler emits the same fadd/fmul under
-// the same CW, bit-exact -- and double elsewhere (MSVC x64, ARM: a ~4e-7
-// approximation of the 64-bit mantissa). The xr code paths do arithmetic in xr
+// the same CW, bit-exact -- and double elsewhere (MSVC x64, ARM, or
+// -DV2_FORCE_XR_DOUBLE: an approximation of the 64-bit mantissa; measured on
+// ino over 405 s: max|d| 4.3e-7, 0.35% of the finite samples differ). The xr code paths do arithmetic in xr
 // and cast to float only where the asm stores m32 (fstp dword): the cast is a
 // chop under RZ, like the store.
 #if (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(__x86_64__)) && LDBL_MANT_DIG == 64 && !defined(V2_FORCE_XR_DOUBLE)
 typedef long double xr;
 #define V2_XR_EXACT 1
-inline unsigned short x87GetCw() { unsigned short cw; asm volatile("fnstcw %0" : "=m"(cw)); return cw; }
-inline void x87SetCw(unsigned short cw) { asm volatile("fldcw %0" :: "m"(cw)); }
-inline void x87ClearEx() { asm volatile("fnclex"); }
-inline unsigned short x87Status() { unsigned short sw; asm volatile("fnstsw %0" : "=m"(sw)); return sw; }
+inline unsigned short x87GetCw() { unsigned short cw; asm volatile("fnstcw %0" : "=m"(cw) :: "memory"); return cw; }
+inline void x87SetCw(unsigned short cw) { asm volatile("fldcw %0" :: "m"(cw) : "memory"); }
+inline void x87ClearEx() { asm volatile("fnclex" ::: "memory"); }
+inline unsigned short x87Status() { unsigned short sw; asm volatile("fnstsw %0" : "=m"(sw) :: "memory"); return sw; }
 #else
 typedef double xr;
 #define V2_XR_EXACT 0
+// No x87 here. The reverb's fstsw UE test (any m32 store that went tiny+inexact
+// since fnclex) is emulated with the C99 sticky underflow flag, which the
+// double->float stores raise the same way (tininess is judged after rounding
+// instead of before, a difference at the exact denormal boundary only).
 inline unsigned short x87GetCw() { return 0; }
 inline void x87SetCw(unsigned short) {}
-inline void x87ClearEx() {}
-inline unsigned short x87Status() { return 0; }
+inline void x87ClearEx() { V2_COMPILER_BARRIER(); feclearexcept(FE_UNDERFLOW); V2_COMPILER_BARRIER(); }
+inline unsigned short x87Status() { V2_COMPILER_BARRIER(); return fetestexcept(FE_UNDERFLOW) ? 0x10 : 0; }
 #endif
 struct RneScope {            // run a double core under round-to-nearest
   int old; bool on;
@@ -360,6 +365,16 @@ inline float pow2f(float y)
 // at a 64-bit mantissa. Where xr is the x87 long double the real instructions
 // run (bit-exact incl. the chop rounding of f2xm1/faddp, same CPU family as the
 // oracle); elsewhere a double core approximates it (~2^-53 relative).
+// The portable (double) models of the x87 sequences, always compiled so
+// test/mathcheck can compare them against the real instructions on x86.
+inline double xrPow2Dbl(double d)
+{
+  RneScope rne_;                           // exp2Core's contract: run under RNE
+  double di = trunc(d);
+  return ldexp(exp2Core(d - di), (int)di);
+}
+inline double xrAtanDbl(double y) { return atanCore(y); } // the port's own core, never libm
+
 inline xr xrPow2(xr x)
 {
 #if V2_XR_EXACT
@@ -368,9 +383,7 @@ inline xr xrPow2(xr x)
                : "+t"(r) :: "st(1)", "st(2)");
   return r;
 #else
-  double d = (double)x;
-  double di = trunc(d);
-  return (xr)ldexp(exp2Core(d - di), (int)di);
+  return (xr)xrPow2Dbl((double)x);
 #endif
 }
 
@@ -392,7 +405,19 @@ inline xr xrAtan(xr y)
   asm volatile("fld1\n\tfpatan" : "+t"(r) :: "st(1)");
   return r;
 #else
-  return (xr)atan((double)y);
+  return (xr)xrAtanDbl((double)y);
+#endif
+}
+
+// fmod at register width: fprem's exact remainder (fmod is exact, so fmodl and
+// fprem agree; the long double overload is named explicitly, not left to C++
+// overload resolution).
+inline xr xrFmod(xr x, xr y)
+{
+#if V2_XR_EXACT
+  return fmodl(x, y);
+#else
+  return fmod(x, y);
 #endif
 }
 

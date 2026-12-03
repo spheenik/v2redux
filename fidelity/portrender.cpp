@@ -158,6 +158,13 @@ int main(int argc, char **argv)
     return 3;
   }
   p.setChannelMask(chanMask);
+  {
+    const Era e = p.era();
+    if (e.renderFpu != effectiveRenderFpu(e))
+      fprintf(stderr, "portrender: WARNING: era '%s' requests render CW '%s' but it is only valid "
+                      "on eras::werkkzeug1; rendering with '%s' instead\n",
+              eraProfileName(e), renderFpuName(e.renderFpu), renderFpuName(effectiveRenderFpu(e)));
+  }
   p.play(0);
 
   FILE *o = fopen(out, "wb");

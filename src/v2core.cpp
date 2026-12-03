@@ -320,7 +320,7 @@ static inline vm::xr fastsinrc_xr(vm::xr x)
 {
   typedef vm::xr xr;
   const xr c7 = -0.00018542, c5 = 0.0083143, c3 = -0.16666;
-  xr r = fmod(x, (xr)fc2pi);
+  xr r = vm::xrFmod(x, (xr)fc2pi);
   xr t;
   if (r > (xr)fc1p5pi)     t = r - (xr)fc2pi;
   else if (r > (xr)fcpi_2) t = vm::xrPi() - r;
@@ -719,7 +719,20 @@ struct V2Instance
 
   // RENDERFPU_PC64_CHOP: take the xr (x87 register) code paths. Read once per
   // routine call, outside the sample loops; the PC24 paths are untouched.
-  bool xr64() const { return era.renderFpu == RENDERFPU_PC64_CHOP; }
+  // Only valid where renderFpuPc64Valid(era) (the xr paths hardcode werkkzeug1's
+  // rows); any other era asking for PC64_CHOP runs the PC24 chop paths. The era
+  // check is cached on the era's identity (it is constant for a render run).
+  bool xr64() const
+  {
+    if (era.renderFpu != RENDERFPU_PC64_CHOP) return false;
+    if (xrKeyValid && xrKeyBase == era.base && xrKeyOv == era.overridden && xrKeyNew == era.forcedNew)
+      return xrOk;
+    xrOk = renderFpuPc64Valid(era);
+    xrKeyBase = era.base; xrKeyOv = era.overridden; xrKeyNew = era.forcedNew; xrKeyValid = true;
+    return xrOk;
+  }
+  mutable bool xrOk = false, xrKeyValid = false;
+  mutable int xrKeyBase = 0; mutable uint32_t xrKeyOv = 0, xrKeyNew = 0;
 
   // Era compat (fr08-extraction/DELTA.md): the v2m format version the song
   // was ORIGINALLY authored as, before any canonicalization upgrade.
@@ -3300,9 +3313,12 @@ struct V2ModDel
     dboffs[1] = v2_fistp(para->rlength * lenscale);
 
     if (inst->xr64() && !global)
+    {
       // asm syModDelSet @0x809338: pow2 chain * 1973915.5 * SRfclinfreq in x87 regs, chop fistp
+      XRCOV("moddel set xr");
       mfreq = vm::xrFistp(vm::xrPow2((((xr)para->mrate * (xr)0.0078125f) - (xr)1) * (xr)10)
                           * (xr)fcmdlfomul * (xr)inst->SRfclinfreq);
+    }
     else
     mfreq = v2_fistp(calcfreq(para->mrate * 0.0078125f) * fcmdlfomul * inst->SRfclinfreq);
     mmaxoffs = v2_fistp(para->mdepth * 0.0078125f * 1023.0f);
@@ -3334,6 +3350,7 @@ struct V2ModDel
     {
       // asm @0x8094a5: dry = 0, out stays in the x87 stack and is added to the
       // m32 dest in-register (one rounding).
+      XRCOV("moddel aux2main xr");
       for (sInt i=0; i < nsamples; i++)
       {
         xr oL, oR;
@@ -3374,6 +3391,7 @@ struct V2ModDel
     if (inst->xr64())
     {
       // asm @0x8094e5 (v5: no dc bias); out stays in regs, m32 store.
+      XRCOV("moddel/chorus chan xr");
       for (sInt i=0; i < nsamples; i++)
       {
         xr oL, oR;
@@ -5542,16 +5560,18 @@ struct RenderFpuScope
   int oldRound; bool oldRz; bool on; unsigned short oldCw; bool setCw;
   explicit RenderFpuScope(const V2Synth *s)
     : oldRound(0), oldRz(false), on(s->instance.era.renderFpu != RENDERFPU_PC24_NEAREST),
-      oldCw(0), setCw(s->instance.era.renderFpu == RENDERFPU_PC64_CHOP)
+      oldCw(0), setCw(s->instance.xr64())
   {
     if (!on) return;
     oldRound = fegetround();
     oldRz = vm::g_rz;
     if (setCw) oldCw = vm::x87GetCw();
     fesetround(FE_TOWARDZERO);   // SSE RZ; on glibc also the x87 RC
-    // PC64+chop (CW 0x0f3f): fesetround leaves the x87 precision field alone
-    // (and MinGW starts at PC53), so set PC=64 explicitly for the xr paths.
-    if (setCw) vm::x87SetCw((unsigned short)((vm::x87GetCw() & ~0x0300) | 0x0300));
+    // PC64+chop: exactly the asm entry's `and ax,0xf0ff; or ax,0x0f3f` on the
+    // saved CW (ino.bin 0x10086c3/0x10089b7): RC=chop, PC=64, all exceptions
+    // masked, the upper nibble and the reserved bits kept. (fesetround alone
+    // leaves the precision field untouched, and MinGW starts at PC53.)
+    if (setCw) vm::x87SetCw((unsigned short)((oldCw & 0xf0ff) | 0x0f3f));
     vm::g_rz = true;
     V2_COMPILER_BARRIER();
   }

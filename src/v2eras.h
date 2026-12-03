@@ -619,8 +619,12 @@ enum HostFpu : uint8_t {
 //                          at a 64-bit mantissa with chop and are rounded to
 //                          float only at the asm's m32 stores. Needs the
 //                          register type vm::xr: bit-exact where it is x87
-//                          long double (x86 GCC/Clang), a ~4e-7 approximation
-//                          where it is double (MSVC, ARM). Only the routines
+//                          long double (x86 GCC/Clang), an approximation
+//                          where it is double (MSVC, ARM; ino: max|d| 4.3e-7,
+//                          0.35% of samples differ). Only valid on
+//                          eras::werkkzeug1's behavior: any other era requesting
+//                          it renders as PC24_CHOP (renderFpuPc64Valid /
+//                          effectiveRenderFpu). Only the routines
 //                          ported to the xr path are exact; the rest still
 //                          run as PC24 chop (see docs/ACCURACY.md section 15).
 //                          Baked into eras::werkkzeug1.
@@ -863,7 +867,33 @@ inline const char *eraProfileName(const Era &e)
   return "custom";
 }
 
+// RENDERFPU_PC64_CHOP is only valid for the behavior it was proven on: the xr
+// code paths hardcode werkkzeug1's rows (v5 "no dc bias", FM depth, OSM,
+// NATIVE_FSIN, noise, chanmod, ...) and were verified against ino alone. So the
+// mode is honoured only when EVERY ledger row resolves like eras::werkkzeug1
+// (hostFpu/ronanShape are not xr inputs). Any other era requesting PC64_CHOP
+// renders as RENDERFPU_PC24_CHOP -- same chop CW family, the proven PC24 paths
+// -- instead of silently running v5 xr code on, say, a v1 song. See
+// docs/ACCURACY.md sec.15.
+inline constexpr bool renderFpuPc64Valid(const Era &e)
+{
+  if (e.isAuto()) return false;
+  for (int d = 0; d < DELTA_COUNT; d++)
+    if (e.old((V2Delta)d) != eras::werkkzeug1.old((V2Delta)d)) return false;
+  return true;
+}
+
+// The mode the engine actually renders `e` with (PC64_CHOP degrades to PC24_CHOP
+// where renderFpuPc64Valid() is false).
+inline constexpr RenderFpu effectiveRenderFpu(const Era &e)
+{
+  return (e.renderFpu == RENDERFPU_PC64_CHOP && !renderFpuPc64Valid(e)) ? RENDERFPU_PC24_CHOP
+                                                                         : e.renderFpu;
+}
+
 #if V2_VER_MIN == 0 && V2_VER_MAX == 6
+static_assert(renderFpuPc64Valid(eras::werkkzeug1), "werkkzeug1 is the proven PC64 era");
+static_assert(!renderFpuPc64Valid(eras::kkrieger2004), "PC64 chop is werkkzeug1-only");
 static_assert(!eras::kkrieger2004.old(DELTA_CRUSHER_SPLIT_GAIN1), "kkrieger2004 folds crusher gain1");
 static_assert(!eras::kkrieger2004.old(DELTA_CC6_HICUT), "kkrieger2004 dropped ch15 CC6 hicut");
 static_assert(eras::kkrieger2004.old(DELTA_CHANMOD_NO_VOICE_SRC), "kkrieger2004 skips src>=8 chan mods");

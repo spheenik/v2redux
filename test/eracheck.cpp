@@ -6,6 +6,7 @@
 #include "../src/v2redux.h"
 #include "../src/v2eradb.h"
 #include "../src/v2load.h"
+#include "../src/v2math.h" // V2_XR_EXACT
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -258,6 +259,55 @@ int main(int argc, char **argv)
     CHECK(got == eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "ino DB era != werkkzeug1 + PC24_NEAREST");
     CHECK(got.renderFpu == RENDERFPU_PC64_CHOP, "ino render CW must be PC64 chop");
     CHECK(got.hostFpu == HOSTFPU_PC24_NEAREST, "ino hostFpu");
+  }
+#endif
+
+  // 7d. RENDERFPU_PC64_CHOP / PC24_CHOP regression hashes (no ino files needed):
+  // 30 s of the embedded candytron and kkrieger under
+  //   * eras::werkkzeug1 (the only era PC64_CHOP is valid for) -- the xr paths;
+  //     bit-exact only where xr is the x87 long double (V2_XR_EXACT), so pinned
+  //     only there;
+  //   * kkrieger2004 + PC24_CHOP (SSE round-toward-zero path), pinned everywhere;
+  //   * kkrieger2004 + a PC64_CHOP request: invalid for that era, so it must
+  //     degrade to exactly the PC24_CHOP render (renderFpuPc64Valid rule).
+  // The hashes need the Ronan speech channel (kkrieger/candytron ch15).
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6 && defined(V2_RONAN) && V2_RONAN
+  {
+    CHECK(!renderFpuPc64Valid(eras::kkrieger2004), "PC64 chop must be invalid for kkrieger2004");
+    CHECK(renderFpuPc64Valid(eras::werkkzeug1), "PC64 chop must be valid for werkkzeug1");
+    CHECK(effectiveRenderFpu(eras::kkrieger2004.withRenderFpu(RENDERFPU_PC64_CHOP)) == RENDERFPU_PC24_CHOP,
+          "invalid PC64 request must degrade to PC24_CHOP");
+    struct Case { const char *name; const unsigned char *d; size_t n; const char *h64; const char *h24; };
+    const Case cases[] = {
+      { "candytron", candy, candyLen, "d3c76750618469ad3c9b272b8bad624943d86a1349de66da8a8c4785456670ce", "257c57199aec83cb4944cd8f548fa9f8e6e964b1e00a2b722523439a6ed491d3" },
+      { "kkrieger",  kk,    kkLen,    "a3bdbf898eba8cdace4431f2b208cc994da45dc97aa470a18f8e7a5eadec3fa9", "46958386b216ae64f34c344b2b517f3f5240ecef503076d9511fe58f93310eac" },
+    };
+    auto hashRender = [&](const Case &c, const Era &e, char hex[65]) -> bool {
+      Player p;
+      if (p.open(c.d, c.n, e) != Result::OK) return false;
+      const uint32_t frames = 44100u * 30u;
+      float *buf = renderFrames(p, frames);
+      uint8_t dg[32];
+      detail::sha256(buf, sizeof(float) * 2u * frames, dg);
+      free(buf);
+      for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", dg[i]);
+      return true;
+    };
+    for (const Case &c : cases) {
+      const Era chop24 = eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN).withRenderFpu(RENDERFPU_PC24_CHOP);
+      const Era want64 = eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN).withRenderFpu(RENDERFPU_PC64_CHOP);
+      char h24[65], hFallback[65];
+      CHECK(hashRender(c, chop24, h24), "7d %s PC24_CHOP open", c.name);
+      CHECK(hashRender(c, want64, hFallback), "7d %s PC64 fallback open", c.name);
+      CHECK(strcmp(h24, hFallback) == 0, "7d %s: invalid PC64 request != PC24_CHOP render", c.name);
+      CHECK(strcmp(h24, c.h24) == 0, "7d %s PC24_CHOP hash %s != %s", c.name, h24, c.h24);
+#if V2_XR_EXACT
+      char h64[65];
+      CHECK(hashRender(c, eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_DOWN), h64), "7d %s PC64 open", c.name);
+      CHECK(strcmp(h64, c.h64) == 0, "7d %s PC64_CHOP hash %s != %s", c.name, h64, c.h64);
+      CHECK(strcmp(h64, h24) != 0, "7d %s: PC64 render equals PC24_CHOP (xr path not taken)", c.name);
+#endif
+    }
   }
 #endif
 

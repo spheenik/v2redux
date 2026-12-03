@@ -430,6 +430,79 @@ int main()
   printf("(* sinf24 row is informational: hardware fsin is itself "
          "CPU-vendor-dependent; ~1-ulp diffs expected)\n");
 
+#if V2_XR_EXACT
+  // ---- xr helpers (RENDERFPU_PC64_CHOP) vs the real x87 under CW 0x0f3f
+  // (PC64 + chop). xrFistp / xrFmod are portable C++ models of fistp / fprem and
+  // must be exact; xrPow2 / xrAtan run the real instructions here, so they are
+  // checked against the always-compiled double fallbacks (xrPow2Dbl/xrAtanDbl:
+  // what a non-x87 build runs), which must agree to ~2^-50 relative.
+  {
+    uint16_t saved; __asm__ __volatile__("fnstcw %0" : "=m"(saved));
+    uint16_t cw = 0x0f3f; __asm__ __volatile__("fldcw %0" : : "m"(cw));
+    long xbad = 0, xn = 0;
+    auto x87fistp = [](long double v) { int32_t r; __asm__ __volatile__("fistpl %0" : "=m"(r) : "t"(v) : "st"); return r; };
+    auto chkFistp = [&](long double v) {
+      xn++;
+      int32_t ref = x87fistp(v), got = vm::xrFistp(v);
+      if (ref != got) { xbad++; if (xbad < 10) printf("xrFistp mismatch v=%La ref=%d got=%d\n", v, ref, got); }
+    };
+    const long double inf = __builtin_infl(), nan = __builtin_nanl("");
+    const long double edge[] = { 0.0L, -0.0L, 0.5L, -0.5L, 0.9999999999L, -0.9999999999L, 1.0L, -1.0L,
+      2147483647.0L, 2147483647.5L, 2147483647.9999L, 2147483648.0L, 2147483648.5L,
+      -2147483647.0L, -2147483648.0L, -2147483648.5L, -2147483648.9999L, -2147483649.0L, -2147483649.5L,
+      4294967296.0L, 1e30L, -1e30L, inf, -inf, nan };
+    for (long double v : edge) chkFistp(v);
+    for (long i = 0; i < 2000000; i++)
+      chkFistp(((long double)rnd32() * 4294967296.0L + rnd32()) * (1.0L / 4294967296.0L) * (i & 1 ? -1.0L : 1.0L) * (i % 5 ? 1.0L : 3e9L / 4294967296.0L));
+    printf("xrFistp: %ld cases, %ld mismatches vs x87 fistp(chop)\n", xn, xbad);
+
+    long fbad = 0, fn = 0;
+    const float twopi = 6.2831855f;
+    for (long i = 0; i < 1000000; i++) {
+      long double x = ((long double)rnd32() / 4294967296.0L - 0.5L) * (i % 3 ? 400.0L : 4e6L);
+      long double ref = x, y = twopi;
+      __asm__ __volatile__("1: fprem\n\t fnstsw %%ax\n\t testb $4,%%ah\n\t jnz 1b" : "+t"(ref) : "u"(y) : "ax", "cc");
+      fn++;
+      long double got = vm::xrFmod(x, y);
+      if (memcmp(&ref, &got, 10) != 0) { fbad++; if (fbad < 10) printf("xrFmod mismatch x=%La ref=%La got=%La\n", x, ref, got); }
+    }
+    printf("xrFmod: %ld cases, %ld mismatches vs x87 fprem\n", fn, fbad);
+
+    long pbad = 0, pn = 0; double pmax = 0;
+    auto chkPow2 = [&](double x) {
+      long double a = vm::xrPow2((long double)x);
+      double b = vm::xrPow2Dbl(x);
+      pn++;
+      double rel = fabs(((double)a - b) / b);
+      if (rel > pmax) pmax = rel;
+      if (!(rel < 1e-14)) { pbad++; if (pbad < 10) printf("xrPow2 mismatch x=%a x87=%La dbl=%a\n", x, a, b); }
+    };
+    const double pe[] = { 0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 1e-10, -1e-10, 0.99999999, 31.5, -31.5, 126.0, -126.0, 127.5, -149.5, -300.25, 300.25, 1000.5, -1000.5 };
+    for (double x : pe) chkPow2(x);
+    for (long i = 0; i < 1000000; i++) chkPow2((rnd32() / 4294967296.0 - 0.5) * (i % 4 ? 80.0 : 2000.0));
+    printf("xrPow2: %ld cases, %ld outside 1e-14 vs double fallback (max rel %.2e)\n", pn, pbad, pmax);
+
+    long abad = 0, an = 0; double amax = 0;
+    auto chkAtan = [&](double y) {
+      long double a = vm::xrAtan((long double)y);
+      double b = vm::xrAtanDbl(y);
+      an++;
+      double err = fabs((double)a - b);
+      if (err > amax) amax = err;
+      if (!(err <= 1e-15 * (fabs(b) > 1.0 ? fabs(b) : 1.0))) { abad++; if (abad < 10) printf("xrAtan mismatch y=%a x87=%La dbl=%a\n", y, a, b); }
+    };
+    const double ae[] = { 0.0, -0.0, 1.0, -1.0, 1e-300, 1e300, -1e300, 1e-8, 0.125, 8.0, 1e6, 3.0e15, __builtin_inf(), -__builtin_inf() };
+    for (double y : ae) chkAtan(y);
+    for (long i = 0; i < 1000000; i++) {
+      double m = rnd32() / 4294967296.0 + 1e-9;
+      chkAtan((i & 1 ? -m : m) * (i % 3 == 0 ? 1.0 : i % 3 == 1 ? 1e-4 : 1e4));
+    }
+    printf("xrAtan: %ld cases, %ld outside 1e-15 vs double fallback (max abs %.2e)\n", an, abad, amax);
+    __asm__ __volatile__("fldcw %0" : : "m"(saved));
+    if (xbad || fbad || pbad || abad) { printf("FAIL\n"); return 1; }
+  }
+#endif
+
   // pass/fail: the deterministic kernels must be tie-rare (< 1e-5 mismatch)
   bool ok = true;
   for (const Tally *t : { &tPow2, &tFreq, &tPow, &tAtan, &tOd })

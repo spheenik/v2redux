@@ -1035,19 +1035,34 @@ only.
 The PC53-chop and PC64-chop oracles differ by 4.3e-7 (120k samples), so double
 precision is not a substitute: register-carried intermediates need a 64-bit
 mantissa. Stage B adds `RENDERFPU_PC64_CHOP` (CW 0x0f3f), baked into
-`eras::werkkzeug1` and therefore selected by `Auto` for ino
-(portrender `+renderfpu=pc64chop` for other eras).
+`eras::werkkzeug1` and therefore selected by `Auto` for ino.
+
+**Validity rule.** The xr paths hardcode the behavior they were proven on (v5 "no
+dc bias", FM depth, OSM, native fsin/fpatan, noise, chan-mod source filter, ...),
+verified against ino alone. `RENDERFPU_PC64_CHOP` is therefore honoured only when
+every ledger row of the effective era resolves like `eras::werkkzeug1`
+(`renderFpuPc64Valid()`, v2eras.h; hostFpu/ronanShape are not xr inputs). Any
+other era that requests it (e.g. `kkrieger2004.withRenderFpu(PC64_CHOP)`, portrender
+`+renderfpu=pc64chop` on a v1 song) renders as `RENDERFPU_PC24_CHOP`
+(`effectiveRenderFpu()`; `V2Instance::xr64()` and `RenderFpuScope` follow it), and
+portrender prints a warning. There is no "PC64 for other eras".
 
 - **Register type `vm::xr`** (`v2math.h`): `long double` on x86 GCC/Clang (the x87
-  itself, so **bit-exact**), `double` elsewhere (MSVC, ARM: **approximately**, ~4e-7
-  from the oracle). Values that stay in an x87 register run as `xr` and are rounded
+  itself, so **bit-exact**), `double` elsewhere (MSVC, ARM, or `-DV2_FORCE_XR_DOUBLE`: **approximately**;
+  measured on ino over 405 s against its oracle: max|d| 4.3e-7, corr 0.99999999999999,
+  rel-rms 6.5e-10, 120369 of 34.1M finite samples (0.35%) differ; the oracle's NaN
+  tail is 0.0 in the port as in the exact build). The fallback uses the port's own
+  `atanCore`/`exp2Core` (no libm transcendentals) and emulates the reverb's `fstsw`
+  UE test with the C99 sticky underflow flag. Values that stay in an x87 register run as `xr` and are rounded
   to float only where the asm stores to m32; under chop each `xr` op truncates at 64
-  bits (`RenderFpuScope` also sets the x87 PC to 64 bits).
+  bits (`RenderFpuScope` sets the x87 CW exactly as the asm entry does,
+  `(saved & 0xf0ff) | 0x0f3f`: PC64, chop, exceptions masked, and restores it on exit).
 - **Runtime branch:** each converted routine has a `*_xr` path chosen per instance
   from `era.renderFpu` (`xr64()`); the PC24 paths are untouched, so every other era
   keeps its bits.
-- `fmod` stands in for `fprem` in `fastsinrc_xr` (checked empirically: bit-identical
-  to the asm over the exercised range).
+- `fmodl` (`vm::xrFmod`) stands in for `fprem` in `fastsinrc_xr` (fmod is the exact
+  remainder, so it equals fprem's; checked bit-identical to the asm over the
+  exercised range).
 
 Converted routines, proven by ino's own coverage (`V2_XRCOV` build counters list
 what ran): sine, FM and noise oscillators, pulse OSM (UP, DOWN, UP_DOWN, DOWN_UP)
@@ -1066,16 +1081,18 @@ synth (generic oracle, `ino_party_16x9.exe`) over **405 s**: u32-identical, incl
 the NaN positions from 386.74 s, at both host-CW pairings: oracle 0x007f <->
 `HOSTFPU_PC24_NEAREST` and oracle 0x027f <-> `HOSTFPU_PC53_NEAREST`. (`Auto` picks
 PC24_NEAREST: moderate confidence on the host CW, see above; the render is exact at
-both.) `fidelity/sweep.py` carries an optional `ino` entry (runs only if
-`~/downloads/ino-quite/x/ino_party_16x9.exe` exists, else SKIPPED; not part of
-ctest).
+both.) `fidelity/sweep.py` carries an optional `ino` entry (image `fidelity/images/ino.bin`
+and song `ino.v2m` from `oracle/images.sh` / `quite_ino_afterparty.zip`, see
+`oracle/SOURCES.md`; SKIPPED if absent; always rendered for at least 405 s so the
+NaN tail is covered). The ctest `pc64hash` check (test/eracheck.cpp) pins the PC64
+and PC24-chop paths on the embedded kkrieger/candytron songs without the ino files.
 
 **Player NaN policy (user decision).** The synth core stays faithful (NaN is allowed
 internally, as in the original). `Player::render` never hands a non-finite sample
 to the caller: every NaN/Inf output sample is replaced by 0.0f (`src/v2sanitize.h`,
 one pass over the chunk), and `SongEnd::AfterTail`'s quiet detection therefore reads
 it as silence, so a song whose tail goes NaN ends normally. The sweep gates this:
-where the oracle is non-finite the port must be 0.0, everywhere else u32-identical.
+where the oracle is non-finite the port must be exactly +0.0 (bits 0), everywhere else u32-identical, and a non-finite port sample anywhere fails.
 No repo song produces NaN; `test/songend.cpp` unit-tests the sanitizer.
 
 Two default-path fixes found on the way (affect all builds, not just chop):

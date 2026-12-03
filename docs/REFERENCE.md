@@ -97,7 +97,7 @@ Key contracts:
     lookup order, `kkrieger2004`/`werkkzeug1`/`werkkzeug3` first). `hostFpuName(mode)` names
     the host x87 mode with its traced control word; `renderFpuName(mode)` the render-time one
     (`Era::renderFpu`, `withRenderFpu`: `PC24_NEAREST` default, `PC24_CHOP` 0x0c3f,
-    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value).
+    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value; a PC64_CHOP request on any other era renders as `PC24_CHOP`, see `effectiveRenderFpu()` and ACCURACY.md sec. 15).
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
   - `setChannelScopeCallback(cb, user)` — per-channel stereo scope tap, fired
@@ -180,7 +180,7 @@ build wrote a file, so the caller supplies it via `Era`:
     `src & 3`). Werkkzeug1 v1200 player runtime (Quite *ino*, DiHALT 2010). Its
     render entries run PC64+chop, so the profile carries
     `renderFpu = RENDERFPU_PC64_CHOP` (bit-exact on x86 GCC/Clang via `long double`,
-    ~4e-7 elsewhere; ACCURACY.md sec. 15).
+    max|d| 4.3e-7 on ino elsewhere; ACCURACY.md sec. 15).
   - `eras::werkkzeug3`: format-v6 hybrid (*fr-048*, *fr-052*, *ELEKTROSPACK*,
     *Short Stuff*) with AuxA/B, fastsin/fastatan, and 14 `fcdcoffset` sites,
     but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,
