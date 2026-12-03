@@ -83,6 +83,17 @@ extern "C"
   // synthInit, like the seed.
   void __stdcall synthSetChanMute(void *pthis, unsigned int muteMask);
 
+  // optional display-only per-channel stereo scope tap (NOT part of determinism).
+  // Fired synchronously from synthRender in lockstep with master output frames:
+  // chStereo[ch] points to nframes interleaved (L,R) floats for channel ch's
+  // post-FX mix contribution, or NULL when channel ch has no active voices.
+  typedef void (*V2ChanScopeCallback)(void *user,
+                                      const float *const chStereo[16],
+                                      unsigned int nframes);
+  void __stdcall synthSetChanScopeCallback(void *pthis,
+                                           V2ChanScopeCallback cb,
+                                           void *user);
+
   void __stdcall synthGetPoly(void *pthis, void *dest);
   // per-channel output peak meter (display-only): copies 16 floats into dest
   // (peak since the last call) and clears the accumulators. Read-and-clear.

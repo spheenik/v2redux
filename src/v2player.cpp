@@ -46,6 +46,8 @@ struct PlayerImpl {
   Era era = Era::Auto();
   EraSource eraSource = EraSource::VersionDefault;
   const char *eraLabel = nullptr;
+  ChannelScopeCallback scopeCb = nullptr;
+  void *scopeUser = nullptr;
   bool opened = false;
 
   // SongEnd::AfterTail state. Positions are song frames at 44100 Hz.
@@ -115,6 +117,7 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
 
   im->seq.Init(1000);
   im->seq.SetEra(im->era);
+  im->seq.SetChanScopeCallback(im->scopeCb, im->scopeUser);
   if (!im->seq.Open(im->song, 44100)) {
     free(im->song); im->song = nullptr;
     return Result::BadFile;
@@ -164,6 +167,10 @@ void Player::render(float *stereoInterleaved, uint32_t frames)
 {
   if (!impl_->opened) {
     memset(stereoInterleaved, 0, sizeof(float) * 2u * frames);
+    if (impl_->scopeCb && frames) {
+      const float *zeros[16] = {nullptr};
+      impl_->scopeCb(impl_->scopeUser, zeros, frames);
+    }
     return;
   }
   // V2MPlayer::Render outputs silence when stopped and the synth tail after
@@ -177,6 +184,10 @@ void Player::render(float *stereoInterleaved, uint32_t frames)
 
   if (im->tailEnded) {
     memset(stereoInterleaved, 0, sizeof(float) * 2u * frames);
+    if (im->scopeCb && frames) {
+      const float *zeros[16] = {nullptr};
+      im->scopeCb(im->scopeUser, zeros, frames);
+    }
     im->posFrames += frames;
     return;
   }
@@ -268,6 +279,24 @@ void Player::getChannelLevels(float *dest16)
     return;
   }
   impl_->seq.GetChannelPeaks((sF32 *)dest16);
+}
+
+void Player::setChannelScopeCallback(ChannelScopeCallback cb, void *user)
+{
+  impl_->scopeCb = cb;
+  impl_->scopeUser = user;
+  if (impl_->opened)
+    impl_->seq.SetChanScopeCallback(cb, user);
+}
+
+const uint8_t *Player::canonicalData(size_t *lengthOut) const
+{
+  if (!impl_->opened) {
+    if (lengthOut) *lengthOut = 0;
+    return nullptr;
+  }
+  if (lengthOut) *lengthOut = impl_->songLen;
+  return impl_->song;
 }
 
 } // namespace v2redux

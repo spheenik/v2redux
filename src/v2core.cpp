@@ -703,6 +703,14 @@ struct V2Instance
   // from chan[]/written to this side buffer -- never alters the rendered bits.
   sF32 chanPeak[16];   // 16 == V2Synth::CHANS (not in scope here)
 
+  // optional display-only per-channel stereo scope tap (NOT part of determinism).
+  // Populated in renderFrame() only when chanScopeCb != nullptr and delivered
+  // in exact sample lockstep with mixbuf output.
+  V2ChanScopeCallback chanScopeCb;
+  void *chanScopeUser;
+  sU32 chanScopeActiveMask;
+  StereoSample chanScopeBuf[16][MAX_FRAME_SIZE];
+
   // buffers
   sF32 vcebuf[MAX_FRAME_SIZE];
   sF32 vcebuf2[MAX_FRAME_SIZE];
@@ -3542,6 +3550,17 @@ struct V2Chan
       }
       pk *= chgain;
       if (pk > inst->chanPeak[chanIndex]) inst->chanPeak[chanIndex] = pk;
+
+      if (inst->chanScopeCb)
+      {
+        StereoSample *dst = inst->chanScopeBuf[chanIndex];
+        for (sInt i = 0; i < nsamples; i++)
+        {
+          dst[i].l = chan[i].l * chgain;
+          dst[i].r = chan[i].r * chgain;
+        }
+        inst->chanScopeActiveMask |= (1u << chanIndex);
+      }
     }
 
     // Muted channels render fully (above) but feed NO output bus -- not the main
@@ -3896,6 +3915,8 @@ struct V2Synth
         buf += nread;
         buf2 += nread;
       }
+
+      emitChanScope(instance.SRcFrameSize - tickd, nread);
 
       todo -= nread;
       tickd -= nread;
@@ -4499,6 +4520,8 @@ private:
         buf += chunk; buf2 += chunk;
       }
 
+      emitChanScope(0, chunk);
+
       todo -= chunk;
       subRemain -= chunk;
     }
@@ -4512,9 +4535,22 @@ private:
     }
   }
 
+  void emitChanScope(sInt offset, sInt nread)
+  {
+    if (!instance.chanScopeCb || nread <= 0)
+      return;
+    const float *ptrs[CHANS];
+    for (sInt ch = 0; ch < CHANS; ch++)
+      ptrs[ch] = ((instance.chanScopeActiveMask >> ch) & 1u)
+               ? &instance.chanScopeBuf[ch][offset].l
+               : nullptr;
+    instance.chanScopeCb(instance.chanScopeUser, ptrs, (unsigned int)nread);
+  }
+
   void renderFrame(sInt nsamples)
   {
     // (eraV0 sub-frame path passes a partial count; modern passes SRcFrameSize)
+    instance.chanScopeActiveMask = 0;
 
 
     // clear output buffer
@@ -4764,6 +4800,15 @@ void __stdcall synthSetSeed(void *pthis, unsigned long long seed)
 void __stdcall synthSetChanMute(void *pthis, unsigned int muteMask)
 {
   ((V2Synth *)pthis)->instance.chanMute = (sU32)muteMask;
+}
+
+void __stdcall synthSetChanScopeCallback(void *pthis,
+                                         V2ChanScopeCallback cb,
+                                         void *user)
+{
+  V2Synth *s = (V2Synth *)pthis;
+  s->instance.chanScopeCb = cb;
+  s->instance.chanScopeUser = user;
 }
 
 void __stdcall synthGetPoly(void *pthis, void *dest)

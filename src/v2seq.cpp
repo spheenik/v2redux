@@ -177,8 +177,9 @@ void V2MPlayer::Reset()
 			synthSetRonanShape(m_synth, (int)m_era.ronanShape);
 		if (m_seed)
 			synthSetSeed(m_synth, m_seed);
-		// synthInit zeroed the mute mask too; re-apply the interactive mute.
+		// synthInit zeroed the mute mask and scope callback too; re-apply both.
 		synthSetChanMute(m_synth, (~m_chanmask) & 0xffffu);
+		synthSetChanScopeCallback(m_synth, m_scopeCb, m_scopeUser);
 		synthSetGlobals(m_synth,(void*)m_base.globals);
 		synthSetLyrics(m_synth,m_base.speechptrs);
 	}
@@ -480,6 +481,11 @@ void V2MPlayer::Render(sF32 *a_buffer, sU32 a_len, sBool a_add)
     {
       // [validation port] zero 2*a_len floats (orig: rep stosd of a_len<<1 dwords).
       memset(a_buffer, 0, (size_t)a_len * 2 * sizeof(sF32));
+    }
+    if (m_scopeCb && a_len)
+    {
+      const float *zeros[16] = {nullptr};
+      m_scopeCb(m_scopeUser, zeros, a_len);
     }
 	}
 	else

@@ -94,6 +94,13 @@ Key contracts:
     `Era::v(5)` reports `"candytron"` and `Era::v(6)` `"release2004"` (fixed
     lookup order, `kkrieger2004`/`werkkzeug3` first). `hostFpuName(mode)` names
     the host x87 mode with its traced control word.
+- Display-only monitors / inspection (outside the determinism contract; zero
+  impact on reference render output):
+  - `setChannelScopeCallback(cb, user)` — synchronous per-channel post-FX
+    stereo slice tap fired from `render()` in exact sample lockstep across v0
+    and v1–v6 (zero overhead when unset).
+  - `canonicalData(&len)` — read-only pointer to the opened song's canonical
+    v6 V2M buffer (upgraded on `open()` from any format v0–v6).
 
 ### `v2dump` CLI
 
@@ -234,6 +241,7 @@ ctest --test-dir build
 | `twoinstance` | two concurrent `Player`s are independent; render-before-open is silent |
 | `forcecheck` | `Era` / `forceBehaviorVersion` / `eras::werkkzeug3` resolution + out-of-range rejection |
 | `eracheck` | SHA-256 self-check + `Era::Auto()` DB (`candytron`, `kkrieger`, `pzero_new`, all 5 `v6` hybrids) + `eras::werkkzeug3` |
+| `scopecheck` | per-channel scope callback lockstep/determinism + `canonicalData()` v6 validation across v0/v5/v6 |
 | `corpus_hashes` | renders the corpus and checks per-file SHA-256 against `test/baselines.sha256` — the **cross-host determinism gate** |
 
 `corpus_hashes` (via `test/check.py`) is a *determinism* gate: the same bytes on

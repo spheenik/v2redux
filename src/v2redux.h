@@ -64,6 +64,15 @@ enum class EraSource {
                   // (v5 -> eras::kkrieger2004, otherwise Era::v(version))
 };
 
+// Display-only per-channel stereo scope callback fired synchronously from
+// render() in exact sample lockstep with master output. chStereo[ch] points to
+// nframes interleaved (L, R) float32 pairs for channel ch's post-FX mix
+// contribution, or nullptr when channel ch had no active voices during this
+// sub-block. Zero overhead when unset.
+using ChannelScopeCallback = void (*)(void *user,
+                                      const float *const chStereo[16],
+                                      uint32_t nframes);
+
 struct PlayerImpl; // engine + sequencer + loaded song (one heap allocation)
 
 class Player {
@@ -206,6 +215,16 @@ public:
   // call and then cleared (read-and-clear). Reflects each channel's loudness in
   // the mix, independent of its mute state. Display-only.
   void getChannelLevels(float *dest16);
+
+  // Attach/detach a display-only per-channel stereo scope tap (fired from
+  // render() in exact sample lockstep with master output). Persists across
+  // play()/seek. Pass nullptr to disable.
+  void setChannelScopeCallback(ChannelScopeCallback cb, void *user);
+
+  // Canonical v6 V2M buffer for the currently opened song (v0..v6 files are
+  // canonicalized on open(); valid until the next open() or destruction).
+  // Returns nullptr (and sets *lengthOut = 0 if non-null) if nothing is open.
+  const uint8_t *canonicalData(size_t *lengthOut = nullptr) const;
 
 private:
   PlayerImpl *impl_;
