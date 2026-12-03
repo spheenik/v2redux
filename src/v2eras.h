@@ -141,6 +141,10 @@ enum V2Delta {
                            // table[src&3] = AmpEG, EG2, LFO1, LFO2 (src 12 ->
                            // AmpEG, 13 -> EG2, 14 -> LFO1, 15 -> LFO2). NEW:
                            // src >= 12 is Note = 2*(note-48).
+  DELTA_LFO_SH_LCG_MSVC,   // LFO sample&hold uses the MSVC LCG (214013/2531011) +
+                           // low-16 extraction. Split from NOISE_LCG_MSVC: the
+                           // brullwurfel build has the old LCG in the osc noise
+                           // but the 2004 one in the LFO S&H.
 
   DELTA_COUNT
 };
@@ -308,6 +312,8 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // (`cmp al,12; jae .mnotvm`).
                                                      // v5 straddles: kkrieger2004
                                                      // forces New, werkkzeug1 Old.
+  /* DELTA_LFO_SH_LCG_MSVC    */ { 5, EV_PROVEN   }, // old (MSVC LCG imul 0x343fd): flybye, fr-022 @0x40de67,
+                                                     // fr-027; new: brullwurfel @0x404367, candytron @0x41e455
 };
 
 // Does the OLD (pre-flip) behavior apply at this behavior version?
@@ -591,10 +597,20 @@ namespace eras {
   // the denormal tail) against their own engines with exactly this set
   // (fidelity/sweep.py). Host CW 0x007f (PC24 nearest).
   inline constexpr Era fr022 = candytron.with(DELTA_NOISE_LCG_MSVC,  Era::Old)
+                                        .with(DELTA_LFO_SH_LCG_MSVC, Era::Old)
                                         .with(DELTA_OSC_FREQ_CONST,  Era::Old)
                                         .with(DELTA_TICK_BEFORE_SET, Era::Old)
                                         .with(DELTA_SUBFRAME_RENDER, Era::Old)
                                         .with(DELTA_RVB_E_FULLPREC,  Era::Old);
+
+  // brullwurfel (fr-028, 2002-09): the transition build. Render driver (TICK/SET
+  // order, sub-frame; @0x40588f = candytron @0x41f8c2), reverb set (fmul
+  // [0x408034] @0x40517e) and LFO S&H LCG (0xbb38435 @0x404367 = candytron
+  // @0x41e455) are already the candytron ones; the osc noise (old MSVC LCG +
+  // filter @0x403f02 = fr-022 @0x40da08) and the osc phase advance (shl edx,2
+  // @0x403eb4/0x403f75, fmul [0x408030] @0x403be6) are still the old core.
+  inline constexpr Era brullwurfel = candytron.with(DELTA_NOISE_LCG_MSVC, Era::Old)
+                                              .with(DELTA_OSC_FREQ_CONST, Era::Old);
 
   // kkrieger-beta (2004-04): a format-v5 file rendered by a near-v6 engine.
   // PROVEN by disasm of the unpacked binary (image base 0x7c0000):
@@ -738,6 +754,7 @@ inline const char *eraProfileName(const Era &e)
   if (b == eras::fr014) return "fr014";
   if (b == eras::fr019) return "fr019";
   if (b == eras::fr022) return "fr022";
+  if (b == eras::brullwurfel) return "brullwurfel";
   if (b == eras::release2004) return "release2004";
   if (e.overridden == 0u && e.base == 2) return "v2 (format baseline)";
   return "custom";
@@ -784,6 +801,13 @@ static_assert(eras::fr022.old(DELTA_NOISE_LCG_MSVC) && eras::fr022.old(DELTA_OSC
               eras::fr022.old(DELTA_TICK_BEFORE_SET) && eras::fr022.old(DELTA_SUBFRAME_RENDER) &&
               eras::fr022.old(DELTA_RVB_E_FULLPREC), "fr022 is the old-core candytron");
 static_assert(eras::fr022 != eras::candytron, "fr022 differs from candytron");
+static_assert(eras::fr022.old(DELTA_LFO_SH_LCG_MSVC), "fr022 LFO S&H is the old MSVC LCG");
+static_assert(eras::brullwurfel.old(DELTA_NOISE_LCG_MSVC) && eras::brullwurfel.old(DELTA_OSC_FREQ_CONST) &&
+              !eras::brullwurfel.old(DELTA_LFO_SH_LCG_MSVC) && !eras::brullwurfel.old(DELTA_TICK_BEFORE_SET) &&
+              !eras::brullwurfel.old(DELTA_SUBFRAME_RENDER) && !eras::brullwurfel.old(DELTA_RVB_E_FULLPREC),
+              "brullwurfel: old osc noise + freq const, candytron render driver/reverb/LFO S&H");
+static_assert(eras::brullwurfel != eras::candytron && eras::brullwurfel != eras::fr022,
+              "brullwurfel is its own build");
 static_assert(eras::werkkzeug3.old(DELTA_NO_MOOG), "werkkzeug3 has no moog");
 static_assert(eras::werkkzeug3.old(DELTA_NO_VOICE_DCF), "werkkzeug3 has no voice DCF");
 static_assert(eras::werkkzeug3.old(DELTA_NO_CHAN_DCF), "werkkzeug3 has no chan DCF");

@@ -453,6 +453,14 @@ int main(int argc, char **argv)
 #if V2_VER_MIN == 0 && V2_VER_MAX == 6   // reduced builds collapse the catalog
     CHECK(strcmp(eraProfileName(p27.era()), "fr022") == 0, "fr022 profile name");
     CHECK(p27.era() != eras::candytron.withHostFpu(HOSTFPU_PC24_NEAREST), "fr022 == candytron");
+    // LFO S&H LCG is its own row: old in fr022, new in candytron/brullwurfel
+    CHECK(p27.era().old(DELTA_LFO_SH_LCG_MSVC), "fr022 LFO S&H LCG should be old");
+    CHECK(!eras::candytron.old(DELTA_LFO_SH_LCG_MSVC), "candytron LFO S&H LCG should be new");
+    CHECK(!eras::brullwurfel.old(DELTA_LFO_SH_LCG_MSVC) && eras::brullwurfel.old(DELTA_NOISE_LCG_MSVC) &&
+          eras::brullwurfel.old(DELTA_OSC_FREQ_CONST), "brullwurfel rows");
+    CHECK(strcmp(eraProfileName(eras::brullwurfel), "brullwurfel") == 0, "brullwurfel profile name");
+    CHECK(strcmp(eraProfileName(eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP)), "brullwurfel") == 0,
+          "brullwurfel profile name ignoring hostFpu");
 #endif
 
     // 10. Channel mod source 0 is the channel's a1gain, not a voice velocity,

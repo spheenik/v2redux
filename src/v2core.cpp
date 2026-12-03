@@ -2355,7 +2355,7 @@ struct V2LFO
 
     case S_H:
       COVER("LFO sample+hold");
-      if (inst->old(DELTA_NOISE_LCG_MSVC))
+      if (inst->old(DELTA_LFO_SH_LCG_MSVC))
       {
         // era <v1: S&H uses the MSVC LCG (214013/2531011) and the low-16-bit
         // value extraction (nseed&0xffff)<<16 (syLFO S&H @0x40aa37), not the
