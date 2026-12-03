@@ -1,13 +1,13 @@
 // mathcheck -- verifies the owned transcendentals (v2math.h) against the
 // genuine x87 kernels at PC=24, the same precision regime the original synths
-// run in (task 1.3 of portable-version-native-player).
+// run in.
 //
 // The x87 REFERENCE code below is test-only (x86 hosts); the portable library
 // itself contains no asm. On non-x86 hosts this test is skipped -- the
 // portable functions are fixed C++, so passing on one host proves the values
 // for all hosts (that's the point of owning them).
 //
-// Pass criteria (design D4): float-bit equality except rounding-tie flips,
+// Pass criteria: float-bit equality except rounding-tie flips,
 // which must be rare (tallied and reported; expected ~0 per millions).
 // fsin comparison is informational only: the hardware fsin is itself
 // CPU-vendor-dependent, so the portable sinf24 is a *reference*, not a clone.

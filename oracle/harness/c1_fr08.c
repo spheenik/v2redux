@@ -5,7 +5,7 @@
 // image is self-contained (synth @0x40axxx, Ronan @0x4093xx, tables @0x45abxx,
 // player globals @0x592xxx, scratch @0x715xxx-0x726xxx all in-image), so no
 // import stubbing is needed. The 3 rdtsc seed sites are patched to a fixed seed
-// for determinism (see fr08-extraction/DELTA.md).
+// for determinism.
 //
 // Build (32-bit, no-pie so 0x400000 is free; the synth sets its own x87 control
 // word -- 24-bit single -- inside synthRender/ProcessMIDI):
@@ -17,7 +17,7 @@
 // Milestone 1 (done): load + patch + OpenV2M + dump the parsed v2m header.
 // Milestone 2 (this): drive the period render path and write the whole song as
 // interleaved stereo f32 (the validate/ toolkit's native format). Entry points
-// recovered from the player glue disassembly (see fr08-extraction/DELTA.md):
+// recovered from the player glue disassembly:
 //   PlayV2M     @0x409b10  ()                    -- stop + Reset + playing=1
 //   RenderProxy @0x40990e  (f32 *buf, u32 n)     -- stdcall ret 8; the dsound
 //     fill routine: renders n stereo f32 frames via synthRender(0x40b923),
@@ -37,7 +37,7 @@
 #define ORACLE_IMG_SIZE IMG_SIZE
 #include "../oracle.h"
 
-// Addresses discovered by static analysis (fr08-extraction/DELTA.md):
+// Addresses discovered by static analysis:
 #define VA_V2M_DATA   0x415637u  // the in-image original v0 fr08.v2m
 #define VA_OPEN_V2M   0x4099e3u  // OpenV2M(v2m_ptr) cdecl; player state -> globals
 // rdtsc seed sites (osc-noise / LFO-S&H / dist) -- patch 0f31 -> 31c0 (xor eax,eax)
@@ -58,12 +58,12 @@ static const uint32_t RDTSC_SITES[] = { 0x40a494u, 0x40a93eu, 0x40aa6cu };
 #define VA_G_TPC      0x592e04u  // timediv * 10000
 #define VA_G_MAXTIME  0x592e08u
 #define VA_G_GDNUM    0x592e10u
-// render driver (player glue, see DELTA.md "C1 harness recipe"):
+// render driver (player glue "C1 harness recipe"):
 #define VA_PLAY_V2M   0x409b10u  // PlayV2M(): stop + Reset + playing=1 paused=0
 #define VA_RENDER     0x40990eu  // RenderProxy(f32 *buf, u32 n) stdcall ret 8
 #define VA_F_PLAYING  0x5923b0u  // byte: sequencer running (cleared at song end)
 #define VA_F_PAUSED   0x5923b1u  // byte: 1 = fill zeroes the buffer
-#define SAMPLE_RATE   44100u     // 2000 synth is hardwired 44100 (DELTA.md)
+#define SAMPLE_RATE   44100u     // 2000 synth is hardwired 44100
 #define TAIL_SECONDS  6u         // reverb/delay tail after the last event
 
 // Both targets keep full callee-save discipline (RenderProxy pushes/pops

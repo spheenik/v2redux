@@ -1,6 +1,6 @@
 // portrender -- render a v2m through the v2redux port at a named era profile
 // (or custom delta-override expression), to raw interleaved stereo float32
-// (the lab's .f32 format), for oracle A/B.
+// (raw interleaved float32), for oracle A/B.
 //
 //   portrender <file.v2m> <out.f32> <seconds> [era_spec] [chan_mask_hex]
 //

@@ -10,7 +10,7 @@
 // (f2xm1/fyl2x/fsin/fpatan) at ~64-bit internal precision. Each function here
 // mirrors one asm kernel's ROUNDING STRUCTURE: high-precision (double) core,
 // with explicit float32 roundings exactly where the asm rounds at PC=24.
-// Mirrored kernels (synth.asm:355-408 + the year-2000 binary, see DELTA.md):
+// Mirrored kernels (synth.asm:355-408 + the year-2000 binary):
 //   pow2f    <- asm pow2: fprem | f2xm1 | faddp(24-bit) | fscale(exact)
 //   powf24   <- asm pow:  fyl2x(64-bit) feeding the pow2 tail
 //   oscfreqi <- syOscChgPitch freq tail: fmul fci12 | pow2 | fmul base | fistp
@@ -21,7 +21,7 @@
 // Accuracy: double cores are accurate to ~2^-55 (vs the x87's ~2^-64), so the
 // float32-rounded results match the x87's in all but ties closer than 2^-30
 // ULP -- expected a handful of 1-ULP flips per song, identical on every host,
-// covered by the published epsilon (design D4).
+// covered by the published epsilon.
 //
 // Allowed <math.h> usage (exact / correctly-rounded BY DEFINITION, therefore
 // deterministic everywhere): ldexp(f), frexp, trunc(f), floor(f), fmod(f),

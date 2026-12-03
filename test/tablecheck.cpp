@@ -1,7 +1,6 @@
-// tablecheck -- the "lab-build assert" of task 4.1: verifies the portable
-// loader's transcribed format tables (v2load.h) against the lab's
+// tablecheck -- verifies the portable loader's transcribed format tables (v2load.h) against the original's
 // sounddef.h source-of-truth annotations, replicating sdInit()'s size
-// computation. Read-only include of the lab header; nothing in v2/ changes.
+// computation. Read-only include of the original header.
 //
 // Build/run: a ctest test (tablecheck); exits nonzero on any mismatch.
 
@@ -57,7 +56,7 @@ int main()
           "global default %d (%s): %d != %d",
           i, v2gparms[i].name, v2initglobs[i], kGlobalDefaults[i]);
 
-  // per-version sizes, recomputed sdInit-style from the lab annotations
+  // per-version sizes, recomputed sdInit-style from the original annotations
   for (int v = 0; v <= kMaxFormatVer; v++)
   {
     int vs = 0, gs = 0;

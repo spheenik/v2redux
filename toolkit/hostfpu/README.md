@@ -1,22 +1,23 @@
-# Host-FPU ground-truth tools
+# toolkit: host-FPU tables
 
-How `src/v2hostfpu_tables.h` is produced. Each demo image's OWN set routines
-(synthInit constants, global syReverbSet / syModDelSet / syCompSet) are called
-in-process under chosen host x87 control words over the full integer parameter
-range; the outputs are dumped as hex float bits / ints.
+`toolkit/gen_hostfpu_tables.py` writes `src/v2hostfpu_tables.h`, the tables behind
+`Era::withHostFpu` ([why](../../docs/ACCURACY.md#host-control-word)). They come
+from the demos themselves: each demo image's own set routines (synthInit
+constants, `syReverbSet`, `syModDelSet`, `syCompSet`) are called in-process under
+a chosen host x87 control word over the full integer parameter range, and the
+results are dumped.
 
-- `gt.c`      -- 32-bit harness (maps the image, calls the image's set code per CW)
-- `build.sh`  -- `./build.sh <candytron|kkrieger|fr014|flybye|fr019|fr08>` -> `gt_<name>`
-                 (per-image VAs/flags; needs `gcc -m32`; `oracle.h` is taken from the
-                 repo's `oracle/` dir; env var `V2_ORACLE_TOOLKIT` overrides)
-- `analyze.py`-- turns the raw `gt_<name>` output into `tbl_<name>.json`
-                 (tables, multi-input deps, outvol3d, validation, init, cpu)
+- `gt.c`: 32-bit harness; maps the image and calls its set code per control word.
+- `build.sh <candytron|kkrieger|12dolls|fr014|flybye|fr019|fr08>`: builds
+  `gt_<name>` with that image's addresses. Needs `gcc -m32`; takes `oracle.h`
+  from `oracle/` (override with `V2_ORACLE_TOOLKIT`).
+- `analyze.py`: turns the `gt_<name>` output into `tbl_<name>.json`.
 
-Needs the gitignored period images (`fidelity/images/*.bin`; see
-`fidelity/README.md`). Then regenerate the header:
+The images come from `oracle/images.sh` (`fidelity/images/*.bin`). Then:
 
     python3 toolkit/gen_hostfpu_tables.py tbl_candytron.json tbl_kkrieger.json \
-        tbl_fr014.json tbl_flybye.json
+        tbl_fr014.json tbl_flybye.json tbl_12dolls.json
 
-Findings: CW 0x143f (PC24 round-down) = candytron + kkrieger; CW 0x1e3f
-(PC53 chop) = fr014 + flybye; fr08 / fr019 = 0x007f (PC24 nearest, no table).
+Control words: 0x143f (PC24, round down) candytron and kkrieger; 0x1e3f (PC53,
+chop) fr014 and flybye; 0x027f (PC53, nearest) 12dolls. fr08 and fr019 use 0x007f
+(PC24, nearest), which needs no table.

@@ -11,7 +11,7 @@
 // brullwurfel is SINGLE-INSTANCE: the SYN state lives at a fixed .bss base
 // (0x55eeb9), so no `this` block is allocated -- the synth API funcs use baked
 // global addresses. Calling conventions read off the unpacked image + the demo's
-// own render call site @0x403288 (see brullwurfel-extraction/NOTES.md):
+// own render call site @0x403288:
 //   synthInit(patchmap, samplerate)  @0x4057b9 ret8   (zeroes SYN.size=0x1e2dac)
 //   synthRender(outbuf, count, 0, 0) @0x40588f ret16  (count nonzero -> render)
 //   synthProcessMIDI(midiptr)        @0x405c6c ret4   (0xfd-terminated buf)

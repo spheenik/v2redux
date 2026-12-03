@@ -166,7 +166,7 @@ void V2MPlayer::Reset()
 		// format version BEFORE synthSetGlobals so the GLOBAL FX set-time DSP
 		// (e.g. the reverb feedback-gain precision) also runs in period mode --
 		// the 2000 Reset @0x40940b sets globals as v0. -1 = unset, leave default.
-		// (fr08-extraction/DELTA.md)
+		//
 		if (!m_era.isAuto())
 			synthSetEra(m_synth, m_era.base, m_era.overridden, m_era.forcedNew);
 		// Auto: the raw player keeps the synth's format-version era; the host
@@ -227,7 +227,7 @@ void V2MPlayer::Tick()
 
 	// dev-only channel solo (V2SEQ_SOLO env; absent from NDEBUG builds): keep
 	// one channel's emitted MIDI, discard the rest -- timing bookkeeping
-	// untouched. The portable port of the lab's CHANSOLO bisection tool.
+	// untouched. The portable port of the original CHANSOLO bisection tool.
 #ifndef NDEBUG
 	static int chansolo = -2;
 	if (chansolo == -2) { const char *e = getenv("V2SEQ_SOLO"); chansolo = e ? atoi(e) : -1; }

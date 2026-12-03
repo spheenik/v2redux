@@ -16,7 +16,7 @@
 // NATIVE BY DESIGN -- never run under Unicorn. The V2 audio path is x87
 // transcendental-heavy (fsin/fpatan/f2xm1); the host hardware x87 reproduces the
 // period Pentium's 80-bit results bit-for-bit (max|d|=0), whereas QEMU/Unicorn
-// rounds the bottom ~11 mantissa bits (libm-at-double). See change design.md (D3).
+// rounds the bottom ~11 mantissa bits (libm-at-double).
 //
 // Build a harness:  gcc -m32 -no-pie -O0 harness.c -o harness
 

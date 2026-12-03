@@ -1,6 +1,6 @@
 // hostfpucheck -- the host x87 setup mode (Era::withHostFpu) applies the
 // traced tables to the GLOBAL FX instances only, and only inside its domain.
-// Includes v2core.cpp directly (like the lab port.cpp) to reach V2Synth's
+// Includes v2core.cpp directly (like the original port.cpp) to reach V2Synth's
 // reverb/delay/compr state; links only ronan.cpp.
 #include "../src/v2core.cpp"
 #include <stdio.h>

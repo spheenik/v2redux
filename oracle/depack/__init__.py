@@ -1,4 +1,4 @@
-"""era-extraction toolkit -- shared offline tooling for the period-binary hunt.
+"""era toolkit: offline depacking, carving and assay of period V2 binaries.
 
 See README.md. Public API:
     packers.detect_packer(data|path) -> 'aplib'|'kkrunchy'|'ruletool'|'none'

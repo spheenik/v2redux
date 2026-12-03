@@ -1,4 +1,4 @@
-// forcecheck -- research-knob verification (task 5.2):
+// forcecheck -- research-knob verification:
 //   1. a v6 file opened with forceBehaviorVersion=0 plays with v0 engine
 //      semantics (output differs from the normal v6 render; deterministic)
 //   2. out-of-range forceBehaviorVersion requests error (UnsupportedVersion)

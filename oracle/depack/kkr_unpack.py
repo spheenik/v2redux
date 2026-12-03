@@ -4,20 +4,19 @@
 The generic `era unpack` kkrunchy route stops at the import-resolution loop
 (LoadLibraryA/GetProcAddress can't resolve with no Windows loader) and dumps the
 image while the code section is still in kkrunchy_k7's split-stream *disasm-filtered*
-form -- opcodes separated from their operands, so nothing disassembles. See NOTES.md.
+form -- opcodes separated from their operands, so nothing disassembles.
 
 kkrunchy_k7's stub order is: stage1 decompress -> resolve imports -> depack2
 (DisUnFilter) -> jump OEP. The un-filter runs AFTER imports. So we STUB the two
 imports (return fake nonzero handles/addresses) -> the import loop completes ->
 depack2 un-filters the .text -> coherent code. We then dump.
 
-This reproduces `unpacked_fixed.bin` (base 0x7c0000). The synth-entry VAs and the
-oracle build live in NOTES.md.
+The image base is 0x7c0000. The synth-entry VAs are in oracle/build.sh.
 
-Per-binary constants below were read from the kkrieger-beta stub (see NOTES.md):
+Per-binary constants below were read from the kkrieger-beta stub:
   IMPORT_LOOP   the import-resolution loop entry (after decompression)
   LOADLIB_SLOT  the [LoadLibraryA, GetProcAddress] IAT slot pair the loop calls
-Reproducible from ~/downloads/kkrieger-beta.zip -> pno0001.exe.
+Input: pno0001.exe from kkrieger-beta.zip (oracle/SOURCES.md).
 """
 import sys, struct, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

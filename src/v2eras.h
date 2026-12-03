@@ -7,27 +7,15 @@
 // oldBehavior(DELTA_X, version).
 //
 // Evidence levels:
-//   PROVEN   -- verified against a period binary. Three anchors now: the fr08
-//               reconstruction proved the v0 side of every row, the 5-song
-//               2004-asm A/B proved the v6 side, and the fr-030 candytron
-//               final binary (2003-08, kkrunchy-unpacked + the byte-identical
-//               genthree/_viruz2a.asm == RG2/ViruzII == RG2/Viewer sources)
-//               proved the v5 state of every row (task 6.0e assay,
-//               v2m/candytron-extraction/NOTES.md).
+//   PROVEN   -- verified against a period binary (addresses in the row).
 //   ANCHORED -- the parameter version tables (sounddef.h) imply the feature's
-//               introduction version (params for it appear there).
-//   ASSUMED  -- documented guess for the remaining v1..v4 gap. Default
-//               policy: flip at v1 unless coupled to an anchored row. When a
-//               mid-era binary is analyzed (the follow-up research track),
-//               these become data edits here -- never engine redesigns.
+//               introduction version.
+//   ASSUMED  -- no binary pins the flip; the value is a proxy, listed in the
+//               threshold notes below.
 //
-// The full v0-side characterization lives in v2m/fr08-extraction/DELTA.md;
-// row comments cite it. THIS FILE is the living threshold ledger.
-//
-// NOTE some rows need no engine gate because the loader's canonical defaults
-// already make the modern code an exact no-op for old files (marked
-// "default-handled"). They are still listed: the ledger must be complete, and
-// future evidence may prove a default NOT exactly null on some path.
+// Some rows need no engine gate because the loader's canonical defaults make
+// the modern code an exact no-op for old files ("default-handled"). They stay
+// listed so the ledger is complete.
 
 #ifndef V2ERAS_H_
 #define V2ERAS_H_
@@ -87,106 +75,50 @@ enum V2Delta {
                            // (SYNC_FULL collapses to SYNC_OSC; noise/LFO/
                            // filter state RESUMES on re-trigger)
   DELTA_RVB_E_FULLPREC,    // reverb set: e = sqr(64/(revtime+1)) with the
-                           // quotient kept full-precision through the square
-                           // (the 2000 set path ran at x87 PC=64) and no
-                           // SRfclinfreq factor (2004 SR-flexibility, =1.0
-                           // at 44100)
-                           // NOTE (host-FPU tracing): the full-precision `e`
-                           // matched the oracle harness's x87 DEFAULT CW
-                           // (PC64), but the real demo hosts (traced) ran
-                           // PC24 nearest/down or PC53 chop. The row is KEPT
-                           // for default mode (project-owner ruling: untraced
-                           // songs keep today's math); an Era::hostFpu mode
-                           // overrides it (see HostFpu).
+                           // quotient kept at full precision through the square
+                           // and no SRfclinfreq factor (2004: SR flexibility,
+                           // 1.0 at 44100). The demo hosts ran PC24 or PC53,
+                           // so an Era::hostFpu mode overrides this row.
   // --- feature-introduction deltas (anchored by the param tables) ----------
   DELTA_NO_COMP_BOOST,     // channel dcf1/comp/boost/dcf2 + global sum comp
                            // absent (no code in the v0 binary)
   DELTA_NO_AUX_BUSSES,     // AuxA/B busses absent (default-handled: rcv/send
-                           // gains canonicalize to 0; lab port verified
-                           // bit-exact without an explicit gate)
+                           // gains canonicalize to 0)
   DELTA_NO_RVB_LOWCUT,     // reverb low-cut stage absent (ENGINE-GATED, not
                            // default-handled: the canonical global defaults
                            // give pre-v4 files a NONZERO lowcut param, so the
-                           // 2004 hpf stage would be a real extra filter --
-                           // proven by fr08's reverb tail, DELTA.md)
-  DELTA_CC6_HICUT,         // "FAKE 2: Lowcut!" -- a ch15(speech)-only control
-                           // hack: MIDI CC6 on channel 15 ALSO sets the master
-                           // high-cut freq hcfreq = sqr((val+1)/128), on top of
-                           // storing the controller. PROVEN present at v0 (fr08
-                           // ProcessControlChange @0x40bded) AND v5 (candytron/
-                           // RG2 _viruz2a.asm ".FAKE 2 : Lowcut!"); REMOVED in
-                           // 2004 (synth.asm just stores the CC). Drives the
-                           // whole-mix master EQ in josie (ch15 sweeps CC6).
-  DELTA_RDTSC_SEED,        // osc-noise + LFO-S&H seed from rdtsc (== 0 under the
-                           // deterministic pinned-rdtsc convention) -- NOT the
-                           // 2004 fixed osc-seed table {0xdeadbeef,0xbaadf00d,
-                           // 0xd3adc0de} / libc-rand LFO sequence. PROVEN old at
-                           // v0 (fr08 syOscInit/syLFOInit rdtsc @0x40a..) AND v5
-                           // (candytron syOscInit @0x41dc99 + syLFOInit rdtsc);
-                           // the fixed table is a v6 addition (oscseeds in
-                           // synth.asm _OSC_). Decoupled from DELTA_NOISE_LCG_MSVC
-                           // (which only picks the LCG constants): at v5 the LCG
-                           // is modern but the SEED is still rdtsc->0.
+                           // 2004 hpf stage would be a real extra filter)
+  DELTA_CC6_HICUT,         // MIDI CC6 on channel 15 also sets the master high-cut
+                           // hcfreq = sqr((val+1)/128). Present at v0 (fr08
+                           // ProcessControlChange @0x40bded) and v5 (candytron
+                           // ".FAKE 2 : Lowcut!"); removed in the 2004 asm.
+  DELTA_RDTSC_SEED,        // osc-noise and LFO-S&H seed from rdtsc (0 under the
+                           // pinned-rdtsc convention); 2004: fixed seed table
+                           // {0xdeadbeef,0xbaadf00d,0xd3adc0de}. Old at v0 (fr08
+                           // syOscInit/syLFOInit) and v5 (candytron syOscInit
+                           // @0x41dc99). Independent of DELTA_NOISE_LCG_MSVC.
   DELTA_NO_FM_OSC,         // osc mode 5 (FM sine) absent: the 2000 oscjtab
-                           // (@0x40a565 in the fr08 image) maps modes 5/6/7
-                           // to OFF -- no FM renderer exists in that binary.
-                           // Present by v5 (candytron .mode4). Coupled to
-                           // DELTA_NATIVE_FSIN for the implementation choice
-                           // once present (see v2core renderFMSin_v5).
+                           // (fr08 image @0x40a565) maps modes 5/6/7 to OFF.
   DELTA_NO_CHAN_DCF,       // channel dcf1/dcf2 DC filters absent: the v5
-                           // syChanProcess (genthree _viruz2a.asm == candytron
-                           // binary) is comp -> boost -> dist/chorus -> sends,
-                           // with NO DC filter stage; the dcf1 (pre-comp) and
-                           // dcf2 (post-dist) one-poles are 2004 additions.
-                           // Previously mis-bundled into DELTA_NO_COMP_BOOST
-                           // (whose v1 param anchor only covers comp/boost).
-                           // Root cause of the josie whole-mix DC-decay
-                           // residual (every channel, 2nd sample of first
-                           // note).
-  DELTA_POLY_16,           // voice pool is 16, not bigger. The pool size is
-                           // the first VALUE-typed era difference (16/32/64
-                           // across builds), expressed as two composed bool
-                           // rows -- see voicePoolSize() below. When a dense
-                           // song saturates the period pool, the old engine
-                           // STEALS the oldest gate-off voice where a bigger
-                           // pool opens a fresh one: allocation choices (and
-                           // thus steal-cut release tails + reused-voice
-                           // state) diverge. Root cause of the flybye 66.42s
-                           // divergence (first >16-voice moment of the song;
-                           // alloc trace: 2001 steals slot 10, the 64-voice
-                           // port opened voice 16).
-  DELTA_POLY_32,           // voice pool is 32, not 64. Both v5 binaries agree
-                           // (unlike the osc trio) so the format proxy is
-                           // clean at this flip; 64 is the 2004 value.
-  DELTA_CHANMOD_NO_VOICE_SRC, // the CHANNEL mod matrix applies ONLY sources < 8
-                           // -- velocity (0) + ctl1..7 (1..7). Sources >= 8
-                           // (aenv/env2, lfo1/lfo2, note) are voice-PRIVATE and
-                           // have no channel-level meaning, so the old store
-                           // skips them for channel params. PROVEN old at v3
-                           // (fr014 syChanSet @0x40fe39 `cmp al,8; jae`) AND v4
-                           // (fr019 @0x429900, same `cmp al,8; jae` after the
-                           // dest-range cmp al,0x39/0x52). The modern-core store
-                           // (v5 brullwurfel: no such range/source check) applies
-                           // ALL sources -- proven by the bit-exact v5/v6 corpus
-                           // (pzero/zeitmaschine/debris/kkrieger6 carry source>=8
-                           // channel mods and only stay bit-exact if applied).
-                           // Build-date proxy at v5 like the osc/player rows
-                           // (early-v5 old-core fr-022 would still skip). Root
-                           // cause of the fr-014 v3 ch8 ~5x divergence: aenv ->
-                           // comp.outgain pushed makeup 98->128 (3.7x extra) plus
-                           // lfo1 -> chorus.amount, both wrongly applied.
+                           // syChanProcess is comp -> boost -> dist/chorus ->
+                           // sends with no DC filter stage.
+  DELTA_POLY_16,           // voice pool is 16, not bigger. With DELTA_POLY_32
+                           // this gives the pool size 16/32/64 (voicePoolSize()).
+                           // A dense song saturating the period pool makes the
+                           // old engine steal the oldest gate-off voice where a
+                           // bigger pool opens a fresh one.
+  DELTA_POLY_32,           // voice pool is 32, not 64 (the 2004 value).
+  DELTA_CHANMOD_NO_VOICE_SRC, // the channel mod matrix applies only sources < 8
+                           // (velocity, ctl1..7); voice-private sources >= 8
+                           // (aenv/env2, lfo, note) are skipped. Old through v5:
+                           // fr014 syChanSet @0x40fe39, fr019 @0x429900,
+                           // candytron @0x41f741, kkrieger @0x449d8b, all
+                           // `cmp al,8; jae`. The 2004 asm applies all sources.
 
-  DELTA_NO_RONAN_CHANNEL,  // the render-time channel-15 -> Ronan (speech
-                           // vocal-tract) routing. OLD (early eras): ch15 is an
-                           // ordinary music channel, never passed through Ronan.
-                           // The year-2000 fr08 core (v0) inits Ronan but its
-                           // render makes NO ronan calls (C1 harness), and a
-                           // Ronan-OFF build is bit-exact to the C1 oracle --
-                           // fr08's ch15 carries music (an F3 layer entering at
-                           // 1:58) that the unconditional routing silenced by
-                           // running it through the idle vocal tract. NEW (v5+):
-                           // ch15 -> ronanCBProcess, so candytron/kkrieger
-                           // speech articulates.
+  DELTA_NO_RONAN_CHANNEL,  // the channel-15 -> Ronan (speech vocal tract)
+                           // routing. Old: ch15 is an ordinary music channel;
+                           // the fr08 core inits Ronan but its render makes no
+                           // Ronan calls. New (v5): ch15 -> ronanCBProcess.
 
   DELTA_SVF_NO_DCO_UNDO,   // SVF 2x-oversampled step adds fcdcoffset to input
                            // but omits the `- fcdcoffset` undo on `l` in step 1.
@@ -220,99 +152,44 @@ struct V2DeltaRow {
 
 // The ledger. Order must match the V2Delta enum.
 //
-// Threshold rationale:
-//  - flipsAt 2 + ANCHORED on env/frame rows: kb's own transEnv conversion
-//    (v2mconv.cpp:243, disabled) remaps envelopes exactly at the <v2 -> v2
-//    boundary, and the frame-size halving is the structural root of that
-//    remap (DELTA.md "control-frame size" section). The lab's eraEnvOld()
-//    (srcVersion < 2) encoded the same judgment. The candytron binary (v5)
-//    has the modern side of both (attackmul -0.09375 @0x41dbd4, frame 128)
-//    -- consistent.
-//  - flipsAt 1 + ANCHORED on comp/boost: their parameters appear at format
-//    v1 (sounddef.h: +10 patch/+9 global params), and the v0 binary has no
-//    code for them. Present in the v5 binary -- consistent.
-//  - flipsAt 4 + ANCHORED on reverb low-cut: its global param appears at v4.
-//    Present in the v5 binary (syReverbSet lowcut + hpf stage) -- consistent.
-//  - flipsAt 6 + PROVEN (the 6.0e candytron assay): these rows still show
-//    the OLD behavior in the v5 binary and the new one in the 2004 asm, so
-//    the flip is pinned at exactly v6. Citations are genthree/_viruz2a.asm
-//    (== the shipped binary, 6 signatures spot-verified in the unpacked
-//    image) vs v2/synth.asm.
-//  - OSC_BOXFILTER is PINNED at flipsAt 3 + PROVEN (the fr-019 v4 render oracle,
-//    2026-06-08). It is NOT a build-date row: the tri/saw/pulse box->analytic-OSM
-//    rewrite landed at the v1->v3 format step, far earlier than the LCG/freq
-//    build-date flip it was wrongly bundled with. PROVEN both sides: flybye (v1)
-//    renders the 4x box (`mov cl,4; fldz` @0x40e70a, whole-song bit-exact incl
-//    its pulse ch7); fr014 (v3) + fr019 (v4) render the analytic OSM (utof23+
-//    fdiv; pulse @0x40e6cf/0x428111, tri/saw @0x40e595/0x427fd9), byte-identical
-//    to each other. Once v3/v4 use the OSM the box-vs-OSM divergence is GONE
-//    (ch3 pulse corr -1.0->1.0 max|d|=0). NOTE the OSM at v3/v4 still advances the
-//    phase at freq<<2 (fr019 `shl esi,2`) because FREQ_CONST is still old there:
-//    renderTriSaw/renderPulse scale freq by 4 when old(FREQ_CONST), like
-//    renderSin_v0. v2 has no binary -> assumed box like its v1 neighbor.
-//    The same freq<<2 (v4 only, gated old(FREQ_CONST)) applies to the v4 FM
-//    carrier (renderFMSin_v5, fr019 0x4282a7). The FM modulation depth is 4.0
-//    in both integer-scheme builds, v4 and v5 (fr019 0x427e7c, candytron
-//    0x41dbd0), and is not gated. fr019 is bit-exact to 392 s (see
-//    docs/ACCURACY.md, "fr019 denormal tail").
-//  - flipsAt 5 + ASSUMED on the osc-core PAIR (NOISE_LCG_MSVC, OSC_FREQ_CONST):
-//    these were WRONGLY flipsAt 1. The fr-013 flybye binary
-//    (format v1, plays tpinv2.v2m) PROVES them OLD at v1 -- its synth has the
-//    MSVC LCG (214013/2531011 @0x40e7dc) + the baked oscfreq 3185015.0
-//    @0x40e5c0 and NO modern LCG anywhere. So v1 is OLD, not NEW.
-//    (fr014/fr019 at v3/v4 CONFIRM these stay OLD: fr014 ch8 noise is bit-exact
-//    with renderNoise_v0, and the fr014 sine still advances freq<<2 @0x40e7a4 --
-//    so only BOXFILTER moved off the proxy, not the LCG/freq pair.)
-//    But these do NOT flip at a format boundary: the fr-022 ein.schlag binary
-//    embeds a v5 song yet its synth is ALSO old-core (MSVC LCG @0x40da0a,
-//    baked 3185015 @0x40d668, no modern LCG) -- while candytron, ALSO v5,
-//    is modern-core (LCG 0xbb38435 @0x41dff5, runtime fcoscbase). Two v5
-//    binaries, opposite cores: the flip is on the engine BUILD-DATE timeline
-//    (between ms2002 fr-022 and Aug-2003 candytron), and format v5 straddles
-//    it. flipsAt 5 is the best format-version PROXY: OLD for v0..v4 (proven
-//    OLD through early-v5, so the earlier formats are old too) and NEW for
-//    v5..v6 -- which keeps the late-v5 oracle corpus (josie/kkrieger6, both
-//    Aug-2003+/modern-core) bit-exact, exactly as flipsAt 1 did (v5 is NEW
-//    under both). The ONE unrepresentable case is an early-v5 old-core file
-//    like fr-022 itself: a format-version model cannot render it correctly.
-//    Stays ASSUMED because the value is a proxy, not a real format threshold.
-//  - flipsAt 5 + ASSUMED on the player/render rows (PGMCHANGE_V0,
-//    TICK_BEFORE_SET, SUBFRAME_RENDER, RVB_E_FULLPREC): also WRONGLY flipsAt 1.
-//    Disassembled in flybye (v1) -- its player/render code is byte-for-byte
-//    structurally identical to fr08 (v0), so all four are OLD at v1
-//    (flybye-extraction/NOTES.md "disassembly" section):
-//      * PGMCHANGE_V0   : handler @0x410455 == fr08 @0x40be15 -- no same-prog
-//                         early-out + writes ctl7=127 (f3aab07faa @0x410482).
-//      * SUBFRAME_RENDER+TICK_BEFORE_SET: render driver @0x40ff83 == fr08
-//                         @0x40b95c -- min(todo,framectr) sub-frame chunks +
-//                         control TICK at the chunk's trailing edge.
-//      * RVB_E_FULLPREC : syReverbSet @0x40f89e == fr08 @0x40b2d0 -- e =
-//                         sqr(64/(t+1)), NO SRfclinfreq factor, no PC change.
-//    Threshold like the trio: three of the four (TICK/SUBFRAME/RVB_E) are STILL
-//    old in early-v5 fr-022 (render driver @0x40f2ae; reverb has no SRfclinfreq
-//    @0x40ec88) and only flip in late-v5 candytron (reverb SRfclinfreq fmul
-//    @0x41f27d) -- the same BUILD-DATE flip as the trio, so flipsAt 5 is the
-//    proxy and early-v5 fr-022 is the unrepresentable case. TICK_BEFORE_SET,
-//    SUBFRAME_RENDER, RVB_E_FULLPREC stay flipsAt-5 proxies; the 2026-06-07
-//    era-gap sweep CONFIRMED them (old-core through fr-027 v5 2002-07, new at
-//    fr-028 brullwurfel 2002-09 -- so fr-027 joins fr-022 as an early-v5
-//    old-core unrepresentable case).
-//    PGMCHANGE_V0 is NO LONGER in this group: the sweep PINNED it at v4 (v3
-//    fr014/fr-022party OLD with ctl7=127, v4 fr019 NEW with the same-program
-//    early-out) -> now flipsAt 4 EV_PROVEN, both sides at the one MS2002 party.
-//    These keep v5 NEW, so the oracle corpus is unchanged (check.py 3/3 (genuine-only)).
-//    Override with Player::open(..., forceBehaviorVersion) when researching.
-//  - era-gap sweep (2026-06-07, v2m/era-gap-sweep + brullwurfel-extraction):
-//    PINNED two more rows that had no period binary before. NO_FM_OSC: oscjtab
-//    mode5 = OFF at v0/v3, fsin FM renderer at v4 (fr019 @0x4282a1) -> flipsAt 4
-//    EV_PROVEN (was the last flipsAt-1 ASSUMED). POLY_16: pool 32 PROVEN at v3
-//    (fr014 @0x410030), not just early-v5 -> tightened from the flipsAt-5 proxy
-//    to flipsAt 3 (the 16->32 growth is v2 or v3; no v2 binary exists, so the
-//    exact flip keeps a 1-version gap and the row stays ASSUMED). The brullwurfel
-//    (fr-028, 2002-09) v5 oracle re-confirmed the whole v5 row set.
-//
-// No EV_ASSUMED row remains at flipsAt 1: every v1..v4 row is now either
-// PROVEN/ANCHORED or a documented flipsAt-5 build-date proxy.
+// Threshold notes:
+//  - ENV_CURVES, FRAME256 (flipsAt 2, ANCHORED): the envelope remap happens at
+//    the v1 -> v2 boundary and the frame-size halving is its structural root.
+//    candytron (v5) has the modern side of both (attackmul -0.09375 @0x41dbd4,
+//    frame 128).
+//  - NO_COMP_BOOST (1) and NO_RVB_LOWCUT (4), ANCHORED: the parameters appear at
+//    format v1 and v4 (sounddef.h); candytron has the code.
+//  - Rows at 6, PROVEN: the v5 binary (candytron, and the byte-identical
+//    genthree/_viruz2a.asm) still shows the old behavior, the 2004 synth.asm the
+//    new one.
+//  - OSC_BOXFILTER (3, PROVEN): flybye (v1) renders the 4x box (`mov cl,4; fldz`
+//    @0x40e70a); fr014 (v3) and fr019 (v4) render the analytic OSM (utof23+fdiv;
+//    pulse @0x40e6cf/0x428111, tri/saw @0x40e595/0x427fd9). The OSM at v3/v4
+//    still advances the phase at freq<<2 (fr019 `shl esi,2`) because
+//    FREQ_CONST is still old there, so renderTriSaw/renderPulse scale freq by 4
+//    when old(FREQ_CONST), like renderSin_v0. The v4 FM carrier does the same
+//    (fr019 @0x4282a7). FM modulation depth is 4.0 in v4 and v5 (fr019
+//    @0x427e7c, candytron @0x41dbd0). v2 has no binary: assumed box.
+//  - NOISE_LCG_MSVC, OSC_FREQ_CONST, TICK_BEFORE_SET, SUBFRAME_RENDER,
+//    RVB_E_FULLPREC (5, ASSUMED): these follow the engine build date, not the
+//    format version. Old in flybye (v1: MSVC LCG @0x40e7dc, baked 3185015.0
+//    @0x40e5c0, render driver @0x40ff83, syReverbSet @0x40f89e) and in the
+//    early v5 builds fr-022 (LCG @0x40da0a, render driver @0x40f2ae) and
+//    fr-027. LCG and FREQ_CONST are also old in fr014 (v3; sine advances freq<<2
+//    @0x40e7a4) and fr019 (v4). New in brullwurfel (fr-028, 2002-09) and
+//    candytron (LCG 0xbb38435 @0x41dff5, SRfclinfreq @0x41f27d). Format v5
+//    straddles the flip; flipsAt 5 is the proxy, and early-v5 old-core files
+//    (fr022_final, fr027) cannot be rendered correctly by a format-version model.
+//  - PGMCHANGE_V0 (4, PROVEN): v3 clears ctl7 to 127 (fr014 @0x41045d,
+//    fr-022 party @0x41019d), v4 has the same-program early-out (fr019 @0x429f00).
+//  - NO_FM_OSC (4, PROVEN): oscjtab mode 5 is OFF at v0 and v3, the fsin FM
+//    renderer at v4 (fr019 @0x4282a1).
+//  - POLY_16 (3, ASSUMED): pool 16 at v0 (fr08 @0x40b9e4) and v1 (flybye
+//    @0x41000b); pool 32 at v3 (fr014 @0x410030). No v2 binary exists.
+//  - NO_RONAN_CHANNEL (5, ASSUMED): absent at v0 (fr08 renders bit-exact with
+//    Ronan off), present at v5 (candytron speech). No v1-v4 song uses ch15
+//    speech.
+//  Player::open(..., forceBehaviorVersion) overrides the version for research.
 inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
   /* DELTA_ENV_CURVES         */ { 2, EV_ANCHORED },
   /* DELTA_FRAME256           */ { 2, EV_ANCHORED },
@@ -329,27 +206,24 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // NOISE_LCG/FREQ_CONST (those
                                                      // stay old at v3). v2 gap: no
                                                      // binary, box like its v1 neighbor.
-  /* DELTA_NOISE_LCG_MSVC     */ { 5, EV_ASSUMED  }, // build-date flip, see below
+  /* DELTA_NOISE_LCG_MSVC     */ { 5, EV_ASSUMED  }, // build-date flip, see threshold notes
   /* DELTA_NATIVE_FSIN        */ { 6, EV_PROVEN   }, // v5 osc/LFO/FM = native
                                                      // fsin (binary @0x41dfc3/
                                                      // 0x41e43b/0x41e094)
   /* DELTA_NATIVE_FPATAN      */ { 6, EV_PROVEN   }, // v5 overdrive render =
                                                      // native fpatan @0x41e60b
-  /* DELTA_OSC_FREQ_CONST     */ { 5, EV_ASSUMED  }, // build-date flip, see below
+  /* DELTA_OSC_FREQ_CONST     */ { 5, EV_ASSUMED  }, // build-date flip, see threshold notes
   /* DELTA_NO_DCOFFSET        */ { 6, EV_PROVEN   }, // no 2^-18 constant in the
                                                      // whole v5 image/source
   /* DELTA_CRUSHER_SPLIT_GAIN1*/ { 6, EV_PROVEN   }, // v5 render = two muls
                                                      // @0x41e665; set unfolded
-  /* DELTA_PGMCHANGE_V0       */ { 4, EV_PROVEN   }, // PINNED v4 (era-gap sweep):
-                                                     // v3 OLD ctl7=127 (fr014
-                                                     // @0x41045d, fr-022party
-                                                     // @0x41019d), v4 NEW no-
-                                                     // ctl7 same-prog early-out
-                                                     // (fr019 @0x429f00). Both
-                                                     // sides proven at the one
-                                                     // MS2002 party.
-  /* DELTA_TICK_BEFORE_SET    */ { 5, EV_ASSUMED  }, // flybye disasm, see below
-  /* DELTA_SUBFRAME_RENDER    */ { 5, EV_ASSUMED  }, // flybye disasm, see below
+  /* DELTA_PGMCHANGE_V0       */ { 4, EV_PROVEN   }, // v3 sets ctl7=127 (fr014
+                                                     // @0x41045d, fr-022 party
+                                                     // @0x41019d); v4 has the
+                                                     // same-program early-out
+                                                     // (fr019 @0x429f00)
+  /* DELTA_TICK_BEFORE_SET    */ { 5, EV_ASSUMED  }, // flybye @0x40ff83, see threshold notes
+  /* DELTA_SUBFRAME_RENDER    */ { 5, EV_ASSUMED  }, // flybye @0x40ff83, see threshold notes
   /* DELTA_NO_VOICE_DCF       */ { 6, EV_PROVEN   }, // no DCF code in v5 at all
   /* DELTA_NO_MASTER_DCF      */ { 6, EV_PROVEN   }, // v5 master: moddel -> EQ
                                                      // -> comp, no DCF stage
@@ -358,70 +232,41 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
   /* DELTA_KEYSYNC_OSC_ONLY   */ { 6, EV_PROVEN   }, // v5 noteOn: oks!=0 only
                                                      // zeros osc counters, no
                                                      // HARDSYNC path
-  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_ASSUMED  }, // flybye disasm, see below; v5
-                                                     // set at PC=24
+  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_ASSUMED  }, // flybye @0x40f89e, see
+                                                     // threshold notes
   /* DELTA_NO_COMP_BOOST      */ { 1, EV_ANCHORED },
-  /* DELTA_NO_AUX_BUSSES      */ { 6, EV_PROVEN   }, // was ANCHORED; v5 osc
-                                                     // jtab modes 6/7 = off, no
-                                                     // aux bus code
+  /* DELTA_NO_AUX_BUSSES      */ { 6, EV_PROVEN   }, // v5 osc jtab modes 6/7 =
+                                                     // off, no aux bus code
   /* DELTA_NO_RVB_LOWCUT      */ { 4, EV_ANCHORED },
   /* DELTA_CC6_HICUT          */ { 6, EV_PROVEN   }, // v0 & v5 ch15-CC6 -> master
                                                      // hicut; 2004 dropped it
   /* DELTA_RDTSC_SEED         */ { 6, EV_PROVEN   }, // v0 & v5 rdtsc(->0); the
                                                      // fixed seed table is v6
-  /* DELTA_NO_FM_OSC          */ { 4, EV_PROVEN   }, // PINNED v4 (era-gap sweep):
-                                                     // oscjtab mode5 = OFF at
-                                                     // v0/v3 (fr08, fr014, fr-
-                                                     // 022party), = fsin FM
-                                                     // renderer at v4 (fr019
-                                                     // @0x4282a1). Monotonic
-                                                     // (off thru v3) => flybye
-                                                     // v1 also no-FM, consistent
-                                                     // with its bit-exact oracle
+  /* DELTA_NO_FM_OSC          */ { 4, EV_PROVEN   }, // oscjtab mode 5 = OFF at
+                                                     // v0/v3 (fr08, fr014, fr-022
+                                                     // party), fsin FM renderer
+                                                     // at v4 (fr019 @0x4282a1)
   /* DELTA_NO_CHAN_DCF        */ { 6, EV_PROVEN   }, // v5 syChanProcess has no
-                                                     // DC filters (source ==
-                                                     // binary); dcf1/dcf2 are
-                                                     // 2004/v6 additions
-  /* DELTA_POLY_16            */ { 3, EV_ASSUMED  }, // pool 16 PROVEN at v0
-                                                     // (fr08 @0x40b9e4) + v1
-                                                     // (flybye @0x41000b, steal
-                                                     // @0x410393); pool 32
-                                                     // PROVEN at v3 (fr014
-                                                     // @0x410030, era-gap sweep)
-                                                     // -- much earlier than the
-                                                     // old flipsAt-5 proxy. Flip
-                                                     // is v2 or v3 (no v2 binary
-                                                     // exists); set to 3, v2
-                                                     // unobserved. Stays ASSUMED
-                                                     // for that 1-version gap.
-  /* DELTA_POLY_32            */ { 6, EV_PROVEN   }, // pool 32 at BOTH v5
-                                                     // binaries (fr-022 cmp
-                                                     // dl,0x20 @0x40f322,
-                                                     // candytron @0x41f96a);
+                                                     // DC filters
+  /* DELTA_POLY_16            */ { 3, EV_ASSUMED  }, // pool 16 at v0 (fr08
+                                                     // @0x40b9e4) and v1 (flybye
+                                                     // @0x41000b); 32 at v3
+                                                     // (fr014 @0x410030); v2
+                                                     // unobserved
+  /* DELTA_POLY_32            */ { 6, EV_PROVEN   }, // pool 32 in fr-022
+                                                     // (cmp dl,0x20 @0x40f322)
+                                                     // and candytron @0x41f96a;
                                                      // 64 in the 2004 asm
-                                                     // (%define POLY 64)
-  /* DELTA_CHANMOD_NO_VOICE_SRC */ { 6, EV_PROVEN }, // PROVEN old through v5:
-                                                     // v3 fr014, v4 fr019, v5
-                                                     // candytron (@0x41f741),
-                                                     // kkrieger (@0x449d8b),
-                                                     // 12 dolls (@0x404192)
-                                                     // ALL skip src>=8 in
-                                                     // storeChanValues (`cmp
-                                                     // al,8; jae .next_mod`).
-                                                     // v6 (both hybrids and
-                                                     // release2004) added the
-                                                     // voice-private handler.
-  /* DELTA_NO_RONAN_CHANNEL   */ { 5, EV_ASSUMED }, // v0 PROVEN: NO ch15->Ronan
-                                                     // routing (fr08 C1 oracle
-                                                     // bit-exact with Ronan off;
-                                                     // the 2000 render makes no
-                                                     // ronan calls). v5 PROVEN:
-                                                     // routing present (candytron
-                                                     // speech needs it). The flip
-                                                     // in the v1..v4 gap is
-                                                     // unobserved (no v1-v4 song
-                                                     // uses ch15 speech) -> proxy
-                                                     // at 5, ASSUMED.
+  /* DELTA_CHANMOD_NO_VOICE_SRC */ { 6, EV_PROVEN }, // skipped through v5: fr014
+                                                     // @0x40fe39, fr019
+                                                     // @0x429900, candytron
+                                                     // @0x41f741, kkrieger
+                                                     // @0x449d8b, 12dolls
+                                                     // @0x404192 (`cmp al,8;
+                                                     // jae`); applied in v6
+  /* DELTA_NO_RONAN_CHANNEL   */ { 5, EV_ASSUMED }, // absent at v0 (fr08), present
+                                                     // at v5 (candytron); v1-v4
+                                                     // unobserved
   /* DELTA_SVF_NO_DCO_UNDO    */ { 6, EV_PROVEN  }, // v6 hybrid SVF omits the
                                                      // `- fcdcoffset` undo on l;
                                                      // release2004 added it.
@@ -481,17 +326,12 @@ static_assert(kDeltas[DELTA_POLY_16].flipsAt <= kDeltas[DELTA_POLY_32].flipsAt,
 // shift by two octaves in the gap. Future evidence must move them together
 // (or decouple them with code, not just data).
 //
-// NOTE the sine EVALUATION is decoupled from this convention since the 6.0e
-// assay: candytron (v5) evaluates the sine with native fsin (DELTA_NATIVE_FSIN
-// old until v6) but advances 1x on the runtime freq. v2core's renderSin_v0
-// therefore derives its step from DELTA_OSC_FREQ_CONST, not from the fsin row.
-//
-// The sine freq-ADVANCE (FREQ_CONST) is ALSO decoupled from the tri/saw/pulse
-// box->OSM rewrite (BOXFILTER): the fr014 (v3) oracle disasm shows the analytic
-// OSM tri/saw/pulse renderers (BOXFILTER already NEW at v3) ALONGSIDE a sine
-// that still advances freq<<2 with native fsin (FREQ_CONST still OLD at v3,
-// @0x40e7a4 `shl edx,2`). So BOXFILTER flips at v3 while FREQ_CONST stays on the
-// build-date proxy (flipsAt 5). They are no longer one convention.
+// The sine evaluation is decoupled from this convention: candytron (v5)
+// evaluates the sine with native fsin (DELTA_NATIVE_FSIN, old until v6) but
+// advances 1x on the runtime freq, so renderSin_v0 derives its step from
+// DELTA_OSC_FREQ_CONST. BOXFILTER is decoupled too: fr014 (v3) has the analytic
+// OSM tri/saw/pulse renderers next to a sine that still advances freq<<2
+// (@0x40e7a4 `shl edx,2`), so BOXFILTER flips at v3 and FREQ_CONST at 5.
 
 #if V2_VER_MIN == 0 && V2_VER_MAX == 6
 // ledger sanity for the default full-range build. These probe oldBehavior at
@@ -509,7 +349,7 @@ static_assert(oldBehavior(DELTA_NO_AUX_BUSSES, 5), "aux busses are v6");
 static_assert(!oldBehavior(DELTA_NO_AUX_BUSSES, 6), "v6 has aux busses");
 static_assert(!oldBehavior(DELTA_CRUSHER_SPLIT_GAIN1, 6), "v6 folds gain1");
 static_assert(oldBehavior(DELTA_CRUSHER_SPLIT_GAIN1, 0), "v0 splits gain1");
-// candytron (v5) anchors from the 6.0e assay
+// candytron (v5) anchors
 static_assert(oldBehavior(DELTA_CRUSHER_SPLIT_GAIN1, 5), "v5 splits gain1");
 static_assert(oldBehavior(DELTA_NATIVE_FSIN, 5), "v5 uses native fsin");
 static_assert(!oldBehavior(DELTA_NATIVE_FSIN, 6), "v6 uses fastsin");
@@ -597,8 +437,8 @@ static_assert(DELTA_COUNT <= 32, "Era override masks are 32-bit");
 // falls back to default math. Per-channel FX set calls run inside ProcessMIDI
 // (PC24 nearest) and are never affected -- except in the werkkzeug1/ino build,
 // whose ProcessMIDI entry (ino.bin 0x10089b7) sets (CW&0xf0ff)|0x0f3f = PC64+chop;
-// that is modelled by Era::renderFpu = RENDERFPU_PC64_CHOP (docs/ACCURACY.md,
-// "Render-time chop"). Not baked into any eras:: profile.
+// that is modelled by Era::renderFpu = RENDERFPU_PC64_CHOP (docs/ACCURACY.md#render-time-chop).
+// Not baked into any eras:: profile.
 enum HostFpu : uint8_t {
   HOSTFPU_DEFAULT = 0,
   HOSTFPU_PC24_NEAREST,
@@ -621,13 +461,12 @@ enum HostFpu : uint8_t {
 //                          float only at the asm's m32 stores. Needs the
 //                          register type vm::xr: bit-exact where it is x87
 //                          long double (x86 GCC/Clang), an approximation
-//                          where it is double (MSVC, ARM; ino: max|d| 4.3e-7,
-//                          0.35% of samples differ). Only valid on
+//                          where it is double (MSVC, ARM; ino: max|d| 4.32e-7). Only valid on
 //                          eras::werkkzeug1's behavior: any other era requesting
 //                          it renders as PC24_CHOP (renderFpuPc64Valid /
 //                          effectiveRenderFpu). Only the routines
 //                          ported to the xr path are exact; the rest still
-//                          run as PC24 chop (see docs/ACCURACY.md, "Render-time chop").
+//                          run as PC24 chop (see docs/ACCURACY.md#render-time-chop).
 //                          Baked into eras::werkkzeug1.
 enum RenderFpu : uint8_t {
   RENDERFPU_PC24_NEAREST = 0,
@@ -718,8 +557,8 @@ struct Era {
 // are just Era::v(version) (no overrides => byte-identical to the proxy). The
 // straddlers carry the rows the format version cannot express.
 namespace eras {
-  inline constexpr Era fr08      = Era::v(0); // year-2000 (fr08-extraction)
-  inline constexpr Era flybye    = Era::v(1); // fr-013 (flybye-extraction)
+  inline constexpr Era fr08      = Era::v(0); // year-2000 (fr08)
+  inline constexpr Era flybye    = Era::v(1); // fr-013
   inline constexpr Era fr014     = Era::v(3);
   inline constexpr Era fr019     = Era::v(4);
   inline constexpr Era candytron = Era::v(5); // fr-030, late-v5 modern core
@@ -766,7 +605,7 @@ namespace eras {
   // kkrieger's. Its render/ProcessMIDI entries set the x87 CW
   // (saved&0xf0ff)|0x0f3f = PC64 + chop (ino.bin 0x10086c3/0x10089b7), a property
   // of the Werkkzeug1 v1200 player build, so the profile carries
-  // RENDERFPU_PC64_CHOP (docs/ACCURACY.md, "Render-time chop").
+  // RENDERFPU_PC64_CHOP (docs/ACCURACY.md#render-time-chop).
   inline constexpr Era werkkzeug1 =
       kkrieger2004.with(DELTA_NO_MODSRC_NOTE, Era::Old).withRenderFpu(RENDERFPU_PC64_CHOP);
 
@@ -875,7 +714,7 @@ inline const char *eraProfileName(const Era &e)
 // (hostFpu/ronanShape are not xr inputs). Any other era requesting PC64_CHOP
 // renders as RENDERFPU_PC24_CHOP -- same chop CW family, the proven PC24 paths
 // -- instead of silently running v5 xr code on, say, a v1 song. See
-// docs/ACCURACY.md, "Render-time chop".
+// docs/ACCURACY.md#render-time-chop.
 inline constexpr bool renderFpuPc64Valid(const Era &e)
 {
   if (e.isAuto()) return false;

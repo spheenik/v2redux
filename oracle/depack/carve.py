@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """carve -- locate embedded v2m song spans in a flat image.
 
-The canonical parser (formerly fr08-extraction/findv2m3.py, newest/strictest of the
-three generations). Validates the v2m structure -- timediv/maxtime/gdnum sanity, the
+Validates the v2m structure -- timediv/maxtime/gdnum sanity, the
 16-channel note/pc/pb/cc walk, global+patch+speech blob sizes, full InitBase speech
 pointer validation -- and keeps non-overlapping spans (earliest-start, then largest).
 """

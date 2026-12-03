@@ -73,7 +73,7 @@ public:
   // the conversion itself erases this, so whoever converted/loaded the file
   // must carry it here (e.g. v2version - CheckV2MVersion(original)). The
   // player forwards it to the synth core after every synthInit, gating period
-  // DSP behaviors (see v2/v2m/fr08-extraction/DELTA.md). Call any time before
+  // DSP behaviors (see docs/ACCURACY.md). Call any time before
   // Play(); -1 (default) = modern, no period gating.
   void SetSourceVersion(sInt a_ver) { m_era = (a_ver < 0) ? v2redux::Era::Auto()
                                                           : v2redux::Era::v(a_ver); }

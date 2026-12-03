@@ -4,14 +4,13 @@ oracle and through the v2redux port, and compare. This is the CORRECTNESS gate
 that test/check.py (determinism only, sha256 vs port-generated baselines) can't
 provide -- it is what would have caught the ch15-Ronan silencing bug.
 
-Self-contained: the period images (fidelity/images/*.bin) and oracle harness
-binaries (fidelity/oracles/*) are vendored locally (gitignored -- third-party
-demo binaries) so the sweep survives a reboot that wipes /tmp. Provenance and
-regeneration steps are in fidelity/README.md.
+The period images (fidelity/images/*.bin) and oracle harnesses
+(fidelity/oracles/*) are gitignored (third-party code); oracle/images.sh and
+oracle/build.sh regenerate them. See fidelity/README.md.
 
 Usage:
   python3 fidelity/sweep.py [--lib build/libv2redux.a] [--secs 40]
-  python3 fidelity/sweep.py --secs 240      # the FULL check (README numbers)
+  python3 fidelity/sweep.py --secs 240      # longer window
 Exit code is nonzero if any song fails its correlation OR max|d| threshold.
 max|d| = max abs sample difference over the stereo float output (full scale 1.0).
 """

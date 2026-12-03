@@ -21,7 +21,7 @@ static const u32 RDTSC_SITES[] = { 0x41dca8u, 0x41e32du };
 #define IAT_ALLOC2 0x420050u
 #define IAT_FREE  0x420038u
 
-// binary synth entry points (see candytron-extraction/NOTES.md)
+// binary synth entry points
 #define VA_synthInit       0x41f7e4u  // (patchmap, samplerate) stdcall ret8
 #define VA_synthSetGlobals 0x41fe84u  // (globals) stdcall ret4
 #define VA_synthProcessMIDI 0x41fbdcu // (midibuf) stdcall ret4

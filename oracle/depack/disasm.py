@@ -2,8 +2,7 @@
 """disasm -- disassemble a flat unpacked V2 image (VA = 0x400000 + offset).
 
 Used to read the signature-less player/render rows out of a binary and compare
-across eras. (The canonical CLI form, formerly flybye-extraction/disasm.py; the
-fr08 hard-coded one-binary form is retired.)
+across eras.
 
   disasm(image_bytes, 0x410455, 40) -> [(addr, hexbytes, mnemonic, op_str), ...]
 """

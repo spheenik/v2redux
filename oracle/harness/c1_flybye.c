@@ -12,7 +12,7 @@
 //   ../depack/era unpack flybye.exe fidelity/images/flybye.bin   # once
 //   ./c1_flybye_harness fidelity/images/flybye.bin out.f32 4096 200
 //
-// Entry points (flybye-extraction/NOTES.md; addresses are byte-identical in
+// Entry points (addresses are byte-identical in
 // structure to fr08, only data/call targets differ):
 //   OpenV2M     @0x40d61c   (v2m ptr) -- parses header -> player globals
 //   PlayV2M     @0x40d74c   ()        -- stop + Reset(synthInit/Globals) + play

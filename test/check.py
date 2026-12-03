@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""check.py -- portable-player corpus test driver (task 8.1).
+"""check.py -- portable-player corpus test driver.
 
 Two layers:
   1. DETERMINISM (runs anywhere): render the corpus with ../v2dump and
      compare sha256 hashes against the checked-in baselines.sha256.
-     The hash IS the cross-host contract (design D8): same file + seed 0
+     The hash IS the cross-host contract: same file + seed 0
      + same compiled version range => identical bits on every host.
   2. EPSILON (lab machines, optional): with --oracle-dir pointing at
      reference renders (harness_asm output for v6 files, the C1 fr08
      ground truth for v0), compute per-file rms/max|d| and print the
-     table published in the change docs (task 8.4).
+     table published in the change docs.
 
 Usage:
   ./check.py                         # hash check (uses ../v2dump)
@@ -28,11 +28,10 @@ REPO_V2M = os.path.normpath(os.path.join(HERE, "..", "corpus"))
 
 # corpus: name -> path. GENUINE files only -- the original embedded V2Ms at their
 # native era. NO v6-converted files: the portable plays originals directly, so a
-# converted corpus is neither needed nor a valid basis for any conclusion (USER
-# RULING 2026-06-10). This is a cross-host DETERMINISM gate (same bytes every
-# host), not a fidelity check -- fidelity is the era oracles on embedded songs.
+# converted corpus is neither needed nor a valid basis for any conclusion.
+# This is a cross-host DETERMINISM gate (same bytes every host), not a fidelity check -- fidelity is the era oracles on embedded songs.
 def corpus():
-    # GENUINE files only: every song carved from a demo binary (v2m/embedded/,
+    # GENUINE files only: every song carved from a demo binary (corpus/embedded/,
     # rendered at its native era) + the two genuine v6 songs. No converted files.
     emb = os.path.join(REPO_V2M, "embedded")
     files = [(fn[:-4], os.path.join(emb, fn))

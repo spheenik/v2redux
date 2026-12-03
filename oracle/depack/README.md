@@ -1,11 +1,8 @@
-# era-extraction toolkit (oracle/depack)
+# oracle/depack
 
-The C oracle scaffold (`oracle.h`) and the harnesses live one level up, in `oracle/`; see `oracle/README.md`.
-
-Shared offline tooling for the period-binary hunt: turn a packed/unpacked period
-farbrausch binary into its carved v2m song(s), its era-delta assay, and a reference
-oracle render. One canonical copy of each stage, replacing the forked scripts that
-used to live in `fr08-extraction/`, `flybye-extraction/`, and `candytron-extraction/`.
+Offline tools that turn a demo executable into a flat image, its embedded
+`.v2m` songs, and the addresses of its V2 synth. The oracle harnesses
+(`../oracle.h`, `../harness/`) are described in [../README.md](../README.md).
 
 ## Modules
 
@@ -29,28 +26,25 @@ used to live in `fr08-extraction/`, `flybye-extraction/`, and `candytron-extract
 ./era carve   <image.bin> --extract i --out song.v2m
 ./era locate  <image.bin> [--base 0x.] # auto-locate V2 synth VAs, ABI, rdtsc, host fldcw hints
 ./era assay   <image.bin>              # era-delta const/opcode report
-./era disasm  <image.bin> <va> [n]  # disassemble n insns at a VA
+./era disasm  <image.bin> <va> [n]     # disassemble n insns at a VA
 ./era tap     <image.bin> <va> [type] [n]  # read typed data at a VA (u32/i32/f32/f64/u16/u8/hex)
 ./era compare <a.f32> <b.f32> [eps] # oracle contract: max|d|, rms, first divergence
 ```
 
 ### `era tap` (static) vs `oracle.h` taps (live)
 
-`era tap` is a **static** peek at the unpacked image file — constants, header
-fields, "what value sits at this VA". It is the data-side sibling of `era disasm`.
-It **cannot** read runtime signal-chain data (osc/flt/dist buffers, voice/filter
-workspace) — that is computed inside the running `-m32` oracle and exists only
-during render, so it must be tapped there with the `oracle.h` helpers
-(`oracle_buf`/`oracle_field_f32`/`oracle_tap_*`). A pointer slot the binary fills at
-startup reads as 0 statically.
+`era tap` reads the unpacked image file: constants, header fields, the value at a
+VA. It cannot read runtime data (oscillator, filter and voice buffers); those
+exist only inside a running oracle and are read with the `oracle.h` helpers
+(`oracle_buf`, `oracle_field_f32`, `oracle_tap_*`). A pointer slot the binary
+fills at startup reads as 0 statically.
 
 ## Packer routes (`unpack`)
 
 - **aplib** (`rygs and`/`packer.` stub) and **kkrunchy** (early single-section stub):
-  unpacked by running the depacker stub under Unicorn — map the image, emulate from
-  the PE entry, let the stub decompress in place, stop when it jumps to the
-  unresolved OEP (`UC_ERR_INSN_INVALID`), dump `0x400000`. The aPLib stub is pure
-  integer; the flybye image round-trips byte-identically.
+  the depacker stub runs under Unicorn. The image is mapped, emulation starts at
+  the PE entry, the stub decompresses in place, and the run stops when it jumps to
+  the unresolved OEP (`UC_ERR_INSN_INVALID`). The image at `0x400000` is dumped.
 - **kkrunchy_k7** (PAQ8L MMX mixer) and **upx** (`UPX0`/`UPX1` or `UPX!`): unpacked
   under Unicorn with tiny PE Import Directory stubs (`LoadLibraryA`/`GetProcAddress`/
   `VirtualProtect`/`VirtualAlloc`/`VirtualFree`) so post-import un-filtering
@@ -62,43 +56,37 @@ startup reads as 0 statically.
 
 ## Oracle scaffold (`oracle.h`)
 
-`oracle.h` is **native** (`-m32` on the host CPU), never Unicorn. The V2 audio path
-is x87-transcendental-heavy (`fsin`/`fpatan`/`f2xm1`); the host hardware x87
-reproduces the period results bit-for-bit (`max|d| = 0`), whereas QEMU/Unicorn rounds
-the bottom ~11 mantissa bits (libm-at-double) — tested: `fsin` ~679 ULP, `f2xm1`
-~1936, `fpatan` ~837. Unicorn is for unpacking only. See the change `design.md` (D3).
+`oracle.h` runs natively (`-m32` on the host CPU), never under Unicorn. The V2
+audio path uses x87 `fsin`/`fpatan`/`f2xm1`; the host x87 reproduces the demos'
+results bit for bit, while QEMU/Unicorn rounds those instructions through
+double (measured: `fsin` ~679 ULP, `f2xm1` ~1936, `fpatan` ~837). Unicorn is used
+for unpacking only.
 
-A harness `#include "oracle.h"`, supplies its own `{IMG_SIZE, entry/init/render VAs,
-rdtsc sites}` and driving strategy (in-image player or ported player), and gets the
-common scaffold helpers. Build: `gcc -m32 -no-pie -O0 harness.c -o harness`.
+A harness includes `oracle.h`, supplies its image size, init/render VAs and rdtsc
+sites, and drives the in-image player. Build:
+`gcc -m32 -no-pie -O0 harness.c -o harness`.
 
-**Tapping a loaded oracle.** `oracle.h` also provides the shared mechanism for
-pulling intermediate data out of the *running* image at chosen positions — the
-per-binary VAs/offsets stay in the harness, the read/sink plumbing is shared:
+`oracle.h` also reads data out of the running image:
 
-- typed live reads: `oracle_u32(va)` / `oracle_i32` / `oracle_f32_at` / `oracle_ptr`,
-  buffer pointers `oracle_buf(va)` (buffer *at* va) and `oracle_bufptr(va)` (buffer
-  *pointed to by* va), and pointer-indirect field reads `oracle_field_u32(base, off)`
-  / `oracle_field_f32` (deref a workspace pointer, then read a field; 0 if null).
-- env-gated tap sinks: `oracle_tap t = oracle_tap_open("C1_OSC", "ch7.osc")` is a
-  no-op unless `C1_OSC` is set; then `oracle_tap_f32(&t, oracle_buf(VA), n)` /
-  `oracle_tap_va(&t, VA, bytes)` / `oracle_tap_bytes` stream to it; `oracle_tap_close`.
-
-This replaces each harness's own `rd32`, scattered `*(float*)(uintptr_t)va` casts,
-and `if(getenv("X")){fopen;…fwrite;…}` boilerplate (the `osc`/`flt`/`dist`/`premix`
-signal-chain dumps and the `VTAP`/`RTAP`/`STAP` state probes).
-
-**Signal-chain tap table.** Dumping several DSP points each render chunk is the same
-four steps per tap — open, reset, dump, close — differing only by `{name, mono/stereo,
-accumulator}`; only the *accumulate point* (where the live buffer feeds the
-accumulator) is per-binary, since it sits in the render control flow. Declare a table
-of `oracle_chan_tap` and the lifecycle is one call each: `oracle_taps_open(T, n,
-getenv("PFX"))` (no-op if unset), `oracle_taps_reset` / `oracle_tap_add(&T[i], buf, n)`
-/ `oracle_taps_dump` per chunk, `oracle_taps_close`. This collapses the ~9×
-fopen/memset/fwrite/fclose lines (e.g. in `c1_solo_probe.c`) to a table + four calls.
+- typed reads: `oracle_u32(va)`, `oracle_i32`, `oracle_f32_at`, `oracle_ptr`;
+  buffers `oracle_buf(va)` (at va) and `oracle_bufptr(va)` (pointed to by va);
+  `oracle_field_u32(base, off)` / `oracle_field_f32` (through a workspace pointer;
+  0 if null).
+- env-gated sinks: `oracle_tap t = oracle_tap_open("C1_OSC", "ch7.osc")` does
+  nothing unless `C1_OSC` is set; then `oracle_tap_f32(&t, oracle_buf(VA), n)`,
+  `oracle_tap_va`, `oracle_tap_bytes` stream to it; `oracle_tap_close` ends it.
+- signal-chain tables: declare an array of `oracle_chan_tap` and call
+  `oracle_taps_open(T, n, getenv("PFX"))`, then per render chunk
+  `oracle_taps_reset`, `oracle_tap_add(&T[i], buf, n)`, `oracle_taps_dump`, and
+  finally `oracle_taps_close`. Only the point where a live buffer is accumulated
+  is per binary.
 
 ## Dependencies
 
-`python-unicorn` (2.1.4) and `python-capstone` (5.0.7) — on Arch: `pacman -S
-python-unicorn python-capstone`. Only `unpack`/`disasm` need them; `carve`/`assay`
-are pure Python.
+- `unicorn` (tested 2.1.4): `unpack` for aPLib, kkrunchy, kkrunchy_k7 and UPX
+  images, and `kkr_unpack.py`.
+- `capstone` (tested 5.0.7): `disasm.py`, and `locate.py`, which the `era` CLI
+  imports at startup, so `era` needs both packages installed.
+
+Everything else (`carve`, `assay`, `tap`, `compare`, `detect`, plain-PE `unpack`)
+is pure Python. Arch: `pacman -S python-unicorn python-capstone`.

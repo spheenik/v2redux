@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""era -- unified CLI for the era-extraction toolkit.
+"""era -- unified CLI for the era toolkit.
 
   era detect  <exe>                      -> aplib | kkrunchy | kkrunchy_k7 | upx | ruletool | none
   era unpack  <exe> <out.bin> [--flat]   -> depack to a flat image (--flat maps plain PE32 sections)

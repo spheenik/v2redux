@@ -1,5 +1,5 @@
-// loadcheck -- loader equivalence tests (task 4.4):
-//   1. v6 file canonicalization is identity (+ the lab's 4-byte zero tail)
+// loadcheck -- loader equivalence tests:
+//   1. v6 file canonicalization is identity (+ the original 4-byte zero tail)
 //   2. fr08.v2m (v0) canonicalization byte-equals the conv_v2m output
 //      (v2m/converted/fr08.v2m)
 //   3. corrupt data is rejected (truncations, garbage)
@@ -41,7 +41,7 @@ int main(int argc, char **argv)
     return 2;
   }
 
-  // ---- 2. v0 upgrade byte-equals the lab conversion -------------------------
+  // ---- 2. v0 upgrade byte-equals the original conversion -------------------------
   size_t origLen, convLen;
   unsigned char *orig = slurp(argv[1], &origLen);
   unsigned char *conv = slurp(argv[2], &convLen);
@@ -54,7 +54,7 @@ int main(int argc, char **argv)
     {
       // the canonical image must byte-equal conv_v2m output over the
       // converted file's length; ours may carry the extra zero tail
-      // (ConvertV2M allocates it; whether the lab tool wrote it out is a
+      // (ConvertV2M allocates it; whether the original tool wrote it out is a
       // file-writing detail). Any payload difference is a real bug.
       CHECK(lr.size == convLen || lr.size == convLen + 4 || lr.size + 4 == convLen,
             "fr08: size %zu vs conv %zu", lr.size, convLen);

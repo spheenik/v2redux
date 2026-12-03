@@ -1,5 +1,5 @@
-// v2core -- portable V2 synth engine (fork of the lab's synth_core.cpp with
-// the proven faithful-branch semantics; see the change design D1).
+// v2core -- portable V2 synth engine (fork of the original synth_core.cpp with
+// the proven faithful-branch semantics).
 // Provides the type aliases the engine source uses (64-bit-clean stdint
 // versions of the original types.h) and the engine entry points.
 

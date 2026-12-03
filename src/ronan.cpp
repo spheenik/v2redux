@@ -1,9 +1,8 @@
-// ronan -- portable port of the V2 speech synthesizer (fork of v2/ronan.cpp,
-// task 6.1 of the portable-version-native-player change).
+// ronan -- portable port of the V2 speech synthesizer (fork of the original ronan.cpp).
 //
 // "ronan heisst in wirklichkeit lisa. ich war nur zu faul zum renamen." --kb
 //
-// Changes vs the lab original:
+// Changes vs the original original:
 //  - the three MSVC __asm helpers are replaced by v2math owned kernels
 //    (fistp, the agner-fog pow via log2/exp2 cores, exp via exp2 core) and
 //    libm cos by a cos built on the same Cody-Waite reduction as vm::sinCore
@@ -17,7 +16,7 @@
 //
 // STATUS: WORKING (2026-06-06). The earlier "audibly off" voice was a single
 // porting bug: reset() (called by a CC4 text-select mid-song) must zero the
-// whole sequencer/DSP state like the lab's memset(workspace,0) -- it was only
+// whole sequencer/DSP state like the original memset(workspace,0) -- it was only
 // resetting curp/spos, leaving wait4on stuck, so the phoneme sequencer lagged
 // the candytron binary by one syllable for the entire song. Fixed (see reset()).
 // Verified vs the candytron speech oracle (c2_oracle_solo + synthSetLyrics):
@@ -122,12 +121,12 @@ using namespace v2redux;
 	};
 	#define NSYLS (sizeof(syls)/sizeof(syldef))
 
-	// ---- owned transcendental helpers (replace the lab's __asm) -------------
+	// ---- owned transcendental helpers (replace the original __asm) -------------
 
-	// the lab's sFtol: x87 fistp (round to nearest even)
+	// the original sFtol: x87 fistp (round to nearest even)
 	static inline sInt sFtol(const sF32 f) { return vm::fistp(f); }
 
-	// the lab's sFPow (agner-fog x87 pow: fyl2x feeding a 2^frac*2^int split).
+	// the original sFPow (agner-fog x87 pow: fyl2x feeding a 2^frac*2^int split).
 	// Same structure on the v2math double cores; base <= 0 returns 0 like the
 	// asm's ftst/jz zero path (ronan never passes negatives).
 	static sF64 sFPow(sF64 a, sF64 b)
@@ -190,7 +189,7 @@ using namespace v2redux;
 	}
 
 	// filter type 1: 2-pole resonator (coefficient set needs the per-instance
-	// samplerate constants -- passed in, the lab read file-scope `g`).
+	// samplerate constants -- passed in, the original read file-scope `g`).
 	// Mirrors the asm @0x4141e9 op for op (see exp2P/cos notes): r=e^(fcm*bw)
 	// from t=round(x*log2e); fcos stays unrounded into the fmul by r.
 	struct ResDef
@@ -294,12 +293,12 @@ using namespace v2redux;
 		sF32 hpb1, hpb2;
 		Resonator peq1;
 
-		// per-instance samplerate block (the lab's file-scope `g`)
+		// per-instance samplerate block (the original file-scope `g`)
 		sU32 samplerate;
 		sF32 fcminuspi_sr;
 		sF32 fc2pi_sr;
 
-		// per-instance post-EQ coefficient set (the lab's static d_peq1)
+		// per-instance post-EQ coefficient set (the original static d_peq1)
 		ResDef d_peq1;
 
 		// the demo host's x87 mode for the init-time code (HostFpu)
@@ -372,7 +371,7 @@ using namespace v2redux;
 		template<class P,bool REG>
 		void SetFrameS(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
 		{
-			// (the lab keeps p1/p2 + the pointer tables static; locals here --
+			// (the original keeps p1/p2 + the pointer tables static; locals here --
 			// same values, per-instance/thread safe)
 			Phoneme p1,p2;
 
@@ -416,7 +415,7 @@ using namespace v2redux;
 
 		void reset()
 		{
-			// The lab's reset() does memset(workspace,0): it zeroes ALL sequencer
+			// The original reset() does memset(workspace,0): it zeroes ALL sequencer
 			// + DSP state (wait4on/wait4off, framecount/scounter/spos, the filter
 			// delay lines, baseptr/ptr, ...). That memset is ESSENTIAL -- a CC4
 			// text-select calls reset() mid-song and MUST clear wait4on, else the
@@ -425,7 +424,7 @@ using namespace v2redux;
 			// The lab kept texts/pitch/framerate/the samplerate block/d_peq1
 			// file-scope, so its memset left them intact; this port relocated them
 			// INTO syWRonan (per-instance), so we save+restore them around the
-			// memset to reproduce the lab's semantics exactly.
+			// memset to reproduce the original semantics exactly.
 			const char *sv_texts[64];
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
@@ -630,7 +629,7 @@ extern "C" void __stdcall ronanCBSetCtl(syWRonan *wsptr,sU32 ctl, sU32 val)
 
 extern "C" void __stdcall ronanCBProcess(syWRonan *wsptr,sF32 *buf, sU32 len)
 {
-	syVRonan deltaframe; // per-call scratch (the lab keeps it static)
+	syVRonan deltaframe; // per-call scratch (the original keeps it static)
 
 	// prepare interpolation
 	{

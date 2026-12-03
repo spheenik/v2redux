@@ -1,6 +1,6 @@
 // c1_fr019_harness -- ground-truth harness for fr-019 "poem to a horse"'s
 // 2002-03 V2 synth (a format-v4 engine). Direct analogue of
-// ../fr014-extraction/c1_fr014_harness.c, but poemtoahorse's player layout
+// c1_fr014.c, but poemtoahorse's player layout
 // differs: OpenV2M and PlayV2M are FUSED into one Open+Play function that
 // parses the header, builds the channel tables, runs Reset, and leaves the
 // sequencer playing (playing flag := 1) in a single stdcall. So the harness

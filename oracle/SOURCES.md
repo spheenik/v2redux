@@ -5,7 +5,6 @@ never committed. `oracle/images.sh` rebuilds the depacked images from the zips
 listed here (default location `~/downloads/`, override with `ZIPDIR`) and
 checks each image's md5.
 
-Derived from fr_public `v2/v2m/era-hunt-manifest.md` @17e70ef.
 Origin paths are relative to `ftp://ftp.scene.org/pub/`.
 
 ## Zips used by `oracle/images.sh`
@@ -30,22 +29,18 @@ kkrieger-beta = kkrieger beta (2004-04, kkrunchy_k7, image base 0x7c0000);
 Breakpoint 2005 Executable Music Newschool 2nd, UPX);
 fr-028 = brullwurfel musicdisk (2002-09);
 ino = Quite "ino" (2010-07, Werkkzeug1, packed PE; the `era unpack` stub run ends on an
-unmapped fetch but the image is valid, like farbomat).
+unmapped fetch but the image is valid).
 
-## Other era-hunt zips (not used by `oracle/images.sh`)
+## Other corpus zips (not used by `oracle/images.sh`)
 
-Fetched 2026-06-07 from scene.org for the era-gap sweep; release dates from
-pouet.net.
+Source archives of the remaining songs in `corpus/embedded/`
+([PROVENANCE.md](../corpus/embedded/PROVENANCE.md)). Release dates are from pouet.net.
 
 | zip | bytes | sha256 | production | scene.org origin |
 | --- | --- | --- | --- | --- |
-| `fr011_party.zip` | 42840 | `3397ed4509f4013092c3d14dbbc5b89360c75cdcca8a3ec68edc59051d3d066b` | fr-011 ms2001 invitation (2001-03) | `demos/groups/farbrausch/` |
-| `fr-020.zip` | 6483011 | `b7d8da3588ef51cbaf2cdbcf64471050d3a9d79c36372e4ddbc34aa03ace0045` | fr-020 in control (2002-04) | `demos/groups/farbrausch/` |
 | `fr-022.zip` | 67134 | `54ca9808bc26c6613a811fdfac65b1a02d391e429084542ed325217026932d6e` | fr-022 ein.schlag party version (2002-03) | `parties/2002/mekkasymposium02/in64/` |
-| `fr-022_final.zip` | unknown | unknown | fr-022 ein.schlag final (2002-08) | unknown |
+| `fr-022_final.zip` | 66989 | `2774a44e0401ecd767335465e03fdb5e83cf1c3895b101de17dabcc96f8addac` | fr-022 ein.schlag final (2002-08) | not recorded |
 | `fr-027_final.zip` | 47232 | `43f24097262f4bc91b080e036e84d9451b19120df0204e68dc3694305711f563` | fr-027 out of the blue (2002-07) | `demos/groups/farbrausch/` |
 | `fr029.zip` | 48973 | `4d6584d61ebb12079bd3b017ef85c9ce9506b4d2280680e3cad543de059a266e` | fr-029 dopplerdefekt (2002-12) | `demos/groups/farbrausch/` |
-| `fr-minus-03-2.zip` | 56065 | `bbbbe30ff04b09e5e559b5dc78fef11d5320c30c0a21b2af95ea111ca2c414ec` | fr-minus-03.2 rausch-o-mat (2002-12) | `demos/groups/farbrausch/` |
 | `fr024.zip` | 56582 | `eeffa806d154d20c43e5a9524b2d7ecc6cdd368e31601e5e9db950b35b0c3c4e` | fr-024 welcome to... (2003-01) | `demos/groups/farbrausch/` |
-| `fr-030_candytron_party.zip` | 66291 | `1cd0e5e0321bffa5ff2601920df1bd119b958e20c90dae1f2ddd28dcc3a37e0e` | fr-030 candytron party version (2003-04) | `demos/groups/farbrausch/` |
-| `fr-036-zeitmaschine.zip` | 9951108 | `a321cc0dc88fa6c88007281d27f77b5f862d1880f5acb3173e28060ea3288244` | fr-036 zeitmaschine (2003-12) | `demos/groups/farbrausch/` |
+| `fr-minus-03-party.zip` | 60464 | `4a7e7b5b941eda409964940bb4bc05f26b1f7355b20c0695ad4d36a7ccba215b` | fr-minus-03 farbomat, party version | not recorded |

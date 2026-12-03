@@ -126,7 +126,14 @@ def ensure_portrender(lib_path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Unpack, locate, and run generic_oracle on any V2 intro.")
+    ap = argparse.ArgumentParser(
+        description="Unpack, locate, and run generic_oracle on any V2 intro.",
+        epilog="Host CW selection without --host-cw: the located fldcw sites whose "
+               "PC/RC bits (cw & 0x0f00) agree form one class, and the most frequent "
+               "value wins. Conflicting classes fall back to 0x027f with a WARNING. "
+               "With no fldcw but a d3d8/d3d9 reference in the image (heuristic: "
+               "D3D CreateDevice without FPU_PRESERVE) it uses 0x007f with a NOTICE.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", help="Packed/unpacked .exe or flat .bin image")
     ap.add_argument("--out", help="Output stereo float32 path (required unless --dry-run)")
     ap.add_argument("--v2m", help="External .v2m file (default: carve embedded .v2m from image)")

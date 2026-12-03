@@ -1,6 +1,6 @@
 // c1_fr014_harness -- ground-truth harness for fr-014 "mark&sweep"'s 2001-12
 // V2 synth (the FIRST format-v3 engine). Direct analogue of
-// ../flybye-extraction/c1_flybye_harness.c: map the depacked image at
+// c1_flybye.c: map the depacked image at
 // 0x400000, pin the rdtsc seed sites for determinism, call the demo's own
 // OpenV2M + PlayV2M + RenderProxy on the in-image embedded v3 song (carve
 // index 0), and write interleaved stereo f32. This is the v3 ORACLE: diff its

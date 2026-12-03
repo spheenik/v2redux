@@ -124,7 +124,7 @@ static const sF32 fc32bit = 2147483648.0f; // 2^31 (original code has (2^31)-1, 
 static const sF32 fcoscbase   = 261.6255653f; // Oscillator base freq
 // era <v1 (fr08): the 2000 osc multiplies the pitch-pow2 by this baked constant
 // (0x4a4265dc) instead of the SR-computed SRfcobasefrq. = fcoscbase·2²⁹/44100;
-// ≈ SRfcobasefrq/4 (the 2000 render advances cnt 4× per sample). DELTA.md d2.
+// ≈ SRfcobasefrq/4 (the 2000 render advances cnt 4× per sample).
 static const sF32 fcoscbase_v0 = 3185015.0f;
 static const sF32 fcsrbase    = 44100.0f;     // Base sampling rate
 static const sF32 fcboostfreq = 150.0f;       // Bass boost cut-off freq
@@ -136,7 +136,7 @@ static const sF32 fcfmmax     = 2.0f;
 static const sF32 fcattackmul = -0.09375f; // -0.0859375
 static const sF32 fcattackadd = 7.0f;
 // era <v2 (fr08): the original attack multiplier -- kb's comment above IS this
-// value; the change to -12/128 came with format v2 (fr08-extraction/DELTA.md).
+// value; the change to -12/128 came with format v2.
 static const sF32 fcattackmul_v0 = -0.0859375f;
 static const sF32 fcsusmul    = 0.0019375f;
 static const sF32 fcgain      = 0.6f;
@@ -380,19 +380,11 @@ static inline sF32 v2_powf(sF32 base, sF32 e)
 static sF32 calcfreq(sF32 x)  { return v2_exp2((x - 1.0f) * 10.0f); }
 static sF32 calcfreq2(sF32 x) { return v2_exp2((x - 1.0f) * fccfframe); }
 
-// tri/saw box-filter working type. The "hard" cases (b/d/e/f) have a
-// catastrophic cancellation amplified by rcpf=1/f. The asm computes this on the
-// x87 at 24-bit mantissa / 15-bit exponent. The faithful build runs x87 at
-// PC=24 (-mpc32) so plain `float` reproduces that exactly. The portable build
-// uses SSE single (8-bit exponent), which would overflow the cancellation at
-// low frequencies, so it uses `double` as an approximation of the asm.
-// PORTABLE NOTE: the faithful x87 build used `float` here (PC=24 gives the
-// 24-bit significand AND a 15-bit register exponent that survives the
-// rcpf-amplified cancellation). Plain float32 would overflow that range at
-// low frequencies; double is the portable approximation (range-correct,
-// precision a superset of PC=24). One of the two documented epsilon sources
-// vs the x87 oracles (the other: flcalc below).
-typedef float trisaw_flt; // EXPERIMENT
+// tri/saw box-filter working type. The "hard" cases (b/d/e/f) cancel
+// catastrophically, amplified by rcpf=1/f. The asm computes them on the x87 at
+// 24-bit mantissa, so the type is float. The asm's 15-bit register exponent
+// range is not reproduced.
+typedef float trisaw_flt;
 
 // square
 static inline sF32 sqr(sF32 x)
@@ -534,7 +526,7 @@ typedef float flcalc; // EXPERIMENT: per-op 24-bit rounding like the asm
 // 2x-oversampled SVF step on register-width working state (mirrors V2LRC::step_2x /
 // the asm .process). Updates l,b in place; returns the high-pass output h.
 // dco = the denormal-prevention DC bias (fcdcoffset normally; 0 for era <v1,
-// where the 2000 syFltRender injects no bias -- DELTA.md delta 6).
+// where the 2000 syFltRender injects no bias).
 static inline flcalc lrc_step_2x(flcalc &l, flcalc &b, flcalc in, flcalc freq, flcalc reso, flcalc dco, flcalc undoDco)
 {
   in += dco;
@@ -667,7 +659,7 @@ static void checkRange(const StereoSample *src, sInt nsamples)
 // original code calls rand() ("not really, but close enough...") -- host's
 // libc, breaking cross-host determinism. This replicates glibc's TYPE_3
 // additive generator at its default seed, so renders stay bit-identical to
-// the lab oracles on glibc hosts AND identical on every other platform.
+// the original oracles on glibc hosts AND identical on every other platform.
 struct V2Rand {
   // ring of the last 31 values of the additive recurrence r[i]=r[i-31]+r[i-3]
   // (mod 2^32); outputs are (uint32)r[i] >> 1 starting at i=344 (glibc seeds
@@ -750,7 +742,7 @@ struct V2Instance
   mutable bool xrOk = false, xrKeyValid = false;
   mutable int xrKeyBase = 0; mutable uint32_t xrKeyOv = 0, xrKeyNew = 0;
 
-  // Era compat (fr08-extraction/DELTA.md): the v2m format version the song
+  // Era compat: the v2m format version the song
   // was ORIGINALLY authored as, before any canonicalization upgrade.
   // SRCVER_MODERN (= the 2004 core, format v6) by default;
   // synthSetSourceVersion() lowers it for period files. Engine code never
@@ -796,7 +788,7 @@ struct V2Instance
   sInt SRcFrameSize;
   sF32 SRfciframe;
 
-  // determinism (design D6): the libc-rand replacement stream + the player
+  // determinism: the libc-rand replacement stream + the player
   // seed knob (0 = deterministic reference)
   V2Rand rng;
   sU64 userSeed;
@@ -968,7 +960,7 @@ struct V2Osc
   // era <v1 (fr08): the 2000 osc renders tri/saw + pulse as a 4x linearly-
   // oversampled numeric box filter (syOscRender @0x40a585), not the 2004
   // analytic convolution. These are the per-segment line coeffs syOscSet
-  // @0x40a4d2 precomputes; see fr08-extraction/DELTA.md.
+  // @0x40a4d2 precomputes.
   sF32 v0_dn_k, v0_dn_o;  // cnt<brpt segment: val = p*dn_k + dn_o
   sF32 v0_up_k, v0_up_o;  // cnt>=brpt segment: val = p*up_k + up_o
 
@@ -982,7 +974,7 @@ struct V2Osc
     cnt = 0;
     nf.init();
     // era <v1 (fr08): the 2000 syOscInit seeds nseed from rdtsc; the C1 ground
-    // truth pins rdtsc=0, so the matched-seed A/B (DELTA.md D6) needs nseed=0
+    // truth pins rdtsc=0, so the matched-seed A/B needs nseed=0
     // here too. (At the first synthInit srcVersion is still MODERN; the era
     // setter re-seeds those voices. keysync noteOns re-init and hit this path
     // with the real srcVersion.)
@@ -1115,7 +1107,7 @@ struct V2Osc
   }
 
 private:
-  // ---- year-2000 (era <v1) oscillator renderers (DELTA.md delta 2-4) --------
+  // ---- year-2000 (era <v1) oscillator renderers --------
   // Faithful ports of syOscRender @0x40a585. The faithful build runs x87 at
   // PC=24 (-mpc32), so plain float arithmetic reproduces the 2000 rounding;
   // only the [1,2)-from-counter bit trick, the fistp, and fsin are special.
@@ -1344,11 +1336,8 @@ private:
     if (inst->old(DELTA_OSC_FREQ_CONST)) freq <<= 2;
 
     // calc helper values.
-    // PORTING NOTE: the "hard" cases below (b/d/e/f) have a catastrophic
-    // cancellation amplified by rcpf=1/f. The asm computes this on the x87 at
-    // 24-bit mantissa / 15-bit exponent. `trisaw_flt` is `float` in the faithful
-    // build (x87 PC=24 reproduces the asm exactly) and `double` in the portable
-    // build (SSE single's 8-bit exponent would overflow at low frequencies).
+    // The "hard" cases below (b/d/e/f) cancel catastrophically, amplified by
+    // rcpf=1/f. `trisaw_flt` is float (x87 PC=24 mantissa, as in the asm).
     trisaw_flt f = utof23(freq);
     trisaw_flt omf = 1.0 - f;
     trisaw_flt rcpf = 1.0 / f;
@@ -1860,7 +1849,7 @@ struct V2Env
       // through calcfreq (x10 range) -- calcfreq2 (x11) didn't exist yet.
       // This is exactly the delta kb's disabled transEnv (v2mconv.cpp:243)
       // tries to approximate on the data side; gating the code is bit-exact.
-      // Evidence: 2000 syEnvSet @0x40a6d1 (fr08-extraction/DELTA.md).
+      // Evidence: 2000 syEnvSet @0x40a6d1.
       atd = v2_exp2(para->ar * fcattackmul_v0 + fcattackadd);
       dcf = 1.0f - calcfreq(1.0f - para->dr / 128.0f);
       ref = 1.0f - calcfreq(1.0f - para->rr / 128.0f);
@@ -1948,7 +1937,7 @@ struct V2Env
     // pitch; the residual eps shifts the integer osc freq by ~2 -> slow phase
     // drift vs a port that clamped env2 to exact 0. (ATTACK is unreachable
     // here either way: atd >= 2^-4 > fclowest.) Gate: skip the clamp in
-    // DECAY/ATTACK under eraV0. (DELTA.md "syEnvTick clamp placement")
+    // DECAY/ATTACK under eraV0.
     if (val <= fclowest
         && !(inst->old(DELTA_ENV_CLAMP_SUSREL) && (runState == DECAY || runState == ATTACK)))
     {
@@ -2250,9 +2239,9 @@ struct V2LFO
     // (Re-seeded by the era setter for the synth-init-time voices, as
     // srcVersion isn't set yet at first init.)
     if (instance->old(DELTA_RDTSC_SEED)) { nseed = 0u; return; }
-    // deterministic replacement for the original's libc rand() (the lab
+    // deterministic replacement for the original's libc rand() (it
     // matched the asm only because both sides shared one glibc sequence);
-    // V2Rand replicates that sequence portably (design D6).
+    // V2Rand replicates that sequence portably.
     nseed = seedMix(instance->userSeed, instance->rng.next(), 1);
   }
 
@@ -2358,7 +2347,7 @@ struct V2LFO
       }
       v = utof23(cntr);
       // era <v1 (fr08): native fsin (syLFO sine @0x40aa28), not the fastsinrc
-      // polynomial (same delta as the osc sine; DELTA.md delta 3).
+      // polynomial (same delta as the osc sine).
       v = (inst->old(DELTA_NATIVE_FSIN) ? v2_sin(v * fc2pi)
                                         : fastsinrc(v * fc2pi)) * 0.5f + 0.5f;
       break;
@@ -2671,7 +2660,7 @@ private:
   inline sF32 overdrive(sF32 in)
   {
     // era <v1 (fr08): native x87 atan (fpatan), not the fastatan polynomial
-    // (syDistRenderMono @0x40ab88; DELTA.md delta -- fastatan is post-2000).
+    // (syDistRenderMono @0x40ab88; fastatan is post-2000).
     if (inst->old(DELTA_NATIVE_FPATAN))
       return v2_atanmul(in * gain1 + offs, gain2);
     return gain2 * fastatan(in * gain1 + offs);
@@ -2926,7 +2915,7 @@ struct V2Voice
 
     // voice buffer -> dc filter -> voice buffer
     // era <v1 (fr08): syV2Render @0x40ad4d has NO per-voice DC filter (osc ->
-    // flt -> dist -> volramp); the post-voice dcf is post-2000. (DELTA.md)
+    // flt -> dist -> volramp); the post-voice dcf is post-2000.
     if (!inst->old(DELTA_NO_VOICE_DCF))
     {
       dcf.renderMono(voice, voice, nsamples);
@@ -3045,7 +3034,7 @@ struct V2Voice
     // osc/vcf/dist (reseeding noise to 0 in the old era) + zeros env.val/
     // curvol; that decorrelated every re-triggered noise voice from the 2000
     // (ch5: rel-rms ~1.41, the equal-power-uncorrelated signature). Collapse
-    // FULL->OSC (DELTA_KEYSYNC_OSC_ONLY). (DELTA.md)
+    // FULL->OSC (DELTA_KEYSYNC_OSC_ONLY).
     sInt ks = (inst->old(DELTA_KEYSYNC_OSC_ONLY) && keysync == SYNC_FULL)
             ? SYNC_OSC : keysync;
     switch (ks)
@@ -3401,7 +3390,7 @@ struct V2ModDel
     // era <v1 (fr08): the 2000 chorus render @0x40b268 feeds the channel buffer
     // straight in (fld [esi]/[esi+4]) with NO denormal bias; 2004 adds
     // fcdcoffset. Through the feedback comb this accumulates, so it must be
-    // gated for the matched A/B. (DELTA.md delta 6, channel level.)
+    // gated for the matched A/B.
     const sF32 dco = inst->old(DELTA_NO_DCOFFSET) ? 0.0f : fcdcoffset;
     sF32 dry = dryout;
     if (inst->xr64())
@@ -4015,7 +4004,7 @@ struct V2Reverb
     // rounds the quotient to 24 bits first (round-then-square), giving e one ULP
     // lower, which flips the near-tie comb feedback gain gainc[2]
     // (3f6a7efb -> 3f6a7efc) and seeds the reverb-tail residual. Reproduce the
-    // 2000 by computing the quotient+square in double, no SRfclinfreq. (DELTA.md)
+    // 2000 by computing the quotient+square in double, no SRfclinfreq.
     sF32 e;
     // PC24_NEAREST is traced at 44100 Hz only; elsewhere default math.
     const bool fullprec = inst->old(DELTA_RVB_E_FULLPREC) &&
@@ -4158,7 +4147,7 @@ struct V2Reverb
         // outputs `dest += cur` with NO low-cut high-pass stage (the lowcut
         // param/stage is v4-added per sounddef.h). fr08's canonicalized lowcut
         // param is nonzero, so the hpf would be an EXTRA high-pass not in the
-        // period binary -- it diverges the reverb tail. (DELTA.md)
+        // period binary -- it diverges the reverb tail.
         if (inst->old(DELTA_NO_RVB_LOWCUT))
           dest[i].ch[ch] += cur;
         else
@@ -4295,7 +4284,7 @@ struct V2Chan
     // dcf1/dcf2 DC filters are gated SEPARATELY: the v5 syChanProcess
     // (genthree _viruz2a.asm == candytron binary) is comp -> boost ->
     // dist/chorus with NO DC filter stage; dcf1/dcf2 are 2004/v6 additions
-    // (DELTA_NO_CHAN_DCF, proven by the candytron oracle). (DELTA.md)
+    // (DELTA_NO_CHAN_DCF, proven by the candytron oracle).
     const bool nochain = inst->old(DELTA_NO_COMP_BOOST);
     const bool nodcf   = inst->old(DELTA_NO_CHAN_DCF);
     if (!nochain)
@@ -4462,7 +4451,7 @@ struct syWRonan
   sU8 mem[64*1024]; // "that should be enough" --synth.asm. :)
 };
 
-#if V2_RONAN // ronan.cpp (speech synth), independent compile flag (design D5)
+#if V2_RONAN // ronan.cpp (speech synth), independent compile flag
 
 extern "C"
 {
@@ -4772,8 +4761,7 @@ struct V2Synth
           // voices, the 2002/2003 builds 32, the 2004 asm 64. When a dense
           // song saturates the period pool, the original STEALS where a
           // 64-voice scan would open a fresh voice -- allocation choices
-          // diverge (proven by the flybye 66.42s alloc-trace hunt,
-          // flybye-extraction/NOTES.md).
+          // diverge (first seen at flybye 66.42 s).
           const sInt pool = instance.voicePool();
           sInt npoly = 0;
           for (sInt i=0; i < pool; i++)
@@ -4962,7 +4950,6 @@ struct V2Synth
           // by fr08 @190.12s: pgm2 on ch1 resets ctl7 109->127 in the 2000,
           // feeding a ctl7->chanvol channel mod => chgain delta => constant
           // DC offset in the mix from the next ch1 note-on (192.086 s).
-          // (DELTA.md)
           // did the program actually change? (era <v1: no such check)
           if (instance.old(DELTA_PGMCHANGE_V0) || chans[chan].pgm != pgm)
           {
@@ -5248,7 +5235,7 @@ private:
         // tick after noteon still sees gain 0 -> the note's first frame is
         // SILENT in the 2000 binary (proven by the C1 tick log: out=0 st=1
         // at tick#1, out=2*a*g at tick#2). Modern order made it ramp one
-        // frame early -- this was the residual voice-level delta. (DELTA.md)
+        // frame early -- this was the residual voice-level delta.
         voicesw[i].tick();
         if (voicesw[i].env[0].state == V2Env::OFF)
         {
@@ -5297,7 +5284,7 @@ private:
   // @0x40b95c runs this when the control-frame counter hits 0 (the TRAILING
   // edge of the render that filled the frame), then renders the frame's samples
   // in sub-frame chunks @0x40ba10. Splitting control-tick from render is what
-  // makes the period sub-frame timing exact (see renderSubFrame). (DELTA.md)
+  // makes the period sub-frame timing exact (see renderSubFrame).
   void controlTick()
   {
     for (sInt i=0; i < POLY; i++)
@@ -5305,7 +5292,7 @@ private:
       if (chanmap[i] < 0)
         continue;
       // eraV0 order: TICK (env/lfo/volramp) then SET (modmatrix), so a tick
-      // steps with the previous frame's params (DELTA.md TICK-before-SET).
+      // steps with the previous frame's params.
       voicesw[i].tick();
       if (voicesw[i].env[0].state == V2Env::OFF)
       {
@@ -5478,7 +5465,7 @@ private:
     // in the 2000 image, and the 2000 mix @0x40b7ba goes straight to the
     // parametric lc/hc EQ. The ungated ~20Hz one-pole here was the dominant
     // ch10 residual: +13deg phase / -0.22dB at the 88Hz bass fundamental
-    // (the per-harmonic phase fit is exactly 1-126/SR). (DELTA.md)
+    // (the per-harmonic phase fit is exactly 1-126/SR).
     if (!instance.old(DELTA_NO_MASTER_DCF))
     {
       dcf.renderStereo(mix, mix, nsamples);
@@ -5539,7 +5526,7 @@ private:
     // Off). The port's compressor is a near-no-op when off, but its envelope
     // follower still drifts by ~1 ULP on louder material, leaving a decaying
     // transient (ch10: a ctl7 swell trips it -> ~8e-4 ringing down over the
-    // release). Gate it out under eraV0. (DELTA.md)
+    // release). Gate it out under eraV0.
     if (!instance.old(DELTA_NO_COMP_BOOST))
     {
       compr.render(mix, nsamples);
@@ -5636,7 +5623,7 @@ static void synthApplyEra(V2Synth *syn)
 {
   V2Instance &inst = syn->instance;
   inst.applyHostFpuConsts(); // era (hostFpu = DEFAULT here) -> default constants
-  // ROOT delta (fr08-extraction/DELTA.md): the year-2000 synth ran the control
+  // ROOT delta: the year-2000 synth ran the control
   // rate at a 256-sample frame (driver resets the frame counter to 0x100), vs
   // 128 in 2004. This single change is the root of the envelope decay/release
   // shaping (calcfreq x10 over 256 == ~calcfreq2 x11 over 128, kb's transEnv
@@ -5648,7 +5635,7 @@ static void synthApplyEra(V2Synth *syn)
     inst.SRcFrameSize = 256;
     inst.SRfciframe   = 1.0f / 256.0f;
   }
-  // Matched-seed A/B (DELTA.md D6): the C1 ground truth pins rdtsc=0, so all
+  // Matched-seed A/B: the C1 ground truth pins rdtsc=0, so all
   // osc-noise / LFO-S&H seeds start at 0. The voices were init'd during
   // synthInit (before the era was set), so re-seed them here; keysync
   // noteOns re-init through the era-gated init path and seed 0 on their own.
@@ -5712,7 +5699,7 @@ void __stdcall synthSetEra(void *pthis, int base,
   synthApplyEra(syn);
 }
 
-// determinism knob (design D6): replaces the historical rdtsc seeding. 0 =
+// determinism knob: replaces the historical rdtsc seeding. 0 =
 // the deterministic reference (asm seed table / C1 pinned-rdtsc convention).
 // Call after synthInit, before rendering.
 void __stdcall synthSetSeed(void *pthis, unsigned long long seed)
