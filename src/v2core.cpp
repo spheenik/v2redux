@@ -4572,16 +4572,19 @@ struct V2Chan
       accumulate(inst->auxbbuf, chan, nsamples, absnd);
 
       // Channel buffer to mix buffer (stereo)
-      accumulate(inst->mixbuf, chan, nsamples, chgain);
+      accumulate(inst->mixbuf, chan, nsamples, chgain, false);
     }
 
     DEBUG_PLOT_STEREO(this, chan, nsamples);
   }
 
 private:
-  void accumulate(StereoSample *dest, const StereoSample *src, sInt nsamples, sF32 gain)
+  // skipZero: the asm skips the aux sends on a zero gain word (`mov eax,[ebp+4]; or eax,eax; je`,
+  // fr-044 @0x804faa/0x804fca) but the main-mix add (@0x804fec: fld src; fmul gain; fadd dest;
+  // fstp dest) is unconditional, so a NaN/Inf channel still reaches the mix as NaN*0 = NaN.
+  void accumulate(StereoSample *dest, const StereoSample *src, sInt nsamples, sF32 gain, bool skipZero = true)
   {
-    if (gain == 0.0f)
+    if (skipZero && gain == 0.0f)
       return;
 
     if (inst->xr64())
