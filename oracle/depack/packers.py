@@ -282,9 +282,9 @@ def _emulate_stub(data, pe, packer):
     Imports are never resolved -- the stub faults on its jump to the OEP once
     decompression has finished (fetch-unmapped / invalid-insn), which is our stop
     signal. The INITIAL load differs by packer, matching each proven native route:
-      - kkrunchy: flat-load the whole file at base (== native c2_unpack); the stub
+      - kkrunchy: flat-load the whole file at base (the original native depacker did the same); the stub
         reads pointers from the header-gap bytes that proper PE loading would zero.
-      - aplib:    headers + per-section raw->va placement (== native flybye unpack.py).
+      - aplib:    headers + per-section raw->va placement (as the original native flybye depacker did).
     """
     from unicorn import (
         Uc, UcError, UC_ARCH_X86, UC_MODE_32,
@@ -297,7 +297,7 @@ def _emulate_stub(data, pe, packer):
     mu = Uc(UC_ARCH_X86, UC_MODE_32)
     mu.mem_map(base, total)
     if packer == "kkrunchy":
-        mu.mem_write(base, data)  # flat-load whole file (== native c2_unpack)
+        mu.mem_write(base, data)  # flat-load whole file (as the original native depacker did)
     else:
         mu.mem_write(base, data[:0x400])  # headers
         for s in pe.sections:
@@ -315,7 +315,7 @@ def _emulate_stub(data, pe, packer):
         # Finish signal: an instruction FETCH from unmapped memory == the stub has
         # finished and jumped to the OEP, whose first unresolved-import call lands
         # in the void (imports never patched) -- the analogue of the native
-        # c2_unpack SIGSEGV-on-import. Stop there. Data (READ/WRITE) unmapped =
+        # native depacker's SIGSEGV-on-import. Stop there. Data (READ/WRITE) unmapped =
         # scratch: map and continue, COALESCED into 1 MB blocks, because a
         # decompressor over a ~12 MB image touches enough scattered pages that
         # per-4 KB mapping blows QEMU's section cap (1024 -> `phys_section_add`).

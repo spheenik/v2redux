@@ -32,8 +32,10 @@ raw float32 bits.
   non-finite port sample anywhere is a failure.
 - **Post-song tail**: the oracle renders the whole `--secs` window. Samples after
   the last one above 1e-30 in either render are not compared: that is the
-  x87-denormal tail of the FX after the song, where the port's SSE arithmetic
-  differs (at most 3.6e-39 in the corpus; see
+  decaying FX tail after the song, where the x87 register exponent range and the
+  port's IEEE float intermediates give different results. Rendered to 700 s,
+  every song diverges there once its signal is below 1e-30, up to 2.2e-36
+  (12dolls); these samples are excluded, not zero (see
   [ACCURACY.md](../docs/ACCURACY.md#fr019-denormal-tail)).
 - **Length**: the port must cover the whole oracle render. `minsecs` raises the
   render length for a song regardless of `--secs`; ino uses 405 s because its

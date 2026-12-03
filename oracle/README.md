@@ -53,7 +53,7 @@ normal end of the packer stub.
 
 ## Build
 
-    oracle/build.sh [outdir]       # default fidelity/oracles; or env ORACLE_OUT
+    oracle/build.sh [outdir]       # default fidelity/oracles; or env ORACLE_OUT (the sweep honours it too)
 
 ## Run (invocation styles)
 
@@ -117,6 +117,23 @@ Background: [ACCURACY.md](../docs/ACCURACY.md#host-control-word). The port's
 matching modes are `Era::withHostFpu` (tables in `src/v2hostfpu_tables.h`, made
 by [toolkit/hostfpu](../toolkit/hostfpu/README.md)).
 
+## Sequencer coverage
+
+The oracle runs the demo's own synth, but the sequencer around it is a copy
+(`generic_oracle.c`, "V2M sequencer"), not the demo's own player. The deleted
+per-demo harnesses drove the in-image players of fr08, flybye, fr014 and fr019.
+Before they were deleted, the generic oracle and those players were measured
+u32-identical over the whole songs for all seven (fr08 661 s, flybye 144 s,
+fr014 136 s, fr019 400 s, candytron, kkrieger, 12dolls), so the copy is verified
+equal to the period players for these songs. Future changes to the port's
+sequencer are checked only against that copy.
+
+The copy has no era or format-version handling, and `src/v2seq.cpp` has no era
+rows: all `kDeltas` rows, including `PGMCHANGE_V0`, `TICK_BEFORE_SET` and
+`SUBFRAME_RENDER`, live in the synth core, which the oracle does check. Sequencer
+or loader behavior for a version or build outside the seven songs cannot be
+checked by the oracle. See [ACCURACY.md](../docs/ACCURACY.md#how-to-verify).
+
 ## Adding a new demo
 
 1. Get the zip, add it to `SOURCES.md` (sha256), add a row to `images.sh`
@@ -157,9 +174,12 @@ notes that are not sounding and never takes a voice. Checked on fr08 (v0),
 fr014 (v3) and candytron (v5): the port renders the soloed file bit-identically
 to the port's debug `V2SEQ_SOLO`, and the generic oracle matches the port on
 it (fr08, candytron identical; fr014 differs only by a 1.8e-43 denormal tail).
-It is not the same as the port's `chan_mask` (`portrender ... <mask>`), which
-silences output but lets the muted channels' notes keep taking voices; the two
-agree until the voice pool overflows (fr014 channel 2: from 7.8 s).
+It is not equivalent to the port's `chan_mask` (`portrender ... <mask>`) in
+general: the mask silences output but the muted channels' notes still take voice
+slots, so the kept notes land on other voices, which carry different retained
+state (oscillator phase without keysync, filter, distortion and noise state,
+the v6 `seeds[idx]`). The two can differ even without voice stealing. Use the
+solo file for oracle-vs-port comparison, not the mask.
 
 Port variables, compiled only without `NDEBUG`:
 

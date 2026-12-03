@@ -159,13 +159,15 @@ if(V2_BUILD_TESTS)
 
   # the fidelity gate: each song vs its genuine period-engine oracle (the
   # correctness check check.py can't give). Registered only with V2_RONAN=ON
-  # (speech songs need it) AND the vendored period binaries present locally
-  # (gitignored third-party; see fidelity/README.md) -- so a fresh clone skips
-  # it instead of failing.
+  # (speech songs need it) AND a generic_oracle binary already built locally
+  # (gitignored; oracle/build.sh). The demo images (fidelity/images, from
+  # oracle/images.sh) are also needed: sweep.py reports a missing required image
+  # as a failure, so a fresh clone without them must not register the test.
   # full era range only: the corpus spans v0..v6
   if(Python3_Interpreter_FOUND AND V2_RONAN AND
      V2_VER_MIN STREQUAL "" AND V2_VER_MAX STREQUAL "" AND
-     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/oracles/generic_oracle)
+     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/oracles/generic_oracle AND
+     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/images/fr08.bin)
     add_test(NAME fidelity
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/sweep.py

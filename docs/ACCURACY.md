@@ -56,7 +56,7 @@ Earlier builds (flybye) render them through a 4x box filter.
 
 Every sweep row is bit-exact (max|d| = 0, u32 compare) against the demo's own
 engine over the audible part of the render; the sweep does not compare the
-post-song denormal tail (below 1e-30; [details](#fr019-denormal-tail)). Songs not in the sweep carry the date of
+post-song tail where the signal is below 1e-30 and the x87 and port arithmetic differ ([details](#fr019-denormal-tail)). Songs not in the sweep carry the date of
 the last measurement. The sweep renders each song with a named era (what
 `portrender` takes), except ino, which uses `Era::Auto()`. The hash DB and
 `Auto()` resolution are covered separately by `test/eracheck`, which checks that
@@ -224,8 +224,10 @@ in fr019 are the reverb render (0x4294a5), the master low/high-cut EQ loop
 semantics at exactly these places rendered all 700 s with 0 differing samples.
 It is not in the player because it costs speed in hot paths, which values stay
 in registers is code-specific, and the effect is inaudible. The sweep (`audible_end`) does not compare samples after the last one above
-1e-30; every song diverges there when the oracle renders to 700 s (fr08
-1.8e-38, 12dolls 2.2e-36 at most), because the FX tails run into denormals.
+1e-30. Rendered to 700 s, every song diverges there, up to 2.2e-36 (12dolls;
+fr08 1.8e-38): in the decaying FX state the x87 register exponent range and the
+port's IEEE float intermediates give different results. Those samples are
+excluded from the compare, not counted as 0.
 
 ### Early v5 old core
 
@@ -408,6 +410,29 @@ That is a quick check, not a whole-song one. A whole-song check needs
 | kkrieger | 200 s (140 s + 60 s ring-out) |
 | ino | 394 s |
 | 12dolls | 195 s |
+
+**Sequencer coverage.** The oracle's sequencer is a copy, not the demo's own
+player. The earlier per-demo harnesses (since deleted) drove each demo's own
+in-image player (fr08, flybye, fr014, fr019); `generic_oracle`
+(`oracle/generic_oracle.c`, "V2M sequencer") replays the MIDI stream with its own
+copy of the sequencer and calls only the demo's synth. Before the old harnesses
+were deleted, the generic oracle and the in-image players were measured
+u32-identical over the whole songs for all seven (fr08 661 s, flybye 144 s,
+fr014 136 s, fr019 400 s, candytron, kkrieger, 12dolls), so for these songs the
+copy is verified equal to the period players. Future changes to the port's
+sequencer (`src/v2seq.cpp`) are checked only against that copy, not against a
+period player.
+
+Era handling: `generic_oracle.c` has none (it does not look at the format
+version; it parses the MIDI layout, which is the same in v0 to v6, and hands the
+raw patch and global bytes to the period synth). `src/v2seq.cpp` has no era rows
+either: it only forwards the era, host CW, render CW and Ronan shape to the
+synth. Every `kDeltas` row, including `DELTA_PGMCHANGE_V0`,
+`DELTA_TICK_BEFORE_SET` and `DELTA_SUBFRAME_RENDER`, is applied in the synth
+core (`src/v2core.cpp`), which the oracle does check. What the oracle cannot
+check is anything the port's sequencer or loader does differently for a format
+version or build that no corpus song exercises, since both sides share one
+sequencer logic there and the period player is out of the loop.
 
 - `test/check.py` renders the corpus and compares sha256 against
   `test/baselines.sha256`. Determinism only: it passes if the player is wrong

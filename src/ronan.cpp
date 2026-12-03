@@ -19,7 +19,7 @@
 // whole sequencer/DSP state like the original memset(workspace,0) -- it was only
 // resetting curp/spos, leaving wait4on stuck, so the phoneme sequencer lagged
 // the candytron binary by one syllable for the entire song. Fixed (see reset()).
-// Verified vs the candytron speech oracle (c2_oracle_solo + synthSetLyrics):
+// Verified vs the candytron speech oracle (the generic oracle's ch15 solo + synthSetLyrics):
 // ch15 speech solo corr 0.99966 (rms 0.0016), whole-song josie corr 0.99916
 // (rms 0.0090 = the music-bed eps floor). V2_RONAN defaults to 1 (speech songs
 // route ch15 through the vocal tract; with it OFF that channel leaks raw noise);

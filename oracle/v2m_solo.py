@@ -17,10 +17,13 @@ which the synth ignores, and never allocates a voice. (Deleting the events
 instead would shorten the song, because the song ends with the last event of
 any channel, and would drop the channel's program/controller setup.)
 
-Difference from the port's own channel mask (portrender ... chan_mask_hex): the
-mask silences a channel's output but its notes still take voices, so under
-voice-pool contention (steal) the kept channels can get different voices.
-Where the pool never overflows both renders are bit-identical.
+NOT equivalent to the port's channel mask (portrender ... chan_mask_hex) in
+general: the mask silences a channel's output but the muted channels' notes
+still take voice slots, so the kept notes can land on other voices than in the
+solo file. Voices carry state from earlier notes (oscillator phase without
+keysync, filter, distortion and noise state, the v6 seeds[idx] noise seeds), so
+the two renders differ even without voice stealing. For oracle-vs-port
+comparison use the solo file on both sides, not the mask.
 
 A channel's note stream (n = note count) is five byte planes of n bytes:
 3 time bytes, note delta, velocity delta (running sums, mod 256); the

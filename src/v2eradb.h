@@ -38,9 +38,11 @@ inline constexpr Era kWerkkzeug3NoRonan =
     eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
 // Verified sha256_nospeech exception table (27 entries):
-//   - 13 early pre-2004 format-v5 Farbrausch songs using eras::candytron
-//   -  8 traced corpus demo songs carrying their host x87 mode (fr08, flybye,
-//      fr014, fr022 party, farbomat, fr019, kkrieger, 12dolls)
+//   - 11 early pre-2004 format-v5 Farbrausch songs using eras::candytron
+//        (the first, candytron itself, also carries its traced host x87 mode)
+//   - 10 traced corpus demo songs carrying their host x87 mode: fr-022 final
+//        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
+//        fr019, kkrieger, 12dolls
 //   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 inline constexpr EraException kEraExceptions[] = {

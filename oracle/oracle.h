@@ -2,8 +2,8 @@
 //
 // A harness #includes this, supplies its own per-binary config (IMG_SIZE, entry/
 // init/render VAs, rdtsc sites) and its own driving strategy (call the binary's
-// in-image player like c1_flybye, OR a ported source player + synth-only calls like
-// c2_oracle), and gets the process scaffold common to every harness:
+// in-image player, OR a ported source player + synth-only calls, as
+// generic_oracle.c does), and gets the process scaffold common to every harness:
 //
 //   oracle_map_image(path, size)            map the unpacked image at 0x400000, load it
 //   oracle_map_image_at(path, base, size)   map the unpacked image at runtime base, load it

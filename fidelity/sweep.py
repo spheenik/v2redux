@@ -5,7 +5,7 @@ that test/check.py (determinism only, sha256 vs port-generated baselines) can't
 provide -- it is what would have caught the ch15-Ronan silencing bug.
 
 The period images (fidelity/images/*.bin) and the oracle binary
-(fidelity/oracles/generic_oracle) are gitignored (third-party code / build
+(fidelity/oracles/generic_oracle, or $ORACLE_OUT) are gitignored (third-party code / build
 output); oracle/images.sh and oracle/build.sh regenerate them. See fidelity/README.md.
 
 Usage:
@@ -15,7 +15,7 @@ Samples after the last one above 1e-30 (post-song denormal tail) are not compare
 Exit code is nonzero if any song fails its correlation OR max|d| threshold.
 max|d| = max abs sample difference over the stereo float output (full scale 1.0).
 """
-import os, sys, subprocess, argparse
+import os, sys, subprocess, argparse, tempfile, shutil, fcntl
 import numpy as np
 
 FID  = os.path.dirname(os.path.abspath(__file__))
@@ -23,8 +23,10 @@ ROOT = os.path.dirname(FID)
 SCR  = os.path.join(FID, "_scratch")
 SR   = 44100
 RUNGEN = os.path.join(ROOT, "oracle", "run_generic.py")
-ORACLE = os.path.join(FID, "oracles", "generic_oracle")
-ORACLE_SRC = [os.path.join(ROOT, "oracle", n) for n in ("generic_oracle.c", "oracle.h")]
+# ORACLE_OUT (same variable as oracle/build.sh) selects the oracle build directory
+ORACLE_DIR = os.environ.get("ORACLE_OUT") or os.path.join(FID, "oracles")
+ORACLE = os.path.join(ORACLE_DIR, "generic_oracle")
+ORACLE_SRC = [os.path.join(ROOT, "oracle", n) for n in ("generic_oracle.c", "oracle.h", "build.sh")]
 
 # Every song goes through the one generic oracle:
 #   oracle/run_generic.py <image> --v2m <v2m> --out <out.f32> --host-cw <cw> --secs <secs>
@@ -100,7 +102,7 @@ def audible_end(a, b):
     with np.errstate(invalid="ignore"):
         loud = np.nonzero((np.abs(a[:n]) > TAIL_EPS) | (np.abs(b[:n]) > TAIL_EPS) |
                           ~np.isfinite(a[:n]) | ~np.isfinite(b[:n]))[0]
-    return int(loud[-1]) + 1 if len(loud) else 0
+    return int(loud[-1]) + 1 if len(loud) else 0   # 0: nothing audible at all
 
 
 def max_abs_diff(a, b):
@@ -138,14 +140,25 @@ def corr_relrms(a, b):
     return corr, rms / peak
 
 
+def _oracle_fresh():
+    return os.path.exists(ORACLE) and os.path.getmtime(ORACLE) >= max(map(os.path.getmtime, ORACLE_SRC))
+
+
 def ensure_oracle():
-    """Rebuild generic_oracle (oracle/build.sh) when missing or older than its source."""
-    if os.path.exists(ORACLE) and os.path.getmtime(ORACLE) >= max(map(os.path.getmtime, ORACLE_SRC)):
+    """Rebuild generic_oracle (oracle/build.sh) when missing or older than its
+    sources. Serialized with a lock file so concurrent sweeps do not build into
+    the same output at once; the second one finds it fresh and skips."""
+    if _oracle_fresh():
         return
-    print("sweep: (re)building generic_oracle via oracle/build.sh", file=sys.stderr)
-    r = subprocess.run(["sh", os.path.join(ROOT, "oracle", "build.sh")])
-    if r.returncode or not os.path.exists(ORACLE):
-        sys.exit("generic_oracle missing and oracle/build.sh failed (needs gcc -m32)")
+    os.makedirs(ORACLE_DIR, exist_ok=True)
+    with open(os.path.join(ORACLE_DIR, ".build.lock"), "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        if _oracle_fresh():          # another sweep built it while we waited
+            return
+        print("sweep: (re)building generic_oracle via oracle/build.sh", file=sys.stderr)
+        r = subprocess.run(["sh", os.path.join(ROOT, "oracle", "build.sh"), ORACLE_DIR])
+        if r.returncode or not os.path.exists(ORACLE):
+            sys.exit("generic_oracle missing and oracle/build.sh failed (needs gcc -m32)")
 
 
 def build_portrender(lib):
@@ -169,6 +182,8 @@ def main():
     ap.add_argument("--secs", type=float, default=40.0)
     args = ap.parse_args()
     os.makedirs(SCR, exist_ok=True)
+    # per-run scratch: concurrent sweeps must not delete each other's renders
+    run_dir = tempfile.mkdtemp(prefix="run_", dir=SCR)
 
     if not os.path.exists(args.lib):
         sys.exit("libv2redux.a not found: %s\n  build it: cmake -S . -B build "
@@ -178,6 +193,7 @@ def main():
 
     fails = 0
     skipped = 0
+    kept = []
     print("%-10s %-8s %-9s %-9s %-10s %s" % ("song", "verdict", "corr", "rel-rms", "max|d|", "note"))
     for s in SONGS:
         img = os.path.join(FID, "images", s["img"])
@@ -192,23 +208,30 @@ def main():
                     print("%-10s SKIPPED  (%s)" % (s["name"], s.get("skipmsg", p))); skipped += 1; break
                 print("%-10s MISSING  (%s)" % (s["name"], p)); fails += 1; break
         else:
-            of = os.path.join(SCR, s["name"] + "_oracle.f32")
-            pf = os.path.join(SCR, s["name"] + "_port.f32")
+            of = os.path.join(run_dir, s["name"] + "_oracle.f32")
+            pf = os.path.join(run_dir, s["name"] + "_port.f32")
             ocmd = [sys.executable, RUNGEN, img, "--v2m", v2m, "--out", of,
-                    "--host-cw", s["hostcw"], "--secs", secs]
+                    "--host-cw", s["hostcw"], "--secs", secs,
+                    "--oracle", ORACLE]
             subprocess.run(ocmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             subprocess.run([render, v2m, pf, secs, s["era"]],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             fa = np.fromfile(of, dtype=np.float32)
             fb = np.fromfile(pf, dtype=np.float32)
-            end = audible_end(fa, fb) // 2 * 2
+            end = (audible_end(fa, fb) + 1) // 2 * 2   # round up to a whole stereo frame
+            if end == 0:
+                print("%-10s FAIL     nothing audible in either render (oracle %d, port %d floats)" % (
+                    s["name"], len(fa), len(fb)))
+                fails += 1
+                kept.extend([of, pf])
+                continue
             corr, relrms = corr_relrms(read_mono(fa[:end]), read_mono(fb[:end]))
             maxd = max_abs_diff(fa[:end], fb[:end])
             ok = corr >= s["corr"] and maxd <= s["maxd"]
             # max_abs_diff compares min(len): a truncated render must not pass.
-            # The oracle stops where the song ends (the port keeps rendering
-            # silence up to --secs; the oracle may overshoot by < 1 chunk),
-            # so: the port must cover the whole oracle, and both must reach minsecs.
+            # The oracle renders the whole --secs window and may overshoot it by
+            # less than one chunk, so: the port must cover the oracle (within one
+            # chunk), and both must reach minsecs.
             la, lb = os.path.getsize(of) // 4, os.path.getsize(pf) // 4
             need = int(s.get("minsecs", 0) * SR) * 2
             if min(la, lb) < need or lb < la - 2 * 4096:
@@ -216,11 +239,20 @@ def main():
                     s["name"], la, lb, need))
                 ok = False
             fails += not ok
-            for f in (of, pf):      # up to ~235 MB each at --secs 700
-                os.remove(f)
+            if ok:                  # up to ~235 MB each at --secs 700
+                for f in (of, pf):
+                    os.remove(f)
+            else:                   # keep the evidence of a failure
+                kept.extend([of, pf])
             print("%-10s %-8s %-9.5f %-9.5f %-10.3g %s" % (
                 s["name"], "PASS" if ok else "FAIL", corr, relrms, maxd, s["note"]))
 
+    if kept:
+        print("\nrenders kept for the failing songs:")
+        for f in kept:
+            print("  " + f)
+    else:
+        shutil.rmtree(run_dir, ignore_errors=True)
     print()
     total = len(SONGS) - skipped
     print("FIDELITY: %s (%d/%d songs match their oracle%s)" % (

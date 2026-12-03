@@ -35,7 +35,10 @@ defined in the [glossary](docs/ACCURACY.md#glossary).
 Twelve songs (fr08, flybye, fr014, fr019, fr-022 final and party, fr-027, farbomat, candytron, kkrieger, ino, 12dolls) are
 checked sample for sample against the demo's own synth, rendered offline. All
 match bit for bit over the whole song; fr019, fr-022 final and fr-027 additionally
-differ by at most 3.6e-39 in a post-song denormal tail (from 392 s, 345 s and 438 s), which is not compared. The two
+differ in a post-song tail (from 392 s, 345 s and 438 s) where the signal is
+below 1e-30, which is not compared. Rendered to 700 s, every song diverges there,
+up to 2.2e-36 (12dolls): x87 register exponent range against the port's IEEE
+float intermediates in the decaying FX state. The two
 early-v5 builds (fr-022 final, fr-027) run the old synth core and render as
 `eras::fr022`. The per-song table, the evidence and
 the known limits are in [`docs/ACCURACY.md`](docs/ACCURACY.md#status).
