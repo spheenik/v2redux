@@ -76,7 +76,7 @@ static Era pickBaseEra(const char *name)
   if (!strcmp(name, "fr019"))        return eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST);
   if (!strcmp(name, "fr022"))        return eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST);
   if (!strcmp(name, "candytron"))    return eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN);
-  if (!strcmp(name, "brullwurfel"))  return eras::brullwurfel;   // host CW not mapped yet: add +hostfpu=...
+  if (!strcmp(name, "brullwurfel"))  return eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
   if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "12dolls"))      return eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS);
   if (!strcmp(name, "werkkzeug1"))   return eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST); // + PC64_CHOP render (in the profile)

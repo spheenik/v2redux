@@ -90,6 +90,16 @@ SONGS = [
          v2m="fr029.v2m",  era="auto",          corr=0.9999, maxd=0,
          note="bit-exact; candytron + PC53_CHOP (fldcw 0x1e3f)",
          optional=True, skipmsg="fidelity/images/fr029.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # fr-028 brullwurfel musicdisk: its own engine (eras::brullwurfel) under the WinMain
+    # host CW 0x1e3f (fldcw @0x40270b). The disk's DSound wrapper normally stores the
+    # osc-phase constant 0.25 at 0x55ee71; the oracle skips the wrapper, so --patch
+    # replays it (without it every osc frequency collapses -> silence). Song b0
+    # (hash DB: brullwurfel + PC53_CHOP). Image from fr-028.zip via oracle/images.sh.
+    dict(name="brullwurfel", img="brullwurfel.bin", hostcw="0x1e3f",
+         v2m="brullwurfel.v2m", era="auto",     corr=0.9999, maxd=0,
+         patch="0x55ee71:0000803e",
+         note="bit-exact; brullwurfel core + PC53_CHOP (fldcw 0x1e3f @0x40270b)",
+         optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
@@ -223,6 +233,8 @@ def main():
             ocmd = [sys.executable, RUNGEN, img, "--v2m", v2m, "--out", of,
                     "--host-cw", s["hostcw"], "--secs", secs,
                     "--oracle", ORACLE]
+            if s.get("patch"):
+                ocmd += ["--patch", s["patch"]]
             subprocess.run(ocmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             subprocess.run([render, v2m, pf, secs, s["era"]],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)

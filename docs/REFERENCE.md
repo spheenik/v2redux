@@ -159,7 +159,7 @@ the last bit between CPU vendors (checked on AMD Zen 5 only). See
 | `twoinstance` | two concurrent players are independent; render before open is silent |
 | `songend` | `AtLoopPoint` and `AfterTail` end behavior, fade, chunk invariance |
 | `forcecheck` | explicit era and forced-version resolution, rejection of out-of-range versions |
-| `eracheck` | SHA-256 self-check, the `Era::Auto()` table, `fr022` resolution and the old channel velocity source, `werkkzeug1` and `werkkzeug3` resolution, fr-024/fr-029 host CW, `brullwurfel` rows |
+| `eracheck` | SHA-256 self-check, the `Era::Auto()` table, `fr022` resolution and the old channel velocity source, `werkkzeug1` and `werkkzeug3` resolution, fr-024/fr-029 host CW, `brullwurfel` rows, the 12 brullwurfel disk songs |
 | `scopecheck` | scope callback lockstep and determinism, `canonicalData()` |
 | `corpus_hashes` | renders the corpus and compares SHA-256 with `test/baselines.sha256` (determinism only) |
 | `fidelity` | `fidelity/sweep.py` against the oracles; registered only when the oracle binaries exist ([setup](../fidelity/README.md)) |

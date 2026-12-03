@@ -37,9 +37,14 @@ struct EraException {
 inline constexpr Era kWerkkzeug3NoRonan =
     eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
-// Verified sha256_nospeech exception table (27 entries):
-//   - 11 early pre-2004 format-v5 Farbrausch songs using eras::candytron
-//        (the first, candytron itself, also carries its traced host x87 mode)
+inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
+inline constexpr Era kBrullwurfelNoRonan = kBrullwurfel.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
+
+// Verified sha256_nospeech exception table (31 entries):
+//   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
+//        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
+//   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
+//        b1 and b7 additionally without the ch15 Ronan routing)
 //   - 10 traced corpus demo songs carrying their host x87 mode: fr-022 final
 //        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
 //        fr019, kkrieger, 12dolls
@@ -53,8 +58,25 @@ inline constexpr EraException kEraExceptions[] = {
     eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN), "fr-030 candytron - josie (final)" },
   // V2/KB/fr-030 candytron - josie.v2m (alt/party)
   { "58985f2b89d806f8a2392a24cabe4276c75316711acd12116573eec690a10477", eras::candytron, "fr-030 candytron - josie (alt/party)" },
-  // corpus/embedded/brullwurfel.v2m (fr-028, 2002-09)
-  { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", eras::candytron, "fr-028 brullwurfel (2002-09)" },
+  // The 12 songs of the fr-028 brullwurfel musicdisk (2002-09) play on that disk's
+  // own engine, eras::brullwurfel, under its host CW 0x1e3f (WinMain fldcw @0x40270b,
+  // PC53 chop). Songs authored on other demos but present as v5 files only on this
+  // disk (b1 b3 b7 b9, b11) are mapped here too; b8/b10 (fr-022 final, fr-027) stay
+  // below with their own demos. Bit-exact vs the disk's engine, all 12 songs.
+  // corpus/embedded/brullwurfel.v2m (disk song b0, fr08 loader)
+  { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", kBrullwurfel, "fr-028 brullwurfel (2002-09)" },
+  // b1: fr08 main. Its per-song flag byte (song table @0x408048, bit 0, read
+  // @0x401c9e into 0x55ee70) is the only one set. b1 and b7 render identically to
+  // the disk's engine only with the channel-15 Ronan routing off (DELTA_NO_RONAN_CHANNEL
+  // old); with it on they diverge (corr 0.998 / 0.980). The oracle NOPs the disk's
+  // lyric-less ch15 Ronan call, which is what "off" reproduces.
+  { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", kBrullwurfelNoRonan, "fr-028 brullwurfel: fr08 main" },
+  // b3: fr010 main (sanxion remix)
+  { "a8983815b49c98b606411be4c840377e571e59789e7b4eb5dab351b002953dbc", kBrullwurfel, "fr-028 brullwurfel: fr010 main (sanxion remix)" },
+  // b7: fr019 main (party version track); NO_RONAN_CHANNEL old, see b1
+  { "877a8fa7821f30ee783278c5a55527b656f185404048228da3003c59a5c42246", kBrullwurfelNoRonan, "fr-028 brullwurfel: fr019 main" },
+  // b9: fr022 main
+  { "146717148dfe61fada2ed6349f9a664d85d93dd16d602402ac66e25179d2bd22", kBrullwurfel, "fr-028 brullwurfel: fr022 main" },
   // V2/KB/fr-024 welcome to ... (breakpoint 2003).v2m / corpus fr024
   // traced host x87 CW 0x1e3f (PC53, chop; fldcw in the demo)
   { "47e8e1fef57875b68ec7f83a0a3dfcaa99c36e4f485e1d055775f4052cc29103", eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr-024 welcome to... (breakpoint 2003)" },
@@ -62,15 +84,15 @@ inline constexpr EraException kEraExceptions[] = {
   // traced host x87 CW 0x1e3f (PC53, chop; fldcw in the demo)
   { "3ac8e1d03ec120ea5f5c3b97e6d449accf87b6dbaf8b8853935ac4293ecf02dc", eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr-029 dopplerdefekt" },
   // V2/KB/fr-011 picknick in the meadows (brullwurfel edition).v2m
-  { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", eras::candytron, "fr-011 picknick in the meadows (brullwurfel ed.)" },
+  { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", kBrullwurfel, "fr-011 picknick in the meadows (brullwurfel ed.)" },
   // V2/KB/fr-013 flybye - loader (brullwurfel edition).v2m
-  { "7552d17ab21ded30329a3773cbd3b7c1150b7258d187c7792aa38cb82153e9e3", eras::candytron, "fr-013 flybye - loader (brullwurfel ed.)" },
+  { "7552d17ab21ded30329a3773cbd3b7c1150b7258d187c7792aa38cb82153e9e3", kBrullwurfel, "fr-013 flybye - loader (brullwurfel ed.)" },
   // V2/KB/fr-013 flybye - main (brullwurfel edition).v2m
-  { "7e1bd8f6ddd1cc735699a20a5f215336815daf08b695a5fc068aacadd31d61ac", eras::candytron, "fr-013 flybye - main (brullwurfel ed.)" },
+  { "7e1bd8f6ddd1cc735699a20a5f215336815daf08b695a5fc068aacadd31d61ac", kBrullwurfel, "fr-013 flybye - main (brullwurfel ed.)" },
   // V2/Wayfinder/fr-014 garbage collection - main (brullwurfel edition).v2m
-  { "9ab4e1bce8a11a4c9bda54b28c5fcfd5131631ea00168ddc14e30859bc3eca1e", eras::candytron, "fr-014 garbage collection (brullwurfel ed.)" },
+  { "9ab4e1bce8a11a4c9bda54b28c5fcfd5131631ea00168ddc14e30859bc3eca1e", kBrullwurfel, "fr-014 garbage collection (brullwurfel ed.)" },
   // V2/Wayfinder/fr-021 (unreleased) - main.v2m
-  { "0a44163441f4e8774519ef30caa4a227b252d8b0bbfbb26f1c66587c55a51236", eras::candytron, "fr-021 (unreleased)" },
+  { "0a44163441f4e8774519ef30caa4a227b252d8b0bbfbb26f1c66587c55a51236", kBrullwurfel, "fr-021 (unreleased)" },
   // V2/Yoda/fr-minus-03.2 rausch-o-mat.v2m
   { "38987919927d02f1675703d816437591878a02ff8eaaff914ad3e4a41433947c", eras::candytron, "fr-minus-03.2 rausch-o-mat" },
 

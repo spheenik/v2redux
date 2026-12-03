@@ -540,6 +540,53 @@ int main(int argc, char **argv)
   }
 #endif
 
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6
+  // 13. fr-028 brullwurfel musicdisk: all 12 songs (sha256_nospeech of the carved
+  //     disk songs b0..b11, computed with the player's loader). Songs authored on
+  //     the disk's own engine map to eras::brullwurfel + PC53 chop (b1 and b7 with
+  //     the ch15 Ronan routing off); b8/b10 are fr-022 final / fr-027 and stay
+  //     on eras::fr022 (their own demos' engine).
+  {
+    struct { const char *hex; const char *name; int kind; } bw[] = {
+      { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", "b0",  0 },
+      { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", "b1",  1 },
+      { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", "b2",  0 },
+      { "a8983815b49c98b606411be4c840377e571e59789e7b4eb5dab351b002953dbc", "b3",  0 },
+      { "7552d17ab21ded30329a3773cbd3b7c1150b7258d187c7792aa38cb82153e9e3", "b4",  0 },
+      { "7e1bd8f6ddd1cc735699a20a5f215336815daf08b695a5fc068aacadd31d61ac", "b5",  0 },
+      { "9ab4e1bce8a11a4c9bda54b28c5fcfd5131631ea00168ddc14e30859bc3eca1e", "b6",  0 },
+      { "877a8fa7821f30ee783278c5a55527b656f185404048228da3003c59a5c42246", "b7",  1 },
+      { "4ce6bfb2bf0034991c1bf092b888c1d603812b2a747d40981daa5caa4e1de9a3", "b8",  2 },
+      { "146717148dfe61fada2ed6349f9a664d85d93dd16d602402ac66e25179d2bd22", "b9",  0 },
+      { "8f790c6f848639be744a8e898024c87e5807de67f3e6be39baf8a7efb999d6c4", "b10", 2 },
+      { "0a44163441f4e8774519ef30caa4a227b252d8b0bbfbb26f1c66587c55a51236", "b11", 0 },
+    };
+    const Era bwEra = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
+    for (const auto &b : bw) {
+      uint8_t dg[32];
+      for (int i = 0; i < 32; i++) {
+        auto nib = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+        dg[i] = (uint8_t)(nib(b.hex[2 * i]) << 4 | nib(b.hex[2 * i + 1]));
+      }
+      Era got = Era::Auto();
+      const char *label = nullptr;
+      CHECK(detail::lookupEraByDigest(dg, got, &label) && label, "brullwurfel %s not in the DB", b.name);
+      const Era want = b.kind == 0 ? bwEra
+                     : b.kind == 1 ? bwEra.with(DELTA_NO_RONAN_CHANNEL, Era::Old)
+                                   : eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST);
+      CHECK(got == want, "brullwurfel %s resolves to the wrong era", b.name);
+      // the ch15-Ronan-off variants are an override on top of the profile: "custom"
+      CHECK(strcmp(eraProfileName(got), b.kind == 2 ? "fr022" : b.kind == 1 ? "custom" : "brullwurfel") == 0,
+            "brullwurfel %s profile name '%s'", b.name, eraProfileName(got));
+    }
+    // b0 through the player: Auto() from the carved disk song
+    CHECK(strcmp(eraProfileName(bwEra), "brullwurfel") == 0, "brullwurfel+chop profile name");
+    CHECK(bwEra.hostFpu == HOSTFPU_PC53_CHOP && bwEra.old(DELTA_NOISE_LCG_MSVC) &&
+          bwEra.old(DELTA_OSC_FREQ_CONST) && !bwEra.old(DELTA_RVB_E_FULLPREC) &&
+          !bwEra.old(DELTA_NO_RVB_LOWCUT), "brullwurfel rows (hostTable domain)");
+  }
+#endif
+
   free(candy); free(kk); free(pz);
   free(f27); free(f22);
   if (fails) { printf("eracheck: %d FAILURES\n", fails); return 1; }
