@@ -1,10 +1,9 @@
 // v2redux -- portable, version-native V2M player.
 //
-// Self-contained: no dependency on the rest of v2/ (the x87-faithful lab) or
-// any library beyond the C/C++ standard library. Plays v2m files of any
-// format version (0..6) natively: the loader detects the version by
+// Self-contained: depends only on the C/C++ standard library. Plays v2m files
+// of any format version (0..6) natively: the loader detects the version by
 // structural fingerprint, canonicalizes the patch data, and the engine
-// switches its behavior deltas on the source version (see v2eras.h).
+// switches its behavior deltas on the era (see v2eras.h).
 //
 // Determinism contract: same file + same seed + same compiled version range
 // => bit-identical float32 output on every supported host. All
@@ -17,8 +16,6 @@
 //   V2_VER_MIN / V2_VER_MAX  -- supported format version range (default 0/6).
 //                               Out-of-range gates constant-fold away.
 //   V2_RONAN                 -- 1 (default): include the Ronan speech synth.
-//
-// OpenSpec change: portable-version-native-player.
 
 #ifndef V2REDUX_H_
 #define V2REDUX_H_
@@ -32,12 +29,10 @@
 #ifndef V2_VER_MAX
 #define V2_VER_MAX 6
 #endif
-// Ronan (speech synth): the port is verified against the candytron v5 oracle
-// (task 6.1, user-confirmed by listening: josie speech corr 0.99966). Default
-// is ON -- speech songs (candytron, josie, .kkrieger) route channel 15 through
-// the Ronan vocal tract, and with Ronan OFF that channel's raw glottal source
-// leaks to the mix as noise. Opt OUT with -DV2_RONAN=0 for a speech-silent
-// build (drops the phoneme tables; changes those songs' determinism hashes).
+// Ronan (speech synth), default ON. Speech songs (candytron, .kkrieger) route
+// channel 15 through the Ronan vocal tract; with Ronan OFF that channel's raw
+// glottal source leaks to the mix as noise. -DV2_RONAN=0 builds without the
+// phoneme tables and changes those songs' output.
 #ifndef V2_RONAN
 #define V2_RONAN 1
 #endif
@@ -65,12 +60,11 @@ enum class EraSource {
 };
 
 // Display-only per-channel stereo scope callback (see setChannelScopeCallback).
-// Fired synchronously from render() in exact sample lockstep with the master
-// output: the nframes delivered across all callbacks during one render() call
-// sum to exactly the frames requested. chStereo[ch] points to nframes
-// interleaved (L, R) float32 pairs, or is nullptr when channel ch is off (no
-// active voices) for that sub-block. The pointers are valid only during the
-// callback. Zero overhead when unset.
+// Called from render() in sample lockstep with the master output: the nframes
+// of all calls during one render() sum to the frames requested. chStereo[ch]
+// points to nframes interleaved (L, R) float32 pairs, or is nullptr when
+// channel ch is off for that sub-block. Pointers are valid only during the
+// callback.
 using ChannelScopeCallback = void (*)(void *user,
                                       const float *const chStereo[16],
                                       uint32_t nframes);
@@ -87,33 +81,19 @@ public:
   // Detect the file's format version, canonicalize, and prepare for playback.
   // The data is copied; the caller's buffer may be freed after open().
   //
-  // era: which engine identity to render with (see v2eras.h).
-  //   Era::Auto()  (default) -- resolve automatically using the built-in
-  //                sha256_nospeech exception table (early v5 candytron tracks
-  //                and v6 werkkzeug3 hybrids) and detected format version
-  //                (defaulting v5 to eras::kkrieger2004 and v6 to
-  //                eras::release2004). A matching table entry may also carry
-  //                the traced demo host x87 mode (Era::hostFpu), e.g. the
-  //                corpus demos fr08/flybye/fr014/fr019/candytron/kkrieger.
-  //                An explicit non-DEFAULT era.hostFpu on the Auto era wins
-  //                over the table's; to force default math on a traced song,
-  //                pass an explicit era (e.g. eras::fr08, Era::v(n)).
-  //                Era::ronanShape is likewise a build property of the demo's
-  //                Ronan code (12dolls re-reads stored floats / multiplies by
-  //                the double 1/6; see ronan.cpp). On Auto it comes from the
-  //                table entry, and a non-DEFAULT ronanShape on the Auto era
-  //                overrides it. Asymmetry: Auto cannot force RONAN_SHAPE_DEFAULT
-  //                on a table song whose entry says 12DOLLS (DEFAULT means "no
-  //                override"); use an explicit era for that.
-  //   eras::xxx    -- a named build profile, e.g. eras::kkrieger2004 or
-  //                eras::werkkzeug3, overriding auto resolution.
-  //   Era::v(n)/.with(..) -- a raw version or a refined research override.
-  // The resolved base must lie within the compiled [V2_VER_MIN, V2_VER_MAX].
+  // era: which engine identity to render with.
+  //   Era::Auto()  (default) -- look the song up in the sha256_nospeech table
+  //                (v2eradb.h); on a hit use that demo's era, host x87 mode
+  //                (Era::hostFpu) and Ronan shape (Era::ronanShape). Otherwise
+  //                v5 -> eras::kkrieger2004, other versions -> Era::v(version).
+  //                A non-default hostFpu or ronanShape on the Auto era wins over
+  //                the table's. To disable the table for a song, pass an
+  //                explicit era.
+  //   eras::xxx, Era::v(n), Era::v(n).with(..) -- used as given.
+  // The resolved base version must lie within [V2_VER_MIN, V2_VER_MAX].
   Result open(const void *v2mData, size_t length, const Era &era = Era::Auto());
 
-  // Back-compat overload: -1 = Era::Auto() (table + version default, see
-  // above -- NOT necessarily Era::v(detected)); 0..6 = force
-  // that format-version baseline (== Era::v(n)). Prefer the Era form above.
+  // Back-compat overload: -1 = Era::Auto(); 0..6 = Era::v(n).
   Result open(const void *v2mData, size_t length, int forceBehaviorVersion);
 
   // Format version (0..6) detected by the last successful open().
@@ -148,25 +128,17 @@ public:
   // What isPlaying() == false means for a listener.
   enum class SongEnd {
     // Default. isPlaying() goes false exactly at the loop point (lengthMs()).
-    // Reverb/release tails are still audible there (level in the last 100 ms
-    // before the loop point: -3..-35 dB, measured over the 69-file audit of
-    // 2026-12-03), and notes that were never released ring on; a host that
-    // stops on isPlaying() == false cuts them hard.
+    // Reverb tails and notes that were never released are cut there.
     AtLoopPoint,
-    // After the loop point render() keeps producing the ring-out and
-    // isPlaying() stays true until the stereo peak has been below -60 dBFS for
-    // 500 ms continuously, or maxTailMs after the loop point, whichever comes
-    // first. The last min(maxTailMs, 2000 ms) before the cap are faded out
-    // linearly for as long as the tail has not ended yet (i.e. it has not been
-    // 500 ms continuously below -60 dBFS), so a capped end is never a hard cut
-    // for maxTailMs >= 2000. maxTailMs == 0 ends at the loop point (same as
-    // AtLoopPoint); with 0 < maxTailMs < 2000 the fade covers the whole tail,
-    // from unity at the loop point to zero at the cap. Afterwards render()
-    // outputs silence. The tail budget counts from the loop point: play(fromMs)
-    // at or after loop point + maxTailMs ends immediately. The actual end is
-    // only known while rendering (see isPlaying()); it is not part of
-    // lengthMs(). Decisions are made per frame: output, fade and end are
-    // chunk-size invariant.
+    // After the loop point render() keeps producing the ring-out. isPlaying()
+    // stays true until the stereo peak has been below -60 dBFS for 500 ms, or
+    // until maxTailMs after the loop point. The last min(maxTailMs, 2000 ms)
+    // before the cap fade out linearly while the tail has not ended. With
+    // maxTailMs == 0 it ends at the loop point; with 0 < maxTailMs < 2000 the
+    // fade covers the whole tail. After the end render() writes silence.
+    // play(fromMs) at or after loop point + maxTailMs ends immediately. The end
+    // is only known while rendering, not from lengthMs(). Output, fade and end
+    // are chunk-size invariant.
     AfterTail,
   };
 
@@ -177,26 +149,22 @@ public:
 
   // Pull-render interleaved stereo float32 at 44100 Hz. Renders silence when
   // nothing is open/playing. Never allocates. Chunk-size invariant: any
-  // partition of N frames produces identical bits. The output is always finite:
-  // the synth core is faithful to the original engines (one of which, Werkkzeug1's
-  // PC64 render mode, can produce NaN in a near-silent tail), but render() replaces
-  // any non-finite (NaN/Inf) output sample with 0.0f before the caller sees it, and
-  // SongEnd::AfterTail's quiet detection counts such samples as silence.
+  // partition of N frames produces identical bits. Non-finite (NaN/Inf)
+  // samples, which the faithful synth core can produce (Werkkzeug1 in a
+  // near-silent tail), are replaced by 0.0f; AfterTail counts them as silence.
   void render(float *stereoInterleaved, uint32_t frames);
 
-  // Replaces the historical rdtsc noise/S&H/dist seeding. Default 0 -- the
-  // deterministic reference (matches the pinned-rdtsc C1 oracle convention).
-  // Takes effect at the next play().
+  // Replaces the original's rdtsc seeding of noise, S&H and distortion.
+  // Default 0. Takes effect at the next play().
   void setSeed(uint64_t seed);
 
   // ---- interactive control + display monitors (NOT part of the determinism
   // contract; the default all-audible mask leaves the reference render exact) --
 
   // Per-channel mute: bit ch set = channel audible (default: all 16 audible).
-  // A muted channel still renders its voices + FX (state advances exactly as the
-  // reference) but feeds no output bus -- so muting/unmuting is instant and
-  // in-phase, notes already sounding cut immediately, and nothing hangs or
-  // desyncs. Persists across play()/seek; takes effect on the next render().
+  // A muted channel still renders its voices and FX but feeds no output bus, so
+  // unmuting is in phase. Persists across play(); takes effect on the next
+  // render().
   void setChannelMask(uint32_t mask);
 
   // Active voice count per channel into dest[0..15]; returns the total across
@@ -212,9 +180,8 @@ public:
   // isPlaying() goes false in SongEnd::AtLoopPoint), derived from the sequence
   // timing WITHOUT rendering audio. Computed once by open() and cached: this is
   // a side-effect-free read, safe to call at any time and from any thread
-  // (as long as no open() runs concurrently). 0 if nothing is open. Based on
-  // 44100 Hz, the only render rate. Ring-out after the loop point is NOT
-  // included; see SongEnd::AfterTail. 
+  // (as long as no open() runs concurrently). 0 if nothing is open. Ring-out
+  // after the loop point is not included; see SongEnd::AfterTail.
   long long lengthMs() const;
 
   // Per-channel output peak (0..~1+) into dest[0..15], measured since the last
@@ -223,28 +190,22 @@ public:
   void getChannelLevels(float *dest16);
 
   // Attach/detach (cb = nullptr) a display-only per-channel stereo scope tap.
-  // Signal: each channel's stereo output after its channel FX (boost, dist,
-  // chorus, comp) and channel volume (chgain), BEFORE the reverb/delay sends
-  // and the master chain (DCF, low/high cut, master compressor, whose lookahead
-  // delays the master relative to the scope). The channel's own AuxA/B receive
-  // is already mixed in. Muting a channel (setChannelMask) does not change its
-  // own scope (muted channels still deliver, like getChannelLevels()), but a
-  // muted channel's aux sends no longer reach other channels, so those scopes
-  // can change. Not affected by the AfterTail fade (master only).
-  // chStereo[ch] is nullptr when channel ch is off. ALL channels are nullptr
-  // when: nothing is open; the sequencer is not playing (before play()); and,
-  // in SongEnd::AfterTail, in every render() call after the tail has ended.
-  // In the one call during which the tail ends, scope keeps delivering the
-  // real signal up to the end of that chunk (the master is zeroed per frame,
-  // the scope is not), so that call's content depends on the chunk size.
-  // Contract: invoked synchronously on the thread calling render(), during
-  // render(); the callback must not call any Player mutator (open, play,
-  // setSongEnd, setChannelMask, setChannelScopeCallback, ...). Persists across
-  // play()/seek and open(). setChannelScopeCallback itself must not race
-  // render(): call it from the render thread or while not rendering.
-  // Attaching mid-play: the part of the engine's internal frame (< 128 samples
-  // at 44.1 kHz; none on the v0 sub-frame path) that was already rendered without a tap reports nullptr; everything after
-  // it is delivered normally.
+  // Signal: each channel after its channel FX and channel volume, before the
+  // reverb/delay sends and the master chain (whose compressor lookahead delays
+  // the master relative to the scope). The channel's own AuxA/B receive is
+  // already mixed in. Muting a channel does not change its own scope, but its
+  // aux sends no longer reach other channels, so their scopes can change. Not
+  // affected by the AfterTail fade.
+  // chStereo[ch] is nullptr when channel ch is off. All channels are nullptr
+  // when nothing is open, before play(), and in every render() call after the
+  // AfterTail end. In the call where the tail ends the scope still delivers the
+  // real signal to the end of the chunk, so that call depends on the chunk size.
+  // Contract: invoked synchronously on the thread calling render(); the
+  // callback must not call any Player mutator (open, play, setSongEnd,
+  // setChannelMask, setChannelScopeCallback, ...). Persists across play() and
+  // open(). The setter must not race render(): call it from the render thread
+  // or while idle. Attached mid-play, the rest of the engine's current internal
+  // frame (< 128 samples at 44.1 kHz; none for v0) reports nullptr.
   void setChannelScopeCallback(ChannelScopeCallback cb, void *user);
 
   // Canonical v6 V2M buffer for the currently opened song (v0..v6 files are
