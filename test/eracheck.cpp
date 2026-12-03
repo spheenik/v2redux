@@ -1,7 +1,7 @@
 // eracheck -- verify Era::Auto() resolution, built-in sha256_nospeech exception
 // table, and eras::werkkzeug3 behavior through the public Player API.
 //
-// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m>
+// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m>
 
 #include "../src/v2redux.h"
 #include "../src/v2eradb.h"
@@ -45,8 +45,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 7) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m>\n", argv[0]);
+  if (argc != 9) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -496,6 +496,23 @@ int main(int argc, char **argv)
       for (int k = 0; k < 6; k++) free(r[k]);
     }
     for (int k = 0; k < 4; k++) free(img[k]);
+  }
+#endif
+
+#if V2_VER_MIN <= 3 && V2_VER_MAX >= 3
+  // 11. v3 party songs on the fr014 engine with their traced host CW
+  //     (fr-022 party: 0x1e3f PC53 chop; farbomat: D3D8 default 0x007f).
+  {
+    size_t pLen = 0, fLen = 0;
+    unsigned char *pty = loadFile(argv[7], pLen);
+    unsigned char *fbm = loadFile(argv[8], fLen);
+    if (!pty || !fbm) return 2;
+    Player pp, pf;
+    CHECK(pp.open(pty, pLen, Era::Auto()) == Result::OK, "fr022_party Auto open failed");
+    CHECK(pf.open(fbm, fLen, Era::Auto()) == Result::OK, "farbomat Auto open failed");
+    CHECK(pp.era() == eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP), "fr022_party not fr014 + PC53_CHOP");
+    CHECK(pf.era() == eras::fr014.withHostFpu(HOSTFPU_PC24_NEAREST), "farbomat not fr014 + PC24_NEAREST");
+    free(pty); free(fbm);
   }
 #endif
 

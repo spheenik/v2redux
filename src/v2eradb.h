@@ -37,10 +37,10 @@ struct EraException {
 inline constexpr Era kWerkkzeug3NoRonan =
     eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
-// Verified sha256_nospeech exception table (25 entries):
+// Verified sha256_nospeech exception table (27 entries):
 //   - 13 early pre-2004 format-v5 Farbrausch songs using eras::candytron
-//   -  6 traced corpus demo songs carrying their host x87 mode (fr08, flybye,
-//      fr014, fr019, kkrieger, 12dolls)
+//   -  8 traced corpus demo songs carrying their host x87 mode (fr08, flybye,
+//      fr014, fr022 party, farbomat, fr019, kkrieger, 12dolls)
 //   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 inline constexpr EraException kEraExceptions[] = {
@@ -88,6 +88,14 @@ inline constexpr EraException kEraExceptions[] = {
   // fr014: CW 0x1e3f (PC53, chop)
   { "f9a2c7618dddc591486511073cbd42b4f241057b6052b7a98f097b7492129beb",
     eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP), "fr-014 garbage collection" },
+  // fr-022 party version (v3, fr-022.zip): the fr014 engine; one fldcw 0x1e3f
+  // (PC53, chop) at 0x40dfb5. Bit-exact vs its own engine (fidelity/sweep.py).
+  { "527d549d71ea71d9a49d1e9c2bf3ad836810d720a0b4e1175cfaa213cbd60c5b",
+    eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP), "fr-022 party version" },
+  // fr-minus-03 farbomat (v3, fr-minus-03-party.zip): the fr014 engine; no fldcw,
+  // D3D8 default CW 0x007f (PC24 nearest). Bit-exact vs its own engine.
+  { "2a3f68e4c57f135074a606a1e93d4f9e714ce87c95abf49de5a5bf20c712f8c4",
+    eras::fr014.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-minus-03 farbomat" },
   // fr019: CW 0x007f (D3D8 default, PC24 nearest)
   { "b59222ad81405fe30a82c74dfa6fd4a687af02db752dda8113f8f4b0d68fc43e",
     eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-019 (traced demo)" },
