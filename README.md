@@ -40,9 +40,16 @@ because their old core is not modelled. The per-song table, the evidence and
 the known limits are in [`docs/ACCURACY.md`](docs/ACCURACY.md#status).
 
 The output is also deterministic: the same file, seed and build give the same
-float32 bits on every host. This was verified on x86_64 and aarch64. The audio
-path uses its own polynomial `sin`, `exp` and `atan` instead of the platform
-libm, and the build forbids FMA contraction and fast-math.
+float32 bits on every host. This was checked on x86_64 and on aarch64 under
+qemu-user (14 songs, June 2026). The audio path uses its own polynomial `sin`,
+`exp` and `atan` instead of the platform libm, and the build forbids FMA
+contraction and fast-math.
+
+One exception: eras that render at PC64 with chop (`eras::werkkzeug1`, ino) use
+`long double` and the host's x87 `f2xm1` and `fpatan` on x86 GCC and Clang, and
+a `double` fallback elsewhere. The two paths differ by up to 4.32e-7 on ino, and
+the last bit of those x87 instructions is not pinned across CPU vendors (checked
+on AMD Zen 5 only). See [`docs/ACCURACY.md`](docs/ACCURACY.md#render-time-chop).
 
 ## Era detection
 
@@ -193,6 +200,9 @@ is kept in [`LICENSE`](LICENSE).
 The songs in `corpus/` are not public domain and not relicensed. They are by
 their original authors (Farbrausch / .theprodukkt), except `12dolls.v2m`,
 which is "12 dolls for a december moon" by Dalezy (Scoopex & Triad), included
-as a test vector. They are carved from freely distributed demos and bundled
-only for testing. If you hold rights to a song and want it removed, open an
+as a test vector. The songs in `corpus/embedded/` are carved from freely
+distributed demos, with sources in
+[`PROVENANCE.md`](corpus/embedded/PROVENANCE.md). `pzero_new.v2m` and
+`v2_zeitmaschine_new.v2m` are format-v6 songs whose source is not recorded.
+All are bundled only for testing. If you hold rights to a song and want it removed, open an
 issue. See [`corpus/LICENSE`](corpus/LICENSE).

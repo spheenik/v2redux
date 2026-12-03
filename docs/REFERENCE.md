@@ -41,7 +41,9 @@ while (p.isPlaying())
 `setSongEnd(mode, maxTailMs = 15000)` takes effect at the next `render()`.
 
 - `SongEnd::AtLoopPoint` (default): `isPlaying()` turns false at the loop point.
-  Reverb tails and notes that are never released are cut.
+  Reverb tails and notes that are never released are cut. The tails are still
+  audible there: -3 to -35 dB in the last 100 ms before the loop point, measured
+  over 69 ripped songs.
 - `SongEnd::AfterTail`: `render()` continues past the loop point.
   `isPlaying()` stays true until the stereo peak has been below -60 dBFS for
   500 ms, or until `maxTailMs` after the loop point. The last
@@ -49,13 +51,12 @@ while (p.isPlaying())
   `render()` writes silence. `maxTailMs == 0` behaves like `AtLoopPoint`.
   `play(fromMs)` at or after loop point + `maxTailMs` ends at once.
 
-### Monitors
+### Channel mask and monitors
 
-These do not change the rendered output. Muting is the one control that does
-change what is mixed.
+`setChannelMask(mask)`: bit n set = channel n audible. A muted channel still
+renders, so unmuting is in phase; it just feeds no output bus. This is a mixer
+control and changes the output. The monitors below do not.
 
-- `setChannelMask(mask)`: bit n set = channel n audible. A muted channel still
-  renders, so unmuting is in phase; it just feeds no output bus.
 - `getChannelLevels(float[16])`: peak per channel since the last call, then
   cleared. `getChannelPoly(int[16])` and `getChannelNoteOns(uint32_t[16])` give
   active voices and note-on counters.
@@ -92,16 +93,11 @@ era equals (ignoring `hostFpu`), else `"custom"`. `hostFpuName()` and
 
 ### Catalog
 
-| profile | meaning |
-| --- | --- |
-| `fr08`, `flybye`, `fr014`, `fr019`, `candytron` | `Era::v(0)`, `v(1)`, `v(3)`, `v(4)`, `v(5)` |
-| `kkrieger2004` | v5 file on the 2004 engine (polynomial sine, fastatan, folded bitcrusher, no channel-15 hi-cut) |
-| `werkkzeug1` | `kkrieger2004` without the voice Note mod source, `renderFpu = PC64_CHOP` ([details](ACCURACY.md#render-time-chop)) |
-| `werkkzeug3` | v6 file on an intermediate engine: 32 voices, no Moog filter, no DC filters, `rdtsc` seeds |
-| `release2004` | `Era::v(6)`, the public `synth.asm` |
-
-Entries are `constexpr`; every behavior gate folds at compile time. Each
-behavior is a row in the delta ledger in `src/v2eras.h`.
+The `eras::` profiles are `fr08`, `flybye`, `fr014`, `fr019`, `candytron`,
+`kkrieger2004`, `werkkzeug1`, `werkkzeug3` and `release2004`. Each is
+`constexpr`, so every behavior gate folds at compile time. What each one models
+is in [ACCURACY.md](ACCURACY.md#era-model); each behavior is a row in the delta
+ledger in `src/v2eras.h`.
 
 ### Host and render FPU
 
@@ -143,6 +139,12 @@ needs:
 | optimisation level | any | output must not depend on it |
 
 `CMakeLists.txt` sets these. Coding rules are in [`CONVENTIONS.md`](CONVENTIONS.md).
+
+Exception: the `werkkzeug1` era (PC64 chop render) uses `long double` and the
+host's x87 `f2xm1` and `fpatan` on x86 GCC and Clang, and `double` elsewhere.
+The two paths differ by up to 4.32e-7 on ino, and the x87 results may differ in
+the last bit between CPU vendors (checked on AMD Zen 5 only). See
+[`ACCURACY.md`](ACCURACY.md#render-time-chop).
 
 ## Tests
 

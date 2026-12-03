@@ -15,8 +15,9 @@ regenerated from the original demo zips.
 
 - 32-bit toolchain: `gcc -m32` that can link (Debian/Ubuntu `gcc-multilib`;
   Arch `lib32-glibc` + multilib gcc). `build.sh` checks and says so.
-- python3 + `unicorn` (`pip install unicorn`; tested 2.1.4) for the depackers,
-  `capstone` for `era locate`/`disasm`, `unzip`. numpy for `fidelity/sweep.py`.
+- python3 with `unicorn` (tested 2.1.4) for the depackers and `capstone`
+  (tested 5.0.7), which the `era` CLI imports at startup, so `images.sh` needs
+  both (`pip install unicorn capstone`). `unzip`. numpy for `fidelity/sweep.py`.
 - The demo zips (`SOURCES.md` lists files, sha256 and origin).
 
 ## Layout
@@ -36,7 +37,7 @@ regenerated from the original demo zips.
 
 ## Get the images
 
-    oracle/images.sh                       # zips from ~/downloads -> fidelity/images/*.bin
+    oracle/images.sh                       # zips from your download dir (xdg-user-dir DOWNLOAD) -> fidelity/images/*.bin
     ZIPDIR=/path/to/zips oracle/images.sh [outdir]
 
 `images.sh` unpacks fr08, flybye, fr014, fr019, candytron, brullwurfel, 12dolls
@@ -88,17 +89,21 @@ and out-of-range input; `--secs`, `--chunk` and `--sr-ret` are parsed leniently.
 Set-time code (`synthInit`/`synthSetGlobals`) runs under the demo host's x87
 control word, not Linux's default 0x037f (PC64). Harnesses call
 `oracle_load_host_cw(default, tag)` before the first call into the image. The
-words below were read from each demo's last `fldcw` before `synthSetGlobals`:
+word is what the demo's host program had at that point. Where the demo has an
+explicit `fldcw` it is the last one before `synthSetGlobals`; otherwise it is
+the default of the API the demo initialises. The port stores the same value in
+`src/v2eradb.h`.
 
-| harness | CW | mode |
-|---|---|---|
-| kkrieger, c2_candytron | 0x143f | PC24, round down |
-| c1_flybye, c1_fr014 | 0x1e3f | PC53, chop |
-| c1_fr08, c1_fr019 | 0x007f | PC24, nearest |
-| 12dolls | 0x027f | PC53, nearest (Win32 CRT default; no D3D / no `fldcw` before SetGlobals) |
-| ino (`run_generic.py`, sweep passes `--host-cw`) | 0x007f | PC24, nearest |
-| c3_brullwurfel | not loaded | process default 0x037f; brullwurfel's host CW is not traced |
-| generic_oracle | `--host-cw`, default 0x027f | Win32 CRT default, PC53 nearest |
+| harness | CW | mode | provenance | confidence |
+|---|---|---|---|---|
+| kkrieger, c2_candytron | 0x143f | PC24, round down | explicit `fldcw` | high |
+| c1_flybye, c1_fr014 | 0x1e3f | PC53, chop | explicit `fldcw`; no `CreateDevice`/`Reset` between it and the last `SetGlobals` | moderate-high |
+| c1_fr08 | 0x007f | PC24, nearest | Direct3D 8 default | high |
+| c1_fr019 | 0x007f | PC24, nearest | Direct3D 8 default | moderate |
+| 12dolls | 0x027f | PC53, nearest | Win32 CRT default; imports only KERNEL32, DSOUND, USER32 and has no `fldcw` outside render and ProcessMIDI | high |
+| ino (`run_generic.py`; the sweep passes `--host-cw`) | 0x007f | PC24, nearest | Direct3D 9 `CreateDevice` without `FPU_PRESERVE` (ino.bin 0x10035ff to 0x100363d); synth init runs lazily from the audio callback, so the order against `CreateDevice` is not proven | moderate; the render is identical at 0x007f and 0x027f |
+| c3_brullwurfel | not loaded | process default 0x037f | not traced | unknown |
+| generic_oracle | `--host-cw`, default 0x027f | Win32 CRT default, PC53 nearest | | |
 
 `V2_HOST_CW` (hex) overrides any of these, e.g. `V2_HOST_CW=0x037f` for PC64.
 Background: [ACCURACY.md](../docs/ACCURACY.md#host-control-word). The port's
@@ -128,18 +133,23 @@ by [toolkit/hostfpu](../toolkit/hostfpu/README.md)).
 ## Debug taps
 
 Environment variables read by the oracle harnesses and by the port. Those in
-`src/v2core.cpp` are compiled only without `NDEBUG`; they
-are for localizing a divergence by channel or stage.
+`src/` are compiled only without `NDEBUG`. They localize a divergence by
+channel or stage.
 
 | variable | where | effect |
 | --- | --- | --- |
 | `V2_HOST_CW` | `oracle/oracle.h` | override the demo host control word (hex) |
 | `RONAN_DUMP=<file>` | `oracle/oracle.h` | dump Ronan's workspace after init |
-| `C1_RONAN`, `C2_NORONAN` | `c1_fr08.c`, `c1_flybye.c`, `c2_candytron.c` | switch Ronan on (c1) or off (c2) in the harness |
-| `C2_CHUNK`, `C3_CHUNK` | `c2_candytron.c`, `c3_brullwurfel.c` | render chunk size |
+| `C1_RONAN` | `c1_fr08.c`, `c1_flybye.c` | switch Ronan on in the harness |
+| `C1_BRK` | `c1_fr08.c` | `int3` before rendering |
+| `C2_NORONAN` | `c2_candytron.c` | switch Ronan off |
+| `C2_CHUNK`, `C3_CHUNK`, `ORC_CHUNK` | `c2_candytron.c`, `c3_brullwurfel.c`, `v5_oracle.c` | render chunk size |
 | `FR014_SOLO`, `FR019_SOLO`, `C3_SOLO` | `c1_fr014.c`, `c1_fr019.c`, `c3_brullwurfel.c` | render one channel only |
+| `FR014_NOCOMP`, `FR014_NOBOOST`, `FR014_NODIST`, `FR014_NOCHORUS` | `c1_fr014.c` | skip one channel-chain stage |
+| `FR014_NOISERAW`, `FR014_STAGE`, `FR014_DUMPVOX`, `FR014_BUFPEAK`, `FR019_BUFPEAK` | `c1_fr014.c`, `c1_fr019.c` | noise, stage, voice and buffer-peak probes; see the harness headers |
+| `C3_VOICES`, `KK_MIDITRACE`, `KK_NORONAN`, `KK_VTRACE` | `c3_brullwurfel.c`, `v5_oracle.c` | voice, MIDI and Ronan probes |
 | `V2SEQ_SOLO=<ch>` | `src/v2seq.cpp` | port: render one channel only |
+| `KK_MUTECH=<ch>` | `src/v2core.cpp` | port: drop one channel |
 | `V2_PATCHDUMP=<ch>`, `V2_CHANPARM=<ch>` | `src/v2core.cpp` | port: dump a channel's patch or parameters |
 | `V2_MIXTAP`, `V2_CHANTRACE`, `V2_VCETAP` | `src/v2core.cpp` | port: tap the mix, channel or voice output |
-| `V2_NOCOMP`, `V2_NOCHORUS` | `src/v2core.cpp`, `c1_fr014.c` | bypass the channel compressor or chorus |
-| `C3_VOICES`, `KK_*` | `c3_brullwurfel.c`, `v5_oracle.c` | voice and Ronan probes; see the harness headers |
+| `V2_NOCOMP`, `V2_NOCHORUS` | `src/v2core.cpp` | port: bypass the channel compressor or chorus (the FR014 variables above do the same in the oracle) |

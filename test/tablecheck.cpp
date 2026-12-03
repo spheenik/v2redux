@@ -1,6 +1,6 @@
-// tablecheck -- verifies the portable loader's transcribed format tables (v2load.h) against the original's
-// sounddef.h source-of-truth annotations, replicating sdInit()'s size
-// computation. Read-only include of the original header.
+// tablecheck -- verifies the loader's format tables (v2load.h) against the
+// annotations in the original sounddef.h, replicating sdInit()'s size
+// computation. Includes the original header read-only.
 //
 // Build/run: a ctest test (tablecheck); exits nonzero on any mismatch.
 
@@ -8,7 +8,7 @@
 
 #include <stdio.h>
 
-// sounddef.h is an editor-side header (MSVC-isms, lab types); neutralize
+// sounddef.h is an editor-side header (MSVC-isms, custom types); neutralize
 // just enough to use its const data tables.
 #define __declspec(x)
 typedef int sBool;

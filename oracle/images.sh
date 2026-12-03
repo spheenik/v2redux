@@ -1,9 +1,10 @@
 #!/bin/sh
 # Regenerate the depacked demo images the oracles need, from the original demo
 # zips, using only oracle/depack (static Unicorn emulation of the packer stub;
-# no Wine). Needs python3 + unicorn, `unzip` and `md5sum`.
+# no Wine). Needs python3 + unicorn + capstone, `unzip` and `md5sum`.
 # usage: oracle/images.sh [outdir]
-#   env ZIPDIR  directory holding the demo zips (default ~/downloads)
+#   env ZIPDIR  directory holding the demo zips (default: your download directory,
+#                `xdg-user-dir DOWNLOAD`, else ~/Downloads)
 #   env IMG_OUT output dir (default <repo>/fidelity/images; arg overrides)
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
 # code and are never committed. Every produced image is md5-checked against the
@@ -12,7 +13,7 @@
 # produced last and are optional.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-ZIPDIR=${ZIPDIR:-$HOME/downloads}
+ZIPDIR=${ZIPDIR:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")}
 OUT=${1:-${IMG_OUT:-$HERE/../fidelity/images}}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

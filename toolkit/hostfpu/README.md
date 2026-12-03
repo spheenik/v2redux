@@ -18,6 +18,11 @@ The images come from `oracle/images.sh` (`fidelity/images/*.bin`). Then:
     python3 toolkit/gen_hostfpu_tables.py tbl_candytron.json tbl_kkrieger.json \
         tbl_fr014.json tbl_flybye.json tbl_12dolls.json
 
-Control words: 0x143f (PC24, round down) candytron and kkrieger; 0x1e3f (PC53,
-chop) fr014 and flybye; 0x027f (PC53, nearest) 12dolls. fr08 and fr019 use 0x007f
-(PC24, nearest), which needs no table.
+The control word each demo ran under is tabulated in
+[oracle/README.md](../../oracle/README.md#host-x87-control-word). fr08 and fr019
+run under PC24 nearest (0x007f), which needs no table.
+
+Cross-checks made when the tables were generated: 20000 random parameter
+vectors compared against the ground-truth dumps with 0 mismatches. The
+generator takes candytron's table for PC24 round-down and fr014's for PC53 chop,
+and asserts that kkrieger's and flybye's tables are identical to them.

@@ -346,10 +346,9 @@ static inline sF32 v2_fsin(sF32 x)              { return v2redux::vm::sinf24(x);
 static inline sF32 v2_fcos(sF32 x)              { return v2redux::vm::cosf24(x); }
 static inline sF32 v2_atan(sF32 x)              { return v2redux::vm::atanf24(x); }
 
-// 2^x and base^e: faithful x87 kernels in the validation build, libm otherwise.
-// Routing ALL transcendentals through these makes every coefficient (env, lfo,
-// filter, distortion, reverb, mod-delay, compressor) match the asm in the
-// faithful build, not just the oscillator frequency.
+// 2^x and base^e through the project's own kernels (v2math.h), not libm. Every
+// coefficient (env, lfo, filter, distortion, reverb, mod-delay, compressor)
+// goes through them, not just the oscillator frequency.
 static inline sF32 v2_exp2(sF32 x)
 {
   return v2_pow2(x);
@@ -437,10 +436,10 @@ static inline sF32 utof23(sU32 x)
 // this loses a bit, but that's what V2 does.
 static inline sU32 ftou32(sF32 v)
 {
-  // asm computes these as `fistp; shl x,1` = 2*round_to_nearest(v*fc32bit). The
-  // port truncated via (sInt); that off-by-one (when frac>=0.5) desyncs every
-  // ftou32-derived integer phase/breakpoint (osc brpt, lfo cphase, dist dfreq,
-  // moddel mphase). Match the asm round in the faithful build.
+  // The asm computes `fistp; shl x,1` = 2*round_to_nearest(v*fc32bit). A
+  // truncating (sInt) cast would be off by one when frac>=0.5 and shift every
+  // ftou32-derived integer phase or breakpoint (osc brpt, lfo cphase, dist
+  // dfreq, moddel mphase).
   return 2u * (sU32)v2_fistp(v * fc32bit);
 }
 
@@ -510,18 +509,12 @@ struct V2LRC
   }
 };
 
-// VCF block-working type. The asm (syFltRender) keeps the SVF state l,b (and coeffs
-// f,r) on the x87 stack across the WHOLE block -- 15-bit exponent, mantissa at PC=24
-// (24-bit). The port's V2LRC.l/b are 32-bit floats (8-bit exponent), stored back each
-// sample; the high-pass output h = in - b*reso - l is a cancellation, so the narrower
-// exponent of an intermediate diverges in HIGH/BAND serial chains. Mirror the asm:
-// keep the block state at register width, narrowing to 32-bit only on store
-// between blocks (the asm's fstp dword).
-// PORTABLE NOTE: the x87 register is 24-bit significand (PC=24) + 15-bit
-// exponent -- inexpressible in portable C++. double is the approximation
-// (wider significand, sufficient exponent). Filter-state recurrences may
-// drift vs the x87 oracles at the sub-ULP level; documented epsilon source.
-typedef float flcalc; // EXPERIMENT: per-op 24-bit rounding like the asm
+// VCF block-working type. The asm (syFltRender) keeps the SVF state l,b (and
+// coeffs f,r) on the x87 stack across the whole block and stores it back to
+// memory at the end of the block. `flcalc` is float: every operation rounds to
+// the 24-bit mantissa the x87 uses at PC=24, and the state is written back to
+// V2LRC.l/b between blocks. Only the x87's 15-bit exponent is not reproduced.
+typedef float flcalc;
 
 // 2x-oversampled SVF step on register-width working state (mirrors V2LRC::step_2x /
 // the asm .process). Updates l,b in place; returns the high-pass output h.
@@ -1043,7 +1036,7 @@ struct V2Osc
 
     if (inst->old(DELTA_OSC_BOXFILTER))
     {
-      // 2000 syOscSet @0x40a4d2 box-segment coeffs (x87 PC=24, faithful build).
+      // 2000 syOscSet @0x40a4d2 box-segment coeffs (x87 PC=24).
       // down (cnt<brpt, ramp -1->+1):  val = p*(2/col) + (-1-2/col)
       // up   (cnt>=brpt, ramp +1->-1): val = p*(-2/(1-col)) + (4/(1-col)-1)
       v0_dn_k = 2.0f / col;
@@ -1108,9 +1101,9 @@ struct V2Osc
 
 private:
   // ---- year-2000 (era <v1) oscillator renderers --------
-  // Faithful ports of syOscRender @0x40a585. The faithful build runs x87 at
-  // PC=24 (-mpc32), so plain float arithmetic reproduces the 2000 rounding;
-  // only the [1,2)-from-counter bit trick, the fistp, and fsin are special.
+  // Ports of syOscRender @0x40a585. The asm runs x87 at PC=24, so plain float
+  // arithmetic reproduces the 2000 rounding; only the [1,2)-from-counter bit
+  // trick, the fistp, and fsin are special.
 
   // counter top bits -> float in [1,2): asm `shr eax,9; or 0x3f800000`.
   static inline sF32 v0_cnt2f(sU32 c)
@@ -2239,9 +2232,8 @@ struct V2LFO
     // (Re-seeded by the era setter for the synth-init-time voices, as
     // srcVersion isn't set yet at first init.)
     if (instance->old(DELTA_RDTSC_SEED)) { nseed = 0u; return; }
-    // deterministic replacement for the original's libc rand() (it
-    // matched the asm only because both sides shared one glibc sequence);
-    // V2Rand replicates that sequence portably.
+    // Deterministic replacement for the original's libc rand(); V2Rand
+    // replicates that sequence portably.
     nseed = seedMix(instance->userSeed, instance->rng.next(), 1);
   }
 
@@ -4012,14 +4004,11 @@ struct V2Reverb
                             inst->SRsamplerate == 44100);
     if (fullprec)
     {
-      // The build/render runs x87 at PC=24 (-mpc32), but the 2000 reverb set
-      // ran at the default PC=64, so the 64/(revtime+1) quotient is kept
-      // full-precision and squared (square-exact-quotient). Temporarily raise
-      // PC to 64 so GCC keeps the quotient in the register at full precision
-      // through the square. (round-then-square at PC=24 is one ULP low.)
-      // Portable: same structure in double (53-bit core vs the x87's 64-bit
-      // -- can differ only at razor ties, same stance as every v2math
-      // kernel): full-precision quotient, squared, rounded ONCE to float.
+      // Old row: the 64/(revtime+1) quotient is kept at full precision through
+      // the square (the oracle harness computed it at PC=64); rounding the
+      // quotient to float first is one ULP low. Done in double (53-bit against
+      // the x87's 64-bit, which can differ only at ties): full-precision
+      // quotient, squared, rounded once to float.
       sF32 rt1 = para->revtime + 1.0f; // (exact: revtime int + 1)
       double q = 64.0 / (double)rt1;
       e = (sF32)(q * q);

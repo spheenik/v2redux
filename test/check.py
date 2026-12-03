@@ -4,12 +4,11 @@
 Two layers:
   1. DETERMINISM (runs anywhere): render the corpus with ../v2dump and
      compare sha256 hashes against the checked-in baselines.sha256.
-     The hash IS the cross-host contract: same file + seed 0
+     The hash is the cross-host contract: same file + seed 0
      + same compiled version range => identical bits on every host.
-  2. EPSILON (lab machines, optional): with --oracle-dir pointing at
-     reference renders (harness_asm output for v6 files, the C1 fr08
-     ground truth for v0), compute per-file rms/max|d| and print the
-     table published in the change docs.
+  2. Residual vs reference renders (optional): with --oracle-dir DIR holding
+     <name>.f32 renders of the same songs, print per-file rms and max|d|.
+     Correctness against the demo engines is checked by fidelity/sweep.py.
 
 Usage:
   ./check.py                         # hash check (uses ../v2dump)
@@ -26,13 +25,12 @@ import argparse, hashlib, math, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_V2M = os.path.normpath(os.path.join(HERE, "..", "corpus"))
 
-# corpus: name -> path. GENUINE files only -- the original embedded V2Ms at their
-# native era. NO v6-converted files: the portable plays originals directly, so a
-# converted corpus is neither needed nor a valid basis for any conclusion.
-# This is a cross-host DETERMINISM gate (same bytes every host), not a fidelity check -- fidelity is the era oracles on embedded songs.
+# corpus: name -> path. Original files only, at their native format version, no
+# converted files. This is a cross-host determinism gate (same bytes on every
+# host), not a fidelity check; fidelity is fidelity/sweep.py.
 def corpus():
-    # GENUINE files only: every song carved from a demo binary (corpus/embedded/,
-    # rendered at its native era) + the two genuine v6 songs. No converted files.
+    # Every song carved from a demo binary (corpus/embedded/) plus the two v6
+    # songs.
     emb = os.path.join(REPO_V2M, "embedded")
     files = [(fn[:-4], os.path.join(emb, fn))
              for fn in sorted(os.listdir(emb)) if fn.endswith(".v2m")]
@@ -117,8 +115,8 @@ def main():
     if args.update:
         with open(baseline_file, "w") as f:
             f.write(f"# sha256 of v2dump renders: seed 0, {args.seconds:g}s, chunk 4096,\n")
-            f.write("# full version range build. The cross-host determinism contract\n")
-            f.write("# (portable-determinism spec): these hashes match on EVERY host.\n")
+            f.write("# full version range build. Determinism gate: these hashes match on\n")
+            f.write("# every host.\n")
             f.write("\n".join(new_lines) + "\n")
         print(f"wrote {baseline_file}")
 

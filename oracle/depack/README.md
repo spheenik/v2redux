@@ -9,7 +9,7 @@ Offline tools that turn a demo executable into a flat image, its embedded
 | file | purpose |
 | --- | --- |
 | `packers.py` | `detect_packer(exe)` + `unpack(exe)` (aPLib, kkrunchy, kkrunchy_k7, UPX, PE32 flatten) → flat image |
-| `carve.py`   | `find_v2ms(image)` → embedded v2m spans (the canonical `findv2m3` parser) |
+| `carve.py`   | `find_v2ms(image)` → embedded v2m spans |
 | `locate.py`  | `locate(image)` → auto-locate V2 synth exports, ABI (`sr_ret`), `rdtsc` sites, and host `fldcw` hints |
 | `eras.py`    | `assay(image)` → era-delta constants/opcodes present in a synth image |
 | `disasm.py`  | `disasm(image, va, n)` → decoded instructions (image base `0x400000`) |

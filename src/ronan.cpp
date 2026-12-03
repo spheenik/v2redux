@@ -6,7 +6,7 @@
 //  - the three MSVC __asm helpers are replaced by v2math owned kernels
 //    (fistp, the agner-fog pow via log2/exp2 cores, exp via exp2 core) and
 //    libm cos by a cos built on the same Cody-Waite reduction as vm::sinCore
-//    -- no approximating libm in the audio path (portable-determinism spec)
+//    -- no approximating libm in the audio path
 //  - all file-scope mutable state moved into syWRonan (per-instance,
 //    multi-instance requirement): the samplerate block `g`, the post-EQ
 //    coefficient set d_peq1, SetFrame's static scratch, Process's static
@@ -417,14 +417,13 @@ using namespace v2redux;
 		{
 			// The original reset() does memset(workspace,0): it zeroes ALL sequencer
 			// + DSP state (wait4on/wait4off, framecount/scounter/spos, the filter
-			// delay lines, baseptr/ptr, ...). That memset is ESSENTIAL -- a CC4
-			// text-select calls reset() mid-song and MUST clear wait4on, else the
-			// phoneme sequencer stays stalled and the speech desyncs by a syllable
-			// (candytron josie: portable lagged the binary by one note all song).
-			// The lab kept texts/pitch/framerate/the samplerate block/d_peq1
-			// file-scope, so its memset left them intact; this port relocated them
-			// INTO syWRonan (per-instance), so we save+restore them around the
-			// memset to reproduce the original semantics exactly.
+			// delay lines, baseptr/ptr, ...). The memset is required: a CC4
+			// text-select calls reset() mid-song and must clear wait4on, else the
+			// phoneme sequencer stays stalled and the speech lags by a syllable.
+			// In the original, texts/pitch/framerate/the samplerate block/d_peq1
+			// are file-scope, so its memset leaves them intact. Here they live
+			// inside syWRonan (per-instance), so they are saved and restored
+			// around the memset to reproduce that.
 			const char *sv_texts[64];
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;

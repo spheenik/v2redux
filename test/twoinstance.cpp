@@ -1,6 +1,6 @@
-// Two concurrent Player instances must not interact (portable-player-api
-// spec): interleaved renders of two different songs must equal each song's
-// solo render bit-for-bit. Also: render before open outputs silence.
+// Two concurrent Player instances must not interact: interleaved renders of
+// two different songs must equal each song's solo render bit-for-bit. Also:
+// render before open outputs silence.
 
 #include "../src/v2redux.h"
 #include <stdio.h>

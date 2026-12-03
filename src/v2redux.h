@@ -11,6 +11,10 @@
 // strict IEEE-754 binary32, matching the original x87 PC=24 rounding
 // op-for-op. Build policy: NO -ffast-math, -ffp-contract=off, subnormals
 // must not be flushed (open() verifies this at runtime).
+// Exception: eras with RENDERFPU_PC64_CHOP (eras::werkkzeug1) use long double
+// and host x87 f2xm1/fpatan on x86 GCC/Clang, and double elsewhere (up to
+// 4.32e-7 apart on ino); the x87 last bit may differ between CPU vendors. See
+// docs/ACCURACY.md#render-time-chop.
 //
 // Compile-time configuration:
 //   V2_VER_MIN / V2_VER_MAX  -- supported format version range (default 0/6).
@@ -128,7 +132,9 @@ public:
   // What isPlaying() == false means for a listener.
   enum class SongEnd {
     // Default. isPlaying() goes false exactly at the loop point (lengthMs()).
-    // Reverb tails and notes that were never released are cut there.
+    // Reverb tails and notes that were never released are cut there. The tails
+    // are still audible: -3 to -35 dB in the last 100 ms before the loop point,
+    // measured over 69 ripped songs.
     AtLoopPoint,
     // After the loop point render() keeps producing the ring-out. isPlaying()
     // stays true until the stereo peak has been below -60 dBFS for 500 ms, or

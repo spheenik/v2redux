@@ -77,8 +77,10 @@ enum V2Delta {
   DELTA_RVB_E_FULLPREC,    // reverb set: e = sqr(64/(revtime+1)) with the
                            // quotient kept at full precision through the square
                            // and no SRfclinfreq factor (2004: SR flexibility,
-                           // 1.0 at 44100). The demo hosts ran PC24 or PC53,
-                           // so an Era::hostFpu mode overrides this row.
+                           // 1.0 at 44100). Derived from the oracle harness's
+                           // default CW (PC64), which no demo host used, so
+                           // an Era::hostFpu mode overrides this row for the
+                           // global reverb.
   // --- feature-introduction deltas (anchored by the param tables) ----------
   DELTA_NO_COMP_BOOST,     // channel dcf1/comp/boost/dcf2 + global sum comp
                            // absent (no code in the v0 binary)
@@ -172,7 +174,8 @@ struct V2DeltaRow {
 //    @0x427e7c, candytron @0x41dbd0). v2 has no binary: assumed box.
 //  - NOISE_LCG_MSVC, OSC_FREQ_CONST, TICK_BEFORE_SET, SUBFRAME_RENDER,
 //    RVB_E_FULLPREC (5, ASSUMED): these follow the engine build date, not the
-//    format version. Old in flybye (v1: MSVC LCG @0x40e7dc, baked 3185015.0
+//    format version. (RVB_E_FULLPREC's old behavior was observed under the
+//    harness default CW PC64, not a demo host; a host mode overrides it.) Old in flybye (v1: MSVC LCG @0x40e7dc, baked 3185015.0
 //    @0x40e5c0, render driver @0x40ff83, syReverbSet @0x40f89e) and in the
 //    early v5 builds fr-022 (LCG @0x40da0a, render driver @0x40f2ae) and
 //    fr-027. LCG and FREQ_CONST are also old in fr014 (v3; sine advances freq<<2
@@ -570,7 +573,7 @@ namespace eras {
   //                          no `fsin`). This is what makes the FM render as
   //                          renderFMSin (float scheme) and ends the ch15
   //                          silence -- the proven 30s corr 0.44 -> 0.9995 fix.
-  //   NATIVE_FPATAN -> New : per-sample overdrive = the fastatan POLY @0x808100
+  //   NATIVE_FPATAN -> New : per-sample overdrive = the fastatan POLY @0x808128
   //                          (rational, coeffs 0x8080c8..0x808110, `fdiv`, no
   //                          `fpatan`; the two native fpatan in the synth are
   //                          the era-independent pi/4 const + set-time odGain2).

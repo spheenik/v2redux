@@ -5,10 +5,10 @@ native format version. To reproduce one, put the source zip from the table in a
 directory, then run `oracle/depack/era unpack <exe> <image.bin>` followed by
 `oracle/depack/era carve <image.bin> --extract 0 --out <song.v2m>`. Zip origins
 and full sha256 are in [oracle/SOURCES.md](../../oracle/SOURCES.md); `images.sh`
-does the unpacking for the sweep demos. The era column is the V2M format
+does the unpacking for the sweep demos. The format column is the V2M format
 version ([glossary](../../docs/ACCURACY.md#glossary)).
 
-| file | era | demo | source release (sha256) | v2m sha256 | note |
+| file | format | demo | source release (sha256) | v2m sha256 | note |
 | --- | --- | --- | --- | --- | --- |
 | `fr08.v2m` | v0 | fr-08 .the .product (final) | `fr08_final.zip` `12a3a2099555…` | `36e0546d709cca86…` |  |
 | `flybye.v2m` | v1 | fr-013 flybye (unofficial) | `fr013_unoff.zip` `60b203067426…` | `1ebaf51d6e71ad44…` |  |

@@ -142,7 +142,7 @@ def main():
     ap.add_argument("--base", type=lambda s: int(s, 0), help="Override ImageBase (hex)")
     ap.add_argument("--map-size", type=lambda s: int(s, 0), help="Override mmap size (hex)")
     ap.add_argument("--host-cw", default=None,
-                    help="Host x87 CW for setup math (hex; default: auto-apply single located fldcw, else warn + 0x027f; V2_HOST_CW overrides)")
+                    help="Host x87 CW for set-time math, hex. Without it the CW is chosen as described at the end of --help; V2_HOST_CW overrides")
     ap.add_argument("--secs", type=float, default=40.0, help="Seconds to render (default: 40)")
     ap.add_argument("--chunk", type=int, default=2048, help="Render chunk size (default: 2048)")
     ap.add_argument("--lyrics", type=lambda s: int(s, 0), help="Override synthSetLyrics VA (hex)")

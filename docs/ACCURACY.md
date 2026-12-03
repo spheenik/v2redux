@@ -9,8 +9,11 @@ correctness against the demo engines. See [How to verify](#how-to-verify).
 
 ## Glossary
 
-**Format version.** The version byte of the `.v2m` file, 0 to 6. It says what
-the file contains, not which synth build played it.
+**Format version.** The layout version of the `.v2m` file, 0 to 6. The file
+stores no version number; the loader detects it by structural fingerprint (the
+sizes of the global and patch blocks against the per-version tables,
+`src/v2load.cpp`). It says what the file contains, not which synth build played
+it.
 
 **Era.** The set of synth behaviors a song is rendered with (`Era` in
 `src/v2eras.h`). A format version gives a default era. A build that the format
@@ -37,22 +40,35 @@ entry points set. Only Werkkzeug1 (ino) differs from the default.
 **Oracle.** The demo's own synth, run offline through a small harness
 (`oracle/`) to produce reference audio.
 
-**ε.** A residual that is float rounding or a transcendental tie, not a
-modelling difference. All sweep songs are now at 0, so no ε floor remains
-there.
+**PC24, PC53, PC64.** The x87 precision-control field: 24, 53 or 64 mantissa
+bits for `fadd`, `fmul` and the like. The synth runs at PC24, which is what
+float arithmetic gives. A control word is named by precision plus rounding, for
+example "PC24 nearest" is 0x007f.
+
+**Chop.** Rounding toward zero (x87 RC field 11). "Round down" is toward minus
+infinity.
+
+**OSM.** The oscillator state machine of the later builds: tri, saw and pulse
+are computed analytically, tracking up and down phase transitions per sample.
+Earlier builds (flybye) render them through a 4x box filter.
 
 ## Status
 
 Every sweep row is bit-exact (max|d| = 0, u32 compare) against the demo's own
-engine, rendered through the port's own era resolution. Songs not in the sweep
-carry the date of the last measurement.
+engine, except the fr019 denormal tail. Songs not in the sweep carry the date of
+the last measurement. The sweep renders each song with a named era (what
+`portrender` takes), except ino, which uses `Era::Auto()`. The hash DB and
+`Auto()` resolution are covered separately by `test/eracheck`, which checks that
+the candytron, kkrieger, 12dolls and pzero songs resolve to the expected era and
+host CW and that an unknown song falls back to the version default. It does not
+compare against an oracle.
 
 | song | format | era profile | host CW | result | gate |
 | --- | --- | --- | --- | --- | --- |
 | fr08 (2000) | v0 | `fr08` | PC24 nearest | bit-exact, whole 661 s song | sweep |
 | flybye (fr-013) | v1 | `flybye` | PC53 chop | bit-exact, whole song | sweep |
 | fr014 | v3 | `fr014` | PC53 chop | bit-exact, whole song | sweep |
-| fr019 | v4 | `fr019` | PC24 nearest | bit-exact to 392 s, then a 2.59e-40 denormal tail ([details](#fr019-denormal-tail)) | sweep, max\|d\| <= 1e-38 |
+| fr019 | v4 | `fr019` | PC24 nearest | bit-exact to 392 s, then a 2.59e-40 denormal tail ([details](#fr019-denormal-tail)); the only non-zero sweep row | sweep, max\|d\| <= 1e-38 |
 | candytron (fr-030) | v5 | `candytron` | PC24 round-down | bit-exact incl. Ronan | sweep |
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
@@ -72,7 +88,7 @@ The 16 corpus songs in `test/baselines.sha256` are additionally pinned by
 ## Era model
 
 A format version names the file layout, but the synth build behind it can differ.
-Format v5 spans 2002 to 2005 and two different cores. So an era is a format
+Format v5 spans 2002 onwards (ino, 2010, is still v5) and two different cores. So an era is a format
 version plus overrides of individual ledger rows.
 
 Catalog (`eras::` in `src/v2eras.h`), one entry per disassembled period binary:
@@ -95,8 +111,8 @@ hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
 v5 default because 59 of 60 ripped v5 demos and most Modland v5 files run that
 engine. `Era::operator==` compares behavior, not construction.
 
-Evidence per row is in the comments of `src/v2eras.h`. Rows established by
-rendering against a period engine, beyond reading code:
+Evidence per row is in the comments of `src/v2eras.h`. Rows backed by addresses
+in a period binary or by a render comparison against one:
 
 - `DELTA_OSC_BOXFILTER`, flipsAt 3, proven. flybye (v1) renders the 4x box
   filter (`mov cl,4; fldz` at 0x40e70a). fr014 (v3) and fr019 (v4) render the
@@ -125,17 +141,17 @@ rendering against a period engine, beyond reading code:
   this row; candytron and kkrieger need the routing for speech.
 
 Still `EV_ASSUMED`: `NOISE_LCG_MSVC`, `OSC_FREQ_CONST`, `TICK_BEFORE_SET`,
-`SUBFRAME_RENDER`, `RVB_E_FULLPREC` and `NO_RONAN_CHANNEL` at flipsAt 5, and
-`POLY_16` at 3. The five at flipsAt 5 (except the Ronan row) are the same
-build-date change: old core through fr-027 (2002-07), new core in brullwurfel
-(2002-09). Format v5 straddles it, so flipsAt 5 is a proxy that is right for the
+`SUBFRAME_RENDER`, `RVB_E_FULLPREC` (see [Host control word](#host-control-word))
+and `NO_RONAN_CHANNEL` at flipsAt 5, and `POLY_16` at 3. The five at flipsAt 5 (except the Ronan row) are the same
+build-date change: old core through fr-022 final (2002-08), new core in
+brullwurfel (2002-09). Format v5 straddles it, so flipsAt 5 is a proxy that is right for the
 late v5 songs and wrong for the early ones (see [limits](#known-limits)).
 
 ## Bug classes
 
 These are the places where plain float/double code differs from the x87 code of
-the demos. Each was found as a residual against an oracle and fixed until it
-was 0.
+the demos. Each was found as a residual against an oracle and fixed until the
+residual was 0, except the fr019 tail.
 
 ### Single rounding
 
@@ -145,7 +161,9 @@ that rounds the intermediate to float first rounds twice. Sites:
 
 - `fsin; fmul gain` in the sine oscillator, `fpatan; fmul gain2` in the
   overdrive: `sinMulf24` and `atanMulf24` in `src/v2math.h` compute
-  `(float)((double)g * core(x))`. Candytron shows the same shape at 0x41dfc3,
+  `(float)((double)g * core(x))`. This equals the x87 single rounding except at
+  near-ties (the core is about 2^-55 accurate against the x87's 2^-64); checked
+  against the binaries, not proven. Candytron shows the same shape at 0x41dfc3,
   0x41e094 (fsin) and 0x41e60b (fpatan). Fixing it took fr08 from 6.1e-7 to 0,
   flybye from 4.5e-5, fr014 from 1.5e-5, fr019 from 8.3e-5.
 - `fmul`/`fadd qword [const]` in the 2004 fastatan and fastsin polynomials:
@@ -209,8 +227,12 @@ generated by calling each demo image's own set routines under each control word
 16384-entry compressor grid per mode. The CW per demo is traced from `fldcw`
 sites or the demo's D3D device flags; see `oracle/README.md`.
 
-`DELTA_RVB_E_FULLPREC` matches the oracle harness's default CW (PC64), not a real
-host. `PC24_NEAREST` therefore computes the global reverb gain as if it were new.
+`DELTA_RVB_E_FULLPREC` (old: keep the `64/(revtime+1)` quotient at full
+precision through the square) was derived from the oracle harness's default CW
+(PC64), which no demo host used. A host mode therefore overrides it: with
+`PC24_NEAREST` at 44100 Hz the global reverb computes `e` as if the row were
+new, and the table-driven modes read their gains from `src/v2hostfpu_tables.h`.
+Without a host mode the row applies as in the ledger.
 Boost EQ: `fsincos` at CW 0x007f gives boost sin `0x3caf0f9f` where the port's
 `v2_fsin` gave one ULP less; that constant is set for `PC24_NEAREST` at 44100 Hz
 (validated by kkrieger and ino).
@@ -226,7 +248,9 @@ to the Werkkzeug1 player build, so `eras::werkkzeug1` carries
 `FE_TOWARDZERO` (`RenderFpuScope` in `v2core.cpp`, built with
 `-frounding-math`). `vm::g_rz` makes `mulf24`/`addf24` plain double ops, and the
 double cores run under round-to-nearest. Bit-exact against kkrieger's own synth
-with its render CW patched, 385 s. Precision and direction both matter: patched
+with its render CW patched, 385 s. The patch changes the `or ax,0x3f`
+immediate after `and ax,0xf0ff` at 0x809f1a and 0x80a234 in the kkrieger image
+(base 0x7c0000) from 0x003f to 0x0c3f (PC24 chop) or 0x0f3f (PC64 chop). Precision and direction both matter: patched
 render CWs of PC64 nearest, PC24 chop and PC24 nearest each differ by 0.36 to
 0.40.
 
@@ -322,7 +346,7 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
 - **Reduced builds.** Single-version builds ignore era masks, so a v5-only build
   gives `kkrieger2004`, `12dolls` and plain v5 the same Note source behavior.
 - **Cross-arch.** The corpus renders bit-identical on x86_64 and aarch64
-  (cross-built `v2dump` under qemu-user, `test/check.py --dump`), last checked
+  (cross-built `v2dump` under qemu-user, `test/check.py --dump`), checked in
   June 2026 on 14 songs. qemu uses the host glibc, so this shows the player's own
   arithmetic is architecture independent, not that a real ARM libm agrees. The
   audio path uses no approximating libm function (`src/v2math.h` provides its own
@@ -334,16 +358,35 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
 
 ```sh
 cmake -S . -B build && cmake --build build
-ctest --test-dir build             # unit tests, determinism hashes, fidelity (if images present)
-python3 fidelity/sweep.py          # 40 s per song; --secs 240 for the full check
-oracle/images.sh                   # unpack the demo images the sweep needs
+ctest --test-dir build             # unit tests, determinism hashes, and the sweep if the images are present
+oracle/build.sh                    # build the oracle harnesses (needs gcc -m32)
+oracle/images.sh                   # unpack the demo images from the zips
+python3 fidelity/sweep.py          # 40 s per song
+python3 fidelity/sweep.py --secs 700   # whole songs
 ```
+
+`ctest` runs the sweep with its default of 40 s per song (ino always renders 405 s).
+That is a quick check, not a whole-song one. A whole-song check needs
+`--secs 700`, which is longer than every song. The lengths below are from
+`v2dump song.v2m out.f32 auto`: song to the loop point plus ring-out.
+
+| song | length |
+| --- | --- |
+| fr08 | 661 s (657 s + 4 s) |
+| flybye | 144 s |
+| fr014 | 136 s |
+| fr019 | 338 s; the denormal tail runs on past 392 s, so `--secs` must exceed 400 to see it |
+| candytron | 198 s |
+| kkrieger | 200 s (140 s + 60 s ring-out) |
+| ino | 394 s |
+| 12dolls | 195 s |
 
 - `test/check.py` renders the corpus and compares sha256 against
   `test/baselines.sha256`. Determinism only: it passes if the player is wrong
   the same way twice.
 - `fidelity/sweep.py` renders each song through its oracle and the port and
-  compares. Needs the demo images (`fidelity/images/`, not committed). Setup in
+  compares. Needs the demo images (`fidelity/images/`, not committed) and the
+  harnesses (`fidelity/oracles/`). Setup in
   [`fidelity/README.md`](../fidelity/README.md).
 - Oracle harnesses, sources of the images and how to add a demo:
   [`oracle/README.md`](../oracle/README.md), [`oracle/SOURCES.md`](../oracle/SOURCES.md).
