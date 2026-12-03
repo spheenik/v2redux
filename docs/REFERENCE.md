@@ -77,8 +77,8 @@ control and changes the output. The monitors below do not.
    compiled range (`V2_VER_MIN` to `V2_VER_MAX`).
 2. `Era::Auto()` hashes the song bytes up to the end of the patch block
    (`sha256_nospeech`) and looks the hash up in the table in `src/v2eradb.h`.
-   A hit gives the demo's era, its host CW (`hostFpu`) and, for 12dolls, its
-   Ronan shape.
+   A hit gives the demo's era, its host CW (`hostFpu`) and, for 12dolls and brullwurfel b1, its
+   Ronan shape (b1: the disk's own ch15 speech routine).
 3. No hit: v5 files get `eras::kkrieger2004`, every other version `Era::v(n)`.
 
 On an Auto era, a non-default `hostFpu` or `ronanShape` set by the caller wins

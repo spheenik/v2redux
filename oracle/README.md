@@ -110,7 +110,7 @@ the default of the API the demo initialises. The port stores the same value in
 | fr-022 final, fr-027 | 0x007f | PC24, nearest | Direct3D 8 default (both import `Direct3DCreate8`; no absolute-address `fldcw` outside the render and ProcessMIDI routines, fr-022 0x40f280 to 0x40f50d, fr-027 0x40ec60 to 0x40eeed). Whole-song bit-exact at 0x007f | moderate-high |
 | 12dolls | 0x027f | PC53, nearest | Win32 CRT default; imports only KERNEL32, DSOUND, USER32 and has no `fldcw` outside render and ProcessMIDI | high |
 | ino | 0x007f | PC24, nearest | Direct3D 9 `CreateDevice` without `FPU_PRESERVE` (ino.bin 0x10035ff to 0x100363d); synth init runs lazily from the audio callback, so the order against `CreateDevice` is not proven | moderate; the render is identical at 0x007f and 0x027f |
-| brullwurfel | 0x1e3f | PC53, chop | `WinMain` `fldcw` at 0x40270b. Disk songs b0, b2 to b7, b9 bit-exact at 0x1e3f with `brullwurfel` + PC53 chop (per-song flag clear, as the oracle runs them; b8, b10 only with that era, the hash DB keeps them on `fr022`; b1 has the flag set and is not exact, see ACCURACY known limits) | high |
+| brullwurfel | 0x1e3f | PC53, chop | `WinMain` `fldcw` at 0x40270b. Disk songs b0, b2 to b7, b9 bit-exact at 0x1e3f with `brullwurfel` + PC53 chop (per-song flag clear, as the oracle runs them; b8, b10 only with that era, the hash DB keeps them on `fr022`; b1 has the flag set (`--patch 0x55ee70:01`) and is bit-exact with `RONAN_SHAPE_BRULLWURFEL`, its own ch15 speech routine) | high |
 | any other (`--host-cw`) | default 0x027f | Win32 CRT default, PC53 nearest | `run_generic.py` without `--host-cw` picks the located `fldcw` or the D3D heuristic, see `--help` | |
 
 `V2_HOST_CW` (hex) overrides any of these, e.g. `V2_HOST_CW=0x037f` for PC64.
