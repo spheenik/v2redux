@@ -698,6 +698,175 @@ static inline sU32 seedMix(sU64 userSeed, sU32 base, sInt idx)
 }
 
 
+// RONAN_SHAPE_BRULLWURFEL: the fr-028 disk's own ch15 speech routine, a small
+// phoneme-string vocal tract (the port's Ronan is a different, later design).
+// Only the song-table flag byte (@0x408048[i], set for song b1 alone; copied to
+// [0x55ee70] @0x401c9e) enables it: the render loop then runs the formant
+// cascade over ch15's voice sum (@0x405a95..0x405ab5 -> 0x405701), and the
+// ch15 MIDI hooks and the per-frame tick drive a phoneme sequencer.
+//   - hooks: note on '!' -> ptr++ (0x402aab, from 0x405d31); note off '_' -> ptr++
+//     (0x402abc, from 0x405ce3); CC4 val<4 on ch15 picks string set val (0x402acd,
+//     from 0x405ea7). Tick @0x402847, from the render's frame start @0x40594f.
+//   - sequencer (0x402847): a 2-char phoneme name builds a 14-dword frame from the
+//     21-byte table entry (0x40274b: the int fields scaled by the floats @0x407410
+//     (words) / @0x40740c (bytes)); successive frames are lerped over `dur` ticks
+//     (0x402a8c -> 0x406069 copies the result to the filter block at 0x718e65).
+//     '=' holds 10 ticks, '>' adds 10 to the lerp length, '!' / '_' wait for a
+//     note on / off, 0 restarts the string.
+//   - cascade (0x405701): see BwSpeech::process(). All x87 work runs PC24 nearest, i.e.
+//     one float rounding per op.
+// kBwData is the image bytes 0x40717c..0x4072fa: the four lyric strings (table
+// @0x4cc8c0 -> 0x4071b4, 0x407190, 0x407180, 0x40717c) then the 15 phoneme entries
+// (0x4071c0, 21 bytes each).
+static const sU8 kBwData[383] = {
+  0x21, 0x69, 0x30, 0x00, 0x21, 0x61, 0x30, 0x21, 0x6d, 0x6d, 0x3d, 0x3e, 0x61, 0x65, 0x5f, 0x3e,
+  0x6e, 0x6e, 0x00, 0x00, 0x21, 0x61, 0x30, 0x21, 0x6d, 0x6d, 0x3d, 0x3e, 0x69, 0x30, 0x21, 0x3e,
+  0x61, 0x30, 0x21, 0x6e, 0x6e, 0x3d, 0x3e, 0x65, 0x30, 0x21, 0x6c, 0x6c, 0x3d, 0x3e, 0x61, 0x30,
+  0x21, 0x65, 0x30, 0x21, 0x6f, 0x30, 0x00, 0x00, 0x21, 0x6c, 0x6c, 0x3d, 0x3e, 0x61, 0x30, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x75, 0x30, 0x00, 0x00, 0xa0, 0x00, 0x50, 0x00, 0xdc, 0x00, 0x63, 0x46,
+  0x7c, 0x01, 0x62, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x6f, 0x30, 0x00, 0x00, 0xa0, 0x00, 0x50,
+  0x00, 0x4a, 0x01, 0x63, 0x46, 0xe0, 0x01, 0x62, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x6f, 0x31,
+  0x00, 0x00, 0xa0, 0x00, 0x50, 0x00, 0x26, 0x02, 0x63, 0x46, 0xd0, 0x02, 0x61, 0x50, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x61, 0x30, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0x9e, 0x02, 0x63, 0x46, 0xca,
+  0x03, 0x61, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x61, 0x31, 0x00, 0x00, 0xbe, 0x00, 0x50, 0x00,
+  0x20, 0x03, 0x63, 0x46, 0xe2, 0x04, 0x60, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x61, 0x65, 0x00,
+  0x00, 0xbe, 0x00, 0x50, 0x00, 0x58, 0x02, 0x63, 0x46, 0x08, 0x07, 0x60, 0x50, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x65, 0x30, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0x5e, 0x01, 0x63, 0x46, 0xca, 0x08,
+  0x5f, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x69, 0x30, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0xdc,
+  0x00, 0x63, 0x46, 0x60, 0x09, 0x5f, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x75, 0x65, 0x00, 0x00,
+  0xb4, 0x00, 0x50, 0x00, 0xc8, 0x00, 0x63, 0x46, 0x14, 0x05, 0x61, 0x50, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x6f, 0x65, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0x36, 0x01, 0x63, 0x46, 0x72, 0x06, 0x60,
+  0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x6f, 0x64, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0x08, 0x02,
+  0x63, 0x46, 0x46, 0x05, 0x60, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x69, 0x64, 0x00, 0x00, 0xb4,
+  0x00, 0x50, 0x00, 0xa9, 0x01, 0x63, 0x46, 0xdc, 0x05, 0x60, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x6d, 0x6d, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0xdc, 0x00, 0x63, 0x46, 0x58, 0x02, 0x5a, 0x14,
+  0x4c, 0x04, 0x5f, 0x28, 0x00, 0x6e, 0x6e, 0x00, 0x00, 0xb4, 0x00, 0x50, 0x00, 0x18, 0x01, 0x63,
+  0x46, 0x58, 0x02, 0x5a, 0x14, 0x78, 0x05, 0x5f, 0x28, 0x00, 0x6c, 0x6c, 0x00, 0x00, 0xb4, 0x00,
+  0x50, 0x00, 0xc2, 0x01, 0x63, 0x46, 0x58, 0x02, 0x5a, 0x14, 0xb0, 0x04, 0x5f, 0x28, 0x00
+};
+static const sU32 kBwDataVA = 0x40717c;
+static const sU32 kBwStr[4] = { 0x4071b4, 0x407190, 0x407180, 0x40717c };
+static const sU32 kBwTabVA = 0x4071c0;
+static const sInt kBwTabN = 15;
+static const sU32 kBwScaleWord = 0x39154374u; // float @0x407410
+static const sU32 kBwScaleByte = 0x3c23d70au; // float @0x40740c
+
+struct BwSpeech
+{
+  sF32 frame[2][14];  // 0x76dff0 / 0x76e028: built phoneme frames (dword 0 = mode as float)
+  sF32 cur[14];       // 0x718e65: the filter block (mode, 13 coefs)
+  sF32 st[8];         // 0x718e65+0x38..0x54: cascade state
+  sU32 ptr;           // 0x770810: string pointer (VA, 0 = unset)
+  sU32 idx;           // 0x770814: string set
+  sU32 hold;          // 0x770818
+  sU32 sel;           // 0x77080c: frame being lerped away from
+  sInt step, len, dur;// 0x4cc8d0, 0x4cc8d4, 0x4cc8d8
+
+  void init()
+  {
+    memset(this, 0, sizeof *this);
+    step = len = dur = 1;
+  }
+
+  static sInt at(sU32 va) // byte of the image, 0 outside the blob
+  {
+    return va >= kBwDataVA && va - kBwDataVA < sizeof kBwData ? kBwData[va - kBwDataVA] : 0;
+  }
+
+  void noteOn()  { if (ptr && at(ptr) == 0x21) ptr++; }
+  void noteOff() { if (ptr && at(ptr) == 0x5f) ptr++; }
+  void setCtl(sU32 ctl, sU32 val)
+  {
+    if (ctl == 4 && val < 4) { idx = val; ptr = kBwStr[val]; }
+  }
+
+  static sF32 bitsF(sU32 u) { sF32 f; memcpy(&f, &u, 4); return f; }
+
+  // 0x40274b: phoneme table entry -> frame
+  void build(sF32 *f, sU32 e)
+  {
+    const sF32 kA = bitsF(kBwScaleWord), kB = bitsF(kBwScaleByte);
+    auto b = [&](sInt o) { return (sF32)at(e + o); };
+    auto w = [&](sInt o) { return (sF32)(at(e + o) | at(e + o + 1) << 8); };
+    f[0]  = b(3);
+    f[1]  = w(4) * kA;  f[2]  = b(6) * kB;  f[3]  = b(7) * kB;
+    f[4]  = w(8) * kA;  f[5]  = b(10) * kB; f[6]  = b(11) * kB;
+    f[7]  = w(12) * kA; f[8]  = b(14) * kB; f[9]  = b(15) * kB;
+    f[10] = w(16) * kA; f[11] = b(18) * kB; f[12] = b(19) * kB; f[13] = b(20) * kB;
+  }
+
+  // 0x402847, once per synth frame
+  void tick()
+  {
+    if (!ptr) ptr = kBwStr[idx];
+    const sInt c0 = step, l0 = len;
+    sInt e = c0, l = l0;
+    if (c0 >= l0 && hold == 0)
+    {
+      for (;;)
+      {
+        const sInt c = (signed char)at(ptr);
+        if (c == 0) { ptr = kBwStr[idx]; dur = 1; break; }
+        if (c == 0x21 || c == 0x5f) break;
+        if (c == 0x3d) { hold = 10; ptr++; break; }
+        if (c == 0x3e) { dur += 10; ptr++; continue; }
+        step = e = 1; len = dur; l = dur;
+        for (sInt i = 0; i < kBwTabN; i++)
+        {
+          const sU32 ent = kBwTabVA + 21 * i;
+          if (at(ent) == at(ptr) && at(ent + 1) == at(ptr + 1))
+            build(frame[sel], ent);
+        }
+        sel = 1 - sel;
+        ptr += 2;
+        dur = 2;
+        break;
+      }
+    }
+    const sF32 t = (sF32)(e > l ? l : e) / (sF32)len;
+    const sF32 *tgt = frame[1 - sel], *src = frame[sel];
+    memcpy(&cur[0], &tgt[0], 4);
+    for (sInt i = 1; i < 14; i++)
+      cur[i] = (tgt[i] - src[i]) * t + src[i];
+    step++;
+    if (hold) hold--;
+  }
+
+  // 0x405701 over a channel sum buffer: reads L, writes L and R. Stage 1
+  // (state +0x38/+0x3c, coefs +4 +8 +0xc) is an autonomous two-pole oscillator;
+  // stages 2..4 (state +0x40.., coefs +0x10 / +0x1c / +0x28) are two-pole
+  // sections driven by the input; the mix adds a direct input term (+0x34).
+  void process(StereoSample *buf, sInt n)
+  {
+    const sF32 *k = cur + 1;
+    for (sInt i = 0; i < n; i++)
+    {
+      const sF32 x = buf[i].l;
+      sU32 mode; memcpy(&mode, &cur[0], 4);
+      sF32 t = st[0] + st[1] * k[0];
+      sF32 b8 = st[1] * k[1];
+      st[0] = t;
+      sF32 u = b8 + (b8 - t) * k[0];
+      st[1] = u;
+      sF32 acc = (mode ? t : u) * k[2];
+      for (sInt s = 0; s < 3; s++)
+      {
+        const sF32 *c = k + 3 + 3 * s;
+        sF32 *q = st + 2 + 2 * s;
+        sF32 ts = q[0] + q[1] * c[0];
+        sF32 bs = q[1] * c[1];
+        q[0] = ts;
+        sF32 us = bs + (x - ts) * c[0];
+        q[1] = us;
+        acc = acc + us * c[2];
+      }
+      const sF32 o = acc + x * k[12];
+      buf[i].l = o;
+      buf[i].r = o;
+    }
+  }
+};
+
 struct V2Instance
 {
   static const int MAX_FRAME_SIZE = 280; // in samples
@@ -813,6 +982,7 @@ struct V2Instance
   sF32 vcebuf2[MAX_FRAME_SIZE];
   StereoSample levelbuf[MAX_FRAME_SIZE]; // original V2 overlaps level buffer with voice buffers
   StereoSample chanbuf[MAX_FRAME_SIZE];
+  BwSpeech bwSpeech;   // RONAN_SHAPE_BRULLWURFEL ch15 speech routine (zeroed by synthInit)
   sF32 aux1buf[MAX_FRAME_SIZE];
   sF32 aux2buf[MAX_FRAME_SIZE];
   StereoSample mixbuf[MAX_FRAME_SIZE];
@@ -4662,6 +4832,7 @@ struct V2Synth
     reverb.init(&instance);
     delay.init(&instance, maindelbuf[0], maindelbuf[1], COUNTOF(maindelbuf[0]));
     ronanCBInit(&ronan);
+    instance.bwSpeech.init();
     compr.init(&instance);
     dcf.init(&instance);
 
@@ -4787,6 +4958,8 @@ struct V2Synth
           COVER("MIDI note on");
           if (chan == CHANS-1)
             ronanCBNoteOn(&ronan);
+          if (chan == CHANS-1 && instance.era.ronanShape == RONAN_SHAPE_BRULLWURFEL)
+            instance.bwSpeech.noteOn();
 
           // calculate current polyphony for this channel
           const V2Sound *sound = getpatch(chans[chan].pgm);
@@ -4893,6 +5066,8 @@ struct V2Synth
         COVER("MIDI note off");
         if (chan == CHANS-1)
           ronanCBNoteOff(&ronan);
+        if (chan == CHANS-1 && instance.era.ronanShape == RONAN_SHAPE_BRULLWURFEL)
+          instance.bwSpeech.noteOff();
 
         for (sInt i=0; i < POLY; i++)
         {
@@ -4931,6 +5106,8 @@ struct V2Synth
             if (chan == CHANS-1)
             {
               ronanCBSetCtl(&ronan, ctrl, val);
+              if (instance.era.ronanShape == RONAN_SHAPE_BRULLWURFEL)
+                instance.bwSpeech.setCtl(ctrl, val);
               // era <v6 ("FAKE 2: Lowcut!"): CC6 on the speech channel ALSO
               // drives the master high-cut, on top of storing the controller.
               // fr08 @0x40bded + candytron/RG2 _viruz2a.asm; 2004 removed it.
@@ -5305,6 +5482,8 @@ private:
       storeChanValues(i);
 
     ronanCBTick(&ronan);
+    if (instance.era.ronanShape == RONAN_SHAPE_BRULLWURFEL)
+      instance.bwSpeech.tick();
     tickd = instance.SRcFrameSize;
     renderFrame(instance.SRcFrameSize);
 
@@ -5352,6 +5531,8 @@ private:
       storeChanValues(i);
 
     ronanCBTick(&ronan);
+    if (instance.era.ronanShape == RONAN_SHAPE_BRULLWURFEL)
+      instance.bwSpeech.tick();
   }
 
   // era <v1 sub-frame render: render `todo` samples to buf in chunks that never
@@ -5479,6 +5660,8 @@ private:
       // bit-exact to the C1 oracle). Gate so only v5+ articulates speech here.
       if (chan == CHANS-1 && !instance.old(DELTA_NO_RONAN_CHANNEL))
         ronanCBProcess(&ronan, &instance.chanbuf[0].l, nsamples);
+      else if (chan == CHANS-1 && instance.era.ronanShape == RONAN_SHAPE_BRULLWURFEL)
+        instance.bwSpeech.process(instance.chanbuf, nsamples);
 
 #ifndef NDEBUG
       // V2_CHANTRACE: per-channel pre/post-process peak + the channel comp's
@@ -5719,6 +5902,7 @@ void __stdcall synthSetRenderFpu(void *pthis, int mode)
 void __stdcall synthSetRonanShape(void *pthis, int shape)
 {
   V2Synth *syn = (V2Synth *)pthis;
+  syn->instance.era.ronanShape = (RonanShape)shape;
   ronanCBSetShape(&syn->ronan, shape);
 }
 

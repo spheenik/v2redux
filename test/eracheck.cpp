@@ -549,7 +549,7 @@ int main(int argc, char **argv)
   {
     struct { const char *hex; const char *name; int kind; } bw[] = {
       { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", "b0",  0 },
-      { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", "b1",  0 },
+      { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", "b1",  1 },
       { "4d832c6bf11b731fe737f7634dd43012d3b842bafc550a9c4eb0c9fd29321895", "b2",  0 },
       { "a8983815b49c98b606411be4c840377e571e59789e7b4eb5dab351b002953dbc", "b3",  0 },
       { "7552d17ab21ded30329a3773cbd3b7c1150b7258d187c7792aa38cb82153e9e3", "b4",  0 },
@@ -572,6 +572,7 @@ int main(int argc, char **argv)
       const char *label = nullptr;
       CHECK(detail::lookupEraByDigest(dg, got, &label) && label, "brullwurfel %s not in the DB", b.name);
       const Era want = b.kind == 0 ? bwEra
+                     : b.kind == 1 ? bwEra.withRonanShape(RONAN_SHAPE_BRULLWURFEL)
                                    : eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST);
       CHECK(got == want, "brullwurfel %s resolves to the wrong era", b.name);
       CHECK(strcmp(eraProfileName(got), b.kind == 2 ? "fr022" : "brullwurfel") == 0,

@@ -117,6 +117,7 @@ static Era pickEra(const char *spec)
     }
     if (!strcmp(tok, "ronanshape")) {
       if      (!strcmp(val, "default")) era = era.withRonanShape(RONAN_SHAPE_DEFAULT);
+      else if (!strcmp(val, "brullwurfel")) era = era.withRonanShape(RONAN_SHAPE_BRULLWURFEL);
       else if (!strcmp(val, "12dolls")) era = era.withRonanShape(RONAN_SHAPE_12DOLLS);
       else { fprintf(stderr, "portrender: bad ronanshape '%s'\n", val); exit(4); }
       continue;

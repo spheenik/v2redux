@@ -510,9 +510,13 @@ enum RenderFpu : uint8_t {
 //                           stores, db2lin x FLOAT 1/6
 //   RONAN_SHAPE_12DOLLS  -- 12 dolls (2005): stored floats re-read in
 //                           ResDef::set / frequency lerp, db2lin x DOUBLE 1/6
+//   RONAN_SHAPE_BRULLWURFEL -- fr-028 disk song b1: no Ronan; ch15 runs the
+//                           disk's own speech routine (sequencer + formant cascade, @0x405701) instead
+//                           (needs DELTA_NO_RONAN_CHANNEL old)
 enum RonanShape : uint8_t {
   RONAN_SHAPE_DEFAULT = 0,
   RONAN_SHAPE_12DOLLS,
+  RONAN_SHAPE_BRULLWURFEL,
 };
 
 struct Era {
@@ -613,11 +617,11 @@ namespace eras {
   // filter @0x403f02 = fr-022 @0x40da08) and the osc phase advance (shl edx,2
   // @0x403eb4/0x403f75, fmul [0x408030] @0x403be6) are still the old core.
   // ch15 -> Ronan routing OFF (NO_RONAN_CHANNEL old): the disk's render loop calls
-  // its ch15 routine (0x405701, a 4-resonator formant cascade, not the port's
+  // its ch15 routine (0x405701, a 4-section formant cascade, not the port's
   // Ronan) only when the song-table flag byte (@0x408048[i], bit 0, copied to
   // [0x55ee70] @0x401c9e) is set -- which is the case for song b1 alone. Every
-  // other disk song renders without it, which is what "old" reproduces. b1 itself
-  // matches neither setting (docs/ACCURACY.md#known-limits).
+  // other disk song renders without it, which is what "old" reproduces. Song b1
+  // adds RONAN_SHAPE_BRULLWURFEL (v2eradb.h).
   inline constexpr Era brullwurfel = candytron.with(DELTA_NOISE_LCG_MSVC,   Era::Old)
                                               .with(DELTA_OSC_FREQ_CONST,   Era::Old)
                                               .with(DELTA_NO_RONAN_CHANNEL, Era::Old);
@@ -731,6 +735,7 @@ inline const char *ronanShapeName(RonanShape s)
   switch (s) {
   case RONAN_SHAPE_DEFAULT: return "default";
   case RONAN_SHAPE_12DOLLS: return "12dolls";
+  case RONAN_SHAPE_BRULLWURFEL: return "brullwurfel";
   }
   return "unknown";
 }

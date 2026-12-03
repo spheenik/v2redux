@@ -43,7 +43,7 @@ inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_C
 //   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
 //        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
 //   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
-//        ch15 Ronan routing off, as on the disk for every song but b1)
+//        ch15 Ronan routing off; b1 adds the disk's own ch15 speech routine)
 //   - 10 traced corpus demo songs carrying their host x87 mode: fr-022 final
 //        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
 //        fr019, kkrieger, 12dolls
@@ -62,17 +62,16 @@ inline constexpr EraException kEraExceptions[] = {
   // PC53 chop). Songs authored on other demos but present as v5 files only on this
   // disk (b1 b3 b7 b9, b11) are mapped here too; b8/b10 (fr-022 final, fr-027) stay
   // below with their own demos. Bit-exact vs the disk's engine (per-song flag clear)
-  // for b0 b2..b7 b9 b11, except b1: its flag is set, see below. b11 is in the image
+  // for b0 b2..b7 b9 b11; b1 has its flag set, see below. b11 is in the image
   // but not in the disk's 11-entry song table (header flag byte 0).
   // corpus/embedded/brullwurfel.v2m (disk song b0, fr08 loader)
   { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", kBrullwurfel, "fr-028 brullwurfel (2002-09)" },
   // b1: fr08 main. The only song whose table flag byte (song table @0x408048, bit 0,
-  // copied to [0x55ee70] @0x401c9e) is set, so the disk runs its ch15 formant routine
-  // (0x405701) on it. The port has no model of that routine: with the flag set in
-  // the oracle neither Ronan off (corr 0.99465, max|d| 0.347, the better of the two)
-  // nor on (0.99421, 0.36) matches. Mapped to the era default (Ronan off); NOT exact
-  // (docs/ACCURACY.md#known-limits).
-  { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", kBrullwurfel, "fr-028 brullwurfel: fr08 main" },
+  // copied to [0x55ee70] @0x401c9e) is set, so the disk runs its own ch15 speech
+  // routine (phoneme sequencer + formant cascade @0x405701) on it
+  // (RONAN_SHAPE_BRULLWURFEL, v2core.cpp BwSpeech). Bit-exact vs the flag-set disk.
+  { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317",
+    kBrullwurfel.withRonanShape(RONAN_SHAPE_BRULLWURFEL), "fr-028 brullwurfel: fr08 main (ch15 formant routine)" },
   // b3: fr010 main (sanxion remix)
   { "a8983815b49c98b606411be4c840377e571e59789e7b4eb5dab351b002953dbc", kBrullwurfel, "fr-028 brullwurfel: fr010 main (sanxion remix)" },
   // b7: fr019 main (party version track)

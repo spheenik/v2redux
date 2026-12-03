@@ -100,6 +100,14 @@ SONGS = [
          patch="0x55ee71:0000803e",
          note="bit-exact; brullwurfel core + PC53_CHOP (fldcw 0x1e3f @0x40270b)",
          optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # b1 = fr08 main re-exported v5: the only disk song with the song-table flag
+    # byte set, so the disk runs its own ch15 speech routine (0x405701). The oracle
+    # bypasses the loader that copies the flag, so 0x55ee70:01 sets it.
+    dict(name="brullwurfel_b1", img="brullwurfel.bin", hostcw="0x1e3f",
+         v2m="brullwurfel_b1.v2m", era="auto", corr=0.9999, maxd=0,
+         patch="0x55ee71:0000803e 0x55ee70:01", minsecs=700,
+         note="bit-exact; brullwurfel + ch15 speech routine (RONAN_SHAPE_BRULLWURFEL), flag set",
+         optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
@@ -233,8 +241,8 @@ def main():
             ocmd = [sys.executable, RUNGEN, img, "--v2m", v2m, "--out", of,
                     "--host-cw", s["hostcw"], "--secs", secs,
                     "--oracle", ORACLE]
-            if s.get("patch"):
-                ocmd += ["--patch", s["patch"]]
+            for pt in s.get("patch", "").split():
+                ocmd += ["--patch", pt]
             subprocess.run(ocmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             subprocess.run([render, v2m, pf, secs, s["era"]],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
