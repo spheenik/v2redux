@@ -699,10 +699,10 @@ static inline sU32 seedMix(sU64 userSeed, sU32 base, sInt idx)
 
 
 // RONAN_SHAPE_BRULLWURFEL: the fr-028 disk's own ch15 speech routine, a small
-// phoneme-string vocal tract (the port's Ronan is a different, later design).
+// phoneme-string vocal tract (not Ronan; the port's Ronan is a different, later design).
 // Only the song-table flag byte (@0x408048[i], set for song b1 alone; copied to
-// [0x55ee70] @0x401c9e) enables it: the render loop then runs the formant
-// cascade over ch15's voice sum (@0x405a95..0x405ab5 -> 0x405701), and the
+// [0x55ee70] @0x401c9e) enables it: the render loop then runs the speech
+// filter over ch15's voice sum (@0x405a95..0x405ab5 -> 0x405701), and the
 // ch15 MIDI hooks and the per-frame tick drive a phoneme sequencer.
 //   - hooks: note on '!' -> ptr++ (0x402aab, from 0x405d31); note off '_' -> ptr++
 //     (0x402abc, from 0x405ce3); CC4 val<4 on ch15 picks string set val (0x402acd,
@@ -713,7 +713,7 @@ static inline sU32 seedMix(sU64 userSeed, sU32 base, sInt idx)
 //     (0x402a8c -> 0x406069 copies the result to the filter block at 0x718e65).
 //     '=' holds 10 ticks, '>' adds 10 to the lerp length, '!' / '_' wait for a
 //     note on / off, 0 restarts the string.
-//   - cascade (0x405701): see BwSpeech::process(). All x87 work runs PC24 nearest, i.e.
+//   - filter (0x405701): see BwSpeech::process(). All x87 work runs PC24 nearest, i.e.
 //     one float rounding per op.
 // kBwData is the image bytes 0x40717c..0x4072fa: the four lyric strings (table
 // @0x4cc8c0 -> 0x4071b4, 0x407190, 0x407180, 0x40717c) then the 15 phoneme entries
@@ -755,7 +755,7 @@ struct BwSpeech
 {
   sF32 frame[2][14];  // 0x76dff0 / 0x76e028: built phoneme frames (dword 0 = mode as float)
   sF32 cur[14];       // 0x718e65: the filter block (mode, 13 coefs)
-  sF32 st[8];         // 0x718e65+0x38..0x54: cascade state
+  sF32 st[8];         // 0x718e65+0x38..0x54: filter state
   sU32 ptr;           // 0x770810: string pointer (VA, 0 = unset)
   sU32 idx;           // 0x770814: string set
   sU32 hold;          // 0x770818
@@ -833,9 +833,11 @@ struct BwSpeech
   }
 
   // 0x405701 over a channel sum buffer: reads L, writes L and R. Stage 1
-  // (state +0x38/+0x3c, coefs +4 +8 +0xc) is an autonomous two-pole oscillator;
-  // stages 2..4 (state +0x40.., coefs +0x10 / +0x1c / +0x28) are two-pole
-  // sections driven by the input; the mix adds a direct input term (+0x34).
+  // (state +0x38/+0x3c, coefs +4 +8 +0xc) is one autonomous two-pole stage with no
+  // input; its state is never seeded (0x718e9d/a1), so it always outputs 0 and the
+  // port replicates that. Stages 2..4 (state +0x40.., coefs +0x10 / +0x1c / +0x28)
+  // are input-driven two-pole sections summed in parallel (not a cascade) with a
+  // direct input term (+0x34).
   void process(StereoSample *buf, sInt n)
   {
     const sF32 *k = cur + 1;
@@ -5898,7 +5900,9 @@ void __stdcall synthSetRenderFpu(void *pthis, int mode)
   syn->instance.era.renderFpu = (RenderFpu)mode;
 }
 
-// Ronan build code shape (Era::ronanShape); call after synthSetEra.
+// Ronan build code shape (Era::ronanShape); call after synthSetEra. Also carries
+// RONAN_SHAPE_BRULLWURFEL (the brullwurfel disk's own ch15 speech routine, not
+// Ronan), which only takes effect when DELTA_NO_RONAN_CHANNEL is old.
 void __stdcall synthSetRonanShape(void *pthis, int shape)
 {
   V2Synth *syn = (V2Synth *)pthis;

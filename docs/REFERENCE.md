@@ -51,6 +51,12 @@ while (p.isPlaying())
   `render()` writes silence. `maxTailMs == 0` behaves like `AtLoopPoint`.
   `play(fromMs)` at or after loop point + `maxTailMs` ends at once.
 
+### Seeking
+
+`play(fromMs)` fast-forwards sequence events without rendering, so Ronan and the
+brullwurfel speech sequencer start from a different articulation state than
+linear playback.
+
 ### Channel mask and monitors
 
 `setChannelMask(mask)`: bit n set = channel n audible. A muted channel still
@@ -82,7 +88,10 @@ control and changes the output. The monitors below do not.
 3. No hit: v5 files get `eras::kkrieger2004`, every other version `Era::v(n)`.
 
 On an Auto era, a non-default `hostFpu` or `ronanShape` set by the caller wins
-over the table. To turn the table off for a song, pass an explicit era.
+over the table; asking `RONAN_SHAPE_12DOLLS` on brullwurfel b1 therefore drops its
+speech routine. `RONAN_SHAPE_BRULLWURFEL` is not a Ronan shape: it selects the
+brullwurfel disk's own ch15 routine and only acts when `DELTA_NO_RONAN_CHANNEL`
+is old. To turn the table off for a song, pass an explicit era.
 `open(data, len, int)` is kept for old callers: -1 is Auto, 0 to 6 is `Era::v(n)`.
 
 After `open()`: `era()` is the resolved era, `eraSource()` is `Explicit`,

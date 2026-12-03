@@ -35,8 +35,9 @@
 #endif
 // Ronan (speech synth), default ON. Speech songs (candytron, .kkrieger) route
 // channel 15 through the Ronan vocal tract; with Ronan OFF that channel's raw
-// glottal source leaks to the mix as noise. -DV2_RONAN=0 builds without the
-// phoneme tables and changes those songs' output.
+// glottal source leaks to the mix as noise. -DV2_RONAN=0 builds without Ronan
+// and changes those songs' output. It covers Ronan only: the brullwurfel disk's
+// own ch15 speech routine (BwSpeech) is always built.
 #ifndef V2_RONAN
 #define V2_RONAN 1
 #endif
@@ -91,7 +92,8 @@ public:
   //                (Era::hostFpu) and Ronan shape (Era::ronanShape). Otherwise
   //                v5 -> eras::kkrieger2004, other versions -> Era::v(version).
   //                A non-default hostFpu or ronanShape on the Auto era wins over
-  //                the table's. To disable the table for a song, pass an
+  //                the table's (RONAN_SHAPE_12DOLLS on brullwurfel b1 drops its
+  //                speech routine). To disable the table for a song, pass an
   //                explicit era.
   //   eras::xxx, Era::v(n), Era::v(n).with(..) -- used as given.
   // The resolved base version must lie within [V2_VER_MIN, V2_VER_MAX].

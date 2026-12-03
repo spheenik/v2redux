@@ -77,6 +77,8 @@ extern "C"
 
   // Ronan build code shape (v2redux::RonanShape as int); same call order as
   // synthSetHostFpu. Reset to the default by synthSetEra/synthSetSourceVersion.
+  // RONAN_SHAPE_BRULLWURFEL is not a Ronan shape: it selects the brullwurfel
+  // disk's own ch15 speech routine, effective only with DELTA_NO_RONAN_CHANNEL old.
   void __stdcall synthSetRonanShape(void *pthis, int shape);
 
   // determinism knob: replaces the historical rdtsc seeding (0 = reference)

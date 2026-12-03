@@ -68,7 +68,7 @@ inline constexpr EraException kEraExceptions[] = {
   { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", kBrullwurfel, "fr-028 brullwurfel (2002-09)" },
   // b1: fr08 main. The only song whose table flag byte (song table @0x408048, bit 0,
   // copied to [0x55ee70] @0x401c9e) is set, so the disk runs its own ch15 speech
-  // routine (phoneme sequencer + formant cascade @0x405701) on it
+  // routine (phoneme sequencer + speech filter @0x405701) on it
   // (RONAN_SHAPE_BRULLWURFEL, v2core.cpp BwSpeech). Bit-exact vs the flag-set disk.
   { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317",
     kBrullwurfel.withRonanShape(RONAN_SHAPE_BRULLWURFEL), "fr-028 brullwurfel: fr08 main (ch15 formant routine)" },

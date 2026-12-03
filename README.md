@@ -84,7 +84,7 @@ tests. Options:
 
 | option | default | meaning |
 | --- | --- | --- |
-| `V2_RONAN` | `ON` | Ronan speech synth. With `OFF`, songs that use speech get noise on channel 15 and different hashes. |
+| `V2_RONAN` | `ON` | Ronan speech synth (the brullwurfel disk's own speech routine is always built). With `OFF`, songs that use speech get noise on channel 15 and different hashes. |
 | `V2_VER_MIN`, `V2_VER_MAX` | blank (0 and 6) | Compile only a range of format versions. Songs outside it fail with `UnsupportedVersion`. |
 | `V2_BUILD_PLAYER` | `ON` | Build `v2play`. Needs OpenGL, X11 and ALSA on Linux. |
 | `V2_EMBED_SONG` | blank | Bake a `.v2m` into `v2play`. |

@@ -506,13 +506,17 @@ enum RenderFpu : uint8_t {
 // Ronan (speech synth) BUILD code shape (NOT a ledger row, NOT the host CW):
 // the operand/precision shape of the x87 code in the demo's own Ronan, which
 // differs between builds and applies at every call site (init, tick, CC4).
+// RONAN_SHAPE_BRULLWURFEL is the exception: it selects a different routine.
 //   RONAN_SHAPE_DEFAULT  -- candytron, kkrieger: register values kept across
 //                           stores, db2lin x FLOAT 1/6
 //   RONAN_SHAPE_12DOLLS  -- 12 dolls (2005): stored floats re-read in
 //                           ResDef::set / frequency lerp, db2lin x DOUBLE 1/6
-//   RONAN_SHAPE_BRULLWURFEL -- fr-028 disk song b1: no Ronan; ch15 runs the
-//                           disk's own speech routine (sequencer + formant cascade, @0x405701) instead
-//                           (needs DELTA_NO_RONAN_CHANNEL old)
+//   RONAN_SHAPE_BRULLWURFEL -- not a Ronan shape: selects the brullwurfel disk's
+//                           own ch15 speech routine (phoneme sequencer + speech
+//                           filter @0x405701), used instead of Ronan. Only has
+//                           an effect when DELTA_NO_RONAN_CHANNEL is old. On
+//                           Auto a caller-set shape overrides the table, so
+//                           asking 12DOLLS on b1 drops the speech.
 enum RonanShape : uint8_t {
   RONAN_SHAPE_DEFAULT = 0,
   RONAN_SHAPE_12DOLLS,
@@ -617,7 +621,8 @@ namespace eras {
   // filter @0x403f02 = fr-022 @0x40da08) and the osc phase advance (shl edx,2
   // @0x403eb4/0x403f75, fmul [0x408030] @0x403be6) are still the old core.
   // ch15 -> Ronan routing OFF (NO_RONAN_CHANNEL old): the disk's render loop calls
-  // its ch15 routine (0x405701, a 4-section formant cascade, not the port's
+  // its ch15 routine (0x405701: one autonomous two-pole stage that always
+  // outputs 0 plus three input-driven sections in parallel, not the port's
   // Ronan) only when the song-table flag byte (@0x408048[i], bit 0, copied to
   // [0x55ee70] @0x401c9e) is set -- which is the case for song b1 alone. Every
   // other disk song renders without it, which is what "old" reproduces. Song b1

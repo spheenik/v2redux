@@ -207,7 +207,9 @@ policy (`N24`, `D24`, `N53`), with no `fesetround`, so it is the same on x86-64,
 ARM64 and MSVC.
 
 Code shape is separate from rounding. `Era::ronanShape` is a property of the
-Ronan build: `RONAN_SHAPE_DEFAULT` (candytron, kkrieger) keeps register values
+Ronan build (except `RONAN_SHAPE_BRULLWURFEL`, which selects the brullwurfel
+disk's own ch15 speech routine instead of Ronan and only acts when
+`DELTA_NO_RONAN_CHANNEL` is old): `RONAN_SHAPE_DEFAULT` (candytron, kkrieger) keeps register values
 across stores, `RONAN_SHAPE_12DOLLS` re-reads stored floats and multiplies
 `db2lin` by the double 1/6 (`ResDef::set` 0x401a1b, `db2lin` 0x401aa6). The
 shape was derived from 12dolls only. Evidence beyond the song renders: the
@@ -380,14 +382,15 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   The era has the ch15 to Ronan routing off (`DELTA_NO_RONAN_CHANNEL` old). The
   disk's song table (0x408048) carries a flag byte per song (bit 0); 0x401c9e copies
   it to 0x55ee70, and the render loop (0x405a95) calls the ch15 routine 0x405701
-  (a cascade of four two-pole resonators over the channel buffer, state at
-  0x718e65: an early formant tract, not the port's Ronan) only for channel 15 with
+  (one autonomous two-pole stage, state at 0x718e9d/a1 never seeded so it always
+  outputs 0, plus three input-driven two-pole sections summed in parallel with a
+  direct term, state at 0x718e65: an early speech filter, not the port's Ronan) only for channel 15 with
   that flag set. Only song b1 (fr08 main) has it set; b0, b2 to b7 and b9 render
   with it clear, which the era reproduces bit-exactly against the oracle (b8 and
   b10 are fr-022 and fr-027 and stay on their own era). b11 sits in the image but
   not in the 11-entry song table; its header flag byte is 0.
   b1 is exact too: `RONAN_SHAPE_BRULLWURFEL` ports the disk's routine (0x405701
-  cascade over ch15's channel sum; sequencer 0x402847 driven by the ch15 note on/off
+  filter over ch15's channel sum; sequencer 0x402847 driven by the ch15 note on/off
   and CC4 hooks, phoneme table at 0x4071c0). Checked against the oracle with the flag
   set (`--patch 0x55ee70:01`; `generic_oracle` bypasses 0x401c9e): max abs diff 0 up
   to 692 s, 1.6e-35 in the tail. Forcing the shape on b7 matches to 2e-34.
