@@ -1,7 +1,7 @@
 // eracheck -- verify Era::Auto() resolution, built-in sha256_nospeech exception
 // table, and eras::werkkzeug3 behavior through the public Player API.
 //
-// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m>
+// Usage: eracheck <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m>
 
 #include "../src/v2redux.h"
 #include "../src/v2eradb.h"
@@ -45,8 +45,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 5) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m>\n", argv[0]);
+  if (argc != 7) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -79,6 +79,11 @@ int main(int argc, char **argv)
   unsigned char *kk    = loadFile(argv[2], kkLen);
   unsigned char *pz    = loadFile(argv[3], pzLen);
   if (!candy || !kk || !pz) return 2;
+
+  size_t f27Len = 0, f22Len = 0;
+  unsigned char *f27 = loadFile(argv[5], f27Len);
+  unsigned char *f22 = loadFile(argv[6], f22Len);
+  if (!f27 || !f22) return 2;
 
   const uint32_t kFrames = 44100 * 2; // 2 seconds
 
@@ -436,7 +441,57 @@ int main(int argc, char **argv)
     CHECK(strstr(hostFpuName(HOSTFPU_PC24_DOWN), "0x143f"), "PC24_DOWN CW text");
   }
 
+#if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
+  // 9. early-v5 old core (eras::fr022): fr-022 final and fr-027 resolve to it
+  //    with the PC24-nearest host CW.
+  {
+    Player p22, p27;
+    CHECK(p22.open(f22, f22Len, Era::Auto()) == Result::OK, "fr022_final Auto open failed");
+    CHECK(p27.open(f27, f27Len, Era::Auto()) == Result::OK, "fr027 Auto open failed");
+    CHECK(p22.era() == eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST), "fr022_final not eras::fr022");
+    CHECK(p27.era() == eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST), "fr027 not eras::fr022");
+    CHECK(strcmp(eraProfileName(p27.era()), "fr022") == 0, "fr022 profile name");
+    CHECK(p27.era() != eras::candytron.withHostFpu(HOSTFPU_PC24_NEAREST), "fr022 == candytron");
+
+    // 10. Channel mod source 0 is the channel's a1gain, not a voice velocity,
+    //     in the old builds (DELTA_CHANMOD_NO_VOICE_SRC; the asm channel loop runs
+    //     on the chan struct, `fld [ebp+4]`). fr-027 patch 1 carries
+    //     `vel * (val 0) -> comp outgain`. Neutralizing that one mod (val 0 -> 64,
+    //     scale 0) must not change the old render (a1gain is 0 there) but must
+    //     change the v6-style render (voice velocity 127 drives outgain to 0).
+    static const unsigned char pat[13] = { 4, 0, 127, 37, 9, 127, 4, 9, 64, 4, 0, 0, 83 };
+    unsigned char *neutral = (unsigned char *)malloc(f27Len);
+    memcpy(neutral, f27, f27Len);
+    size_t at = f27Len;
+    for (size_t i = 0; i + sizeof pat <= f27Len; i++)
+      if (!memcmp(f27 + i, pat, sizeof pat)) { at = i; break; }
+    CHECK(at != f27Len, "fr027 velocity->outgain mod pattern not found");
+    if (at != f27Len) {
+      neutral[at + 11] = 64;
+      const Era oldE = eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST);
+      const Era newE = oldE.with(DELTA_CHANMOD_NO_VOICE_SRC, Era::New);
+      float *r[4] = { nullptr, nullptr, nullptr, nullptr };
+      const unsigned char *src[4] = { f27, neutral, f27, neutral };
+      const Era eras4[4] = { oldE, oldE, newE, newE };
+      for (int k = 0; k < 4; k++) {
+        Player pk;
+        if (pk.open(src[k], f27Len, eras4[k]) != Result::OK) { CHECK(false, "fr027 open %d failed", k); continue; }
+        r[k] = renderFrames(pk, kFrames);
+      }
+      if (r[0] && r[1] && r[2] && r[3]) {
+        const size_t bytes = sizeof(float) * 2u * kFrames;
+        CHECK(memcmp(r[0], r[1], bytes) == 0, "old chan velocity source is not a1gain (mod changed render)");
+        CHECK(memcmp(r[2], r[3], bytes) != 0, "new chan velocity source ignored the voice velocity");
+        CHECK(memcmp(r[0], r[2], bytes) != 0, "old vs new chan velocity source identical");
+      }
+      for (int k = 0; k < 4; k++) free(r[k]);
+    }
+    free(neutral);
+  }
+#endif
+
   free(candy); free(kk); free(pz);
+  free(f27); free(f22);
   if (fails) { printf("eracheck: %d FAILURES\n", fails); return 1; }
   printf("PASS: Era::Auto() DB + eras::werkkzeug3 verified\n");
   return 0;

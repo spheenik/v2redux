@@ -116,6 +116,10 @@ enum V2Delta {
                            // fr014 syChanSet @0x40fe39, fr019 @0x429900,
                            // candytron @0x41f741, kkrieger @0x449d8b, all
                            // `cmp al,8; jae`. The 2004 asm applies all sources.
+                           // Same loop quirk: it runs on the CHANNEL struct, so
+                           // source 0 (velocity) reads chan a1gain (`fld
+                           // [ebp+4]`; fr-027 @0x40eb03, candytron @0x41f739);
+                           // the v6 asm reads the voice velo.
 
   DELTA_NO_RONAN_CHANNEL,  // the channel-15 -> Ronan (speech vocal tract)
                            // routing. Old: ch15 is an ordinary music channel;
@@ -173,7 +177,7 @@ struct V2DeltaRow {
 //    (fr019 @0x4282a7). FM modulation depth is 4.0 in v4 and v5 (fr019
 //    @0x427e7c, candytron @0x41dbd0). v2 has no binary: assumed box.
 //  - NOISE_LCG_MSVC, OSC_FREQ_CONST, TICK_BEFORE_SET, SUBFRAME_RENDER,
-//    RVB_E_FULLPREC (5, ASSUMED): these follow the engine build date, not the
+//    RVB_E_FULLPREC (5, PROVEN both sides; the threshold is a proxy): these follow the engine build date, not the
 //    format version. (RVB_E_FULLPREC's old behavior was observed under the
 //    harness default CW PC64, not a demo host; a host mode overrides it.) Old in flybye (v1: MSVC LCG @0x40e7dc, baked 3185015.0
 //    @0x40e5c0, render driver @0x40ff83, syReverbSet @0x40f89e) and in the
@@ -181,8 +185,9 @@ struct V2DeltaRow {
 //    fr-027. LCG and FREQ_CONST are also old in fr014 (v3; sine advances freq<<2
 //    @0x40e7a4) and fr019 (v4). New in brullwurfel (fr-028, 2002-09) and
 //    candytron (LCG 0xbb38435 @0x41dff5, SRfclinfreq @0x41f27d). Format v5
-//    straddles the flip; flipsAt 5 is the proxy, and early-v5 old-core files
-//    (fr022_final, fr027) cannot be rendered correctly by a format-version model.
+//    straddles the flip; flipsAt 5 is the proxy for unknown v5 files, and the
+//    early-v5 old-core songs (fr022_final, fr027) are named by eras::fr022
+//    (DB entries), both whole-song bit-exact against their own engines.
 //  - PGMCHANGE_V0 (4, PROVEN): v3 clears ctl7 to 127 (fr014 @0x41045d,
 //    fr-022 party @0x41019d), v4 has the same-program early-out (fr019 @0x429f00).
 //  - NO_FM_OSC (4, PROVEN): oscjtab mode 5 is OFF at v0 and v3, the fsin FM
@@ -209,13 +214,15 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // NOISE_LCG/FREQ_CONST (those
                                                      // stay old at v3). v2 gap: no
                                                      // binary, box like its v1 neighbor.
-  /* DELTA_NOISE_LCG_MSVC     */ { 5, EV_ASSUMED  }, // build-date flip, see threshold notes
+  /* DELTA_NOISE_LCG_MSVC     */ { 5, EV_PROVEN   }, // old in fr-022/fr-027 (whole-song exact), new in
+                                                     // candytron; build-date flip, see threshold notes
   /* DELTA_NATIVE_FSIN        */ { 6, EV_PROVEN   }, // v5 osc/LFO/FM = native
                                                      // fsin (binary @0x41dfc3/
                                                      // 0x41e43b/0x41e094)
   /* DELTA_NATIVE_FPATAN      */ { 6, EV_PROVEN   }, // v5 overdrive render =
                                                      // native fpatan @0x41e60b
-  /* DELTA_OSC_FREQ_CONST     */ { 5, EV_ASSUMED  }, // build-date flip, see threshold notes
+  /* DELTA_OSC_FREQ_CONST     */ { 5, EV_PROVEN   }, // old in fr-022/fr-027 (whole-song exact), new in
+                                                     // candytron; build-date flip, see threshold notes
   /* DELTA_NO_DCOFFSET        */ { 6, EV_PROVEN   }, // no 2^-18 constant in the
                                                      // whole v5 image/source
   /* DELTA_CRUSHER_SPLIT_GAIN1*/ { 6, EV_PROVEN   }, // v5 render = two muls
@@ -225,8 +232,10 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // @0x41019d); v4 has the
                                                      // same-program early-out
                                                      // (fr019 @0x429f00)
-  /* DELTA_TICK_BEFORE_SET    */ { 5, EV_ASSUMED  }, // flybye @0x40ff83, see threshold notes
-  /* DELTA_SUBFRAME_RENDER    */ { 5, EV_ASSUMED  }, // flybye @0x40ff83, see threshold notes
+  /* DELTA_TICK_BEFORE_SET    */ { 5, EV_PROVEN   }, // old: flybye @0x40ff83, fr-022 @0x40f2ae, fr-027
+                                                     // (whole-song exact); new: candytron
+  /* DELTA_SUBFRAME_RENDER    */ { 5, EV_PROVEN   }, // old: flybye @0x40ff83, fr-022 @0x40f2ae, fr-027
+                                                     // (whole-song exact); new: candytron
   /* DELTA_NO_VOICE_DCF       */ { 6, EV_PROVEN   }, // no DCF code in v5 at all
   /* DELTA_NO_MASTER_DCF      */ { 6, EV_PROVEN   }, // v5 master: moddel -> EQ
                                                      // -> comp, no DCF stage
@@ -235,8 +244,8 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
   /* DELTA_KEYSYNC_OSC_ONLY   */ { 6, EV_PROVEN   }, // v5 noteOn: oks!=0 only
                                                      // zeros osc counters, no
                                                      // HARDSYNC path
-  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_ASSUMED  }, // flybye @0x40f89e, see
-                                                     // threshold notes
+  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_PROVEN   }, // old: flybye @0x40f89e, fr-022/fr-027 (whole-song
+                                                     // exact); new: candytron
   /* DELTA_NO_COMP_BOOST      */ { 1, EV_ANCHORED },
   /* DELTA_NO_AUX_BUSSES      */ { 6, EV_PROVEN   }, // v5 osc jtab modes 6/7 =
                                                      // off, no aux bus code
@@ -566,6 +575,19 @@ namespace eras {
   inline constexpr Era fr019     = Era::v(4);
   inline constexpr Era candytron = Era::v(5); // fr-030, late-v5 modern core
 
+  // Early-v5 old core: fr-022 final (ein.schlag) and fr-027 (out of the blue)
+  // are format-v5 files whose demos still run the 2000-2001 synth core. The
+  // five build-date rows stay Old (MSVC noise LCG, baked osc freq constant,
+  // TICK before SET, sub-frame render, full-precision reverb e); everything
+  // else is candytron's. Both songs render whole-song bit-exact (max|d| 0 up to
+  // the denormal tail) against their own engines with exactly this set
+  // (fidelity/sweep.py). Host CW 0x007f (PC24 nearest).
+  inline constexpr Era fr022 = candytron.with(DELTA_NOISE_LCG_MSVC,  Era::Old)
+                                        .with(DELTA_OSC_FREQ_CONST,  Era::Old)
+                                        .with(DELTA_TICK_BEFORE_SET, Era::Old)
+                                        .with(DELTA_SUBFRAME_RENDER, Era::Old)
+                                        .with(DELTA_RVB_E_FULLPREC,  Era::Old);
+
   // kkrieger-beta (2004-04): a format-v5 file rendered by a near-v6 engine.
   // PROVEN by disasm of the unpacked binary (image base 0x7c0000):
   //   NATIVE_FSIN   -> New : sine osc AND FM both call the fastsin POLY
@@ -704,6 +726,7 @@ inline const char *eraProfileName(const Era &e)
   if (b == eras::flybye) return "flybye";
   if (b == eras::fr014) return "fr014";
   if (b == eras::fr019) return "fr019";
+  if (b == eras::fr022) return "fr022";
   if (b == eras::candytron) return "candytron";
   if (b == eras::release2004) return "release2004";
   if (e.overridden == 0u && e.base == 2) return "v2 (format baseline)";
@@ -747,6 +770,10 @@ static_assert(eras::werkkzeug1.renderFpu == RENDERFPU_PC64_CHOP, "werkkzeug1 ren
 static_assert(!eras::werkkzeug3.old(DELTA_NO_MODSRC_NOTE), "werkkzeug3 has the Note mod source");
 static_assert(!eras::release2004.old(DELTA_NO_MODSRC_NOTE), "release2004 has the Note mod source");
 static_assert(eras::werkkzeug3.poolSize() == 32, "werkkzeug3 pool is 32");
+static_assert(eras::fr022.old(DELTA_NOISE_LCG_MSVC) && eras::fr022.old(DELTA_OSC_FREQ_CONST) &&
+              eras::fr022.old(DELTA_TICK_BEFORE_SET) && eras::fr022.old(DELTA_SUBFRAME_RENDER) &&
+              eras::fr022.old(DELTA_RVB_E_FULLPREC), "fr022 is the old-core candytron");
+static_assert(eras::fr022 != eras::candytron, "fr022 differs from candytron");
 static_assert(eras::werkkzeug3.old(DELTA_NO_MOOG), "werkkzeug3 has no moog");
 static_assert(eras::werkkzeug3.old(DELTA_NO_VOICE_DCF), "werkkzeug3 has no voice DCF");
 static_assert(eras::werkkzeug3.old(DELTA_NO_CHAN_DCF), "werkkzeug3 has no chan DCF");

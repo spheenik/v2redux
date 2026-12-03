@@ -53,12 +53,8 @@ inline constexpr EraException kEraExceptions[] = {
   { "58985f2b89d806f8a2392a24cabe4276c75316711acd12116573eec690a10477", eras::candytron, "fr-030 candytron - josie (alt/party)" },
   // corpus/embedded/brullwurfel.v2m (fr-028, 2002-09)
   { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", eras::candytron, "fr-028 brullwurfel (2002-09)" },
-  // corpus/embedded/fr022_final.v2m (fr-022: ein.schlag)
-  { "4ce6bfb2bf0034991c1bf092b888c1d603812b2a747d40981daa5caa4e1de9a3", eras::candytron, "fr-022 ein.schlag (final)" },
   // V2/KB/fr-024 welcome to ... (breakpoint 2003).v2m / corpus fr024
   { "47e8e1fef57875b68ec7f83a0a3dfcaa99c36e4f485e1d055775f4052cc29103", eras::candytron, "fr-024 welcome to... (breakpoint 2003)" },
-  // V2/Wayfinder/fr-027 out of the blue.v2m / corpus fr027
-  { "8f790c6f848639be744a8e898024c87e5807de67f3e6be39baf8a7efb999d6c4", eras::candytron, "fr-027 out of the blue" },
   // V2/Wayfinder/fr-029 dopplerdefekt.v2m / corpus fr029
   { "3ac8e1d03ec120ea5f5c3b97e6d449accf87b6dbaf8b8853935ac4293ecf02dc", eras::candytron, "fr-029 dopplerdefekt" },
   // V2/KB/fr-011 picknick in the meadows (brullwurfel edition).v2m
@@ -76,6 +72,13 @@ inline constexpr EraException kEraExceptions[] = {
 
   // --- traced demo songs carrying the host x87 mode of their demo image ----
   // (corpus/embedded/*.v2m; same Era the fidelity/portrender named profile uses)
+  // fr-022 final (ein.schlag) and fr-027 (out of the blue): early-v5 old core
+  // (eras::fr022), CW 0x007f (PC24 nearest). Both whole-song exact vs their own
+  // engines (fidelity/sweep.py).
+  { "4ce6bfb2bf0034991c1bf092b888c1d603812b2a747d40981daa5caa4e1de9a3",
+    eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-022 ein.schlag (final)" },
+  { "8f790c6f848639be744a8e898024c87e5807de67f3e6be39baf8a7efb999d6c4",
+    eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-027 out of the blue" },
   // fr08: CW 0x007f (D3D8 default, PC24 nearest)
   { "4df75114e21d2beac45ce80fb83323efcef854cefae7e3b90214a18598d86183",
     eras::fr08.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-08 .the .product" },

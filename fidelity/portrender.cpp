@@ -5,11 +5,11 @@
 //   portrender <file.v2m> <out.f32> <seconds> [era_spec] [chan_mask_hex]
 //
 // era_spec (default auto):
-//   auto | fr08 | flybye | fr014 | fr019 | candytron | kkrieger2004 |
+//   auto | fr08 | flybye | fr014 | fr019 | fr022 | candytron | kkrieger2004 |
 //   werkkzeug3 | release2004 | v0..v6
 //   The named demo profiles carry the host x87 setup mode traced from that
 //   demo image (Era::withHostFpu): candytron/kkrieger2004 = PC24_DOWN,
-//   fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST. (Applied HERE, not in
+//   fr014/flybye = PC53_CHOP, fr08/fr019/fr022 = PC24_NEAREST. (Applied HERE, not in
 //   the library's eras:: profiles.) Override with "+hostfpu=default|nearest|
 //   down|chop". "+renderfpu=nearest|pc24chop|pc64chop" selects the render-time
 //   x87 CW (Era::renderFpu).
@@ -73,6 +73,7 @@ static Era pickBaseEra(const char *name)
   if (!strcmp(name, "flybye"))       return eras::flybye.withHostFpu(HOSTFPU_PC53_CHOP);
   if (!strcmp(name, "fr014"))        return eras::fr014.withHostFpu(HOSTFPU_PC53_CHOP);
   if (!strcmp(name, "fr019"))        return eras::fr019.withHostFpu(HOSTFPU_PC24_NEAREST);
+  if (!strcmp(name, "fr022"))        return eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST);
   if (!strcmp(name, "candytron"))    return eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "12dolls"))      return eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS);

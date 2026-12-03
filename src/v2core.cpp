@@ -5134,6 +5134,19 @@ private:
 #endif
   }
 
+  // Channel mod-matrix source. Old builds (through v5; same row as the src>=8
+  // skip, DELTA_CHANMOD_NO_VOICE_SRC) run the channel loop with ebp = the
+  // CHANNEL struct, so source 0 ("velocity") is `fld [ebp+4]` = the channel's
+  // a1gain, not a voice velocity (fr-027 @0x40eb03, candytron @0x41f739; the
+  // voice loop uses the same encoding with ebp = voice). The v6 asm
+  // (synth.asm storeChanValues) points ebp at the voice and reads syWV2.velo.
+  sF32 chanModSource(const V2Voice *voice, sInt chan, const V2Chan *cwork, sInt source) const
+  {
+    if (source == 0 && instance.old(DELTA_CHANMOD_NO_VOICE_SRC))
+      return cwork->a1gain;
+    return getmodsource(voice, chan, source);
+  }
+
   void storeChanValues(sInt chan)
   {
     assert(chan >= 0 && chan < CHANS);
@@ -5176,11 +5189,11 @@ private:
       {
         COVER("MOD chan xr"); XRCOV("MOD chan xr");
         xr scale = ((xr)mod->val - (xr)64) * (xr)0.0078125 * (xr)2;
-        cparaf[dest] = clamp((sF32)((xr)cparaf[dest] + scale*(xr)getmodsource(voice, chan, mod->source)), 0.0f, 128.0f);
+        cparaf[dest] = clamp((sF32)((xr)cparaf[dest] + scale*(xr)chanModSource(voice, chan, cwork, mod->source)), 0.0f, 128.0f);
         continue;
       }
       sF32 scale = (mod->val - 64.0f) / 64.0f;
-      cparaf[dest] = clamp(cparaf[dest] + scale*getmodsource(voice, chan, mod->source), 0.0f, 128.0f);
+      cparaf[dest] = clamp(cparaf[dest] + scale*chanModSource(voice, chan, cwork, mod->source), 0.0f, 128.0f);
     }
 
 #ifndef NDEBUG
