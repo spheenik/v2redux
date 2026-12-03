@@ -237,8 +237,14 @@ int main(int argc, char **argv)
           "12dolls era must have the Note mod source");
     CHECK(eras::candytron.old(DELTA_NO_MODSRC_NOTE), "candytron must lack the Note mod source");
     CHECK(!eras::werkkzeug3.old(DELTA_NO_MODSRC_NOTE), "werkkzeug3 must have the Note mod source");
+    CHECK(eras::werkkzeug1.renderFpu == RENDERFPU_PC64_CHOP, "werkkzeug1 must render PC64+chop");
+    CHECK(eras::kkrieger2004.renderFpu == RENDERFPU_PC24_NEAREST, "kkrieger2004 renders PC24 nearest");
+    CHECK(eras::werkkzeug1 != eras::werkkzeug1.withRenderFpu(RENDERFPU_PC24_NEAREST),
+          "renderFpu participates in Era::operator==");
     CHECK(strcmp(eraProfileName(eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST)), "werkkzeug1") == 0,
           "werkkzeug1 profile name");
+    CHECK(strcmp(eraProfileName(eras::werkkzeug1.withRenderFpu(RENDERFPU_PC24_NEAREST)), "custom") == 0,
+          "werkkzeug1 without PC64 chop is custom");
     static const char kInoHex[] = "d7968953047585d7bbc44299aec44c3eb67c46b918510b2ce0f0ae3b6e51ea84";
     uint8_t dg[32];
     for (int i = 0; i < 32; i++) {
@@ -250,6 +256,7 @@ int main(int argc, char **argv)
     const char *lbl = nullptr;
     CHECK(detail::lookupEraByDigest(dg, got, &lbl), "ino digest not in era DB");
     CHECK(got == eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "ino DB era != werkkzeug1 + PC24_NEAREST");
+    CHECK(got.renderFpu == RENDERFPU_PC64_CHOP, "ino render CW must be PC64 chop");
     CHECK(got.hostFpu == HOSTFPU_PC24_NEAREST, "ino hostFpu");
   }
 #endif

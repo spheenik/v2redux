@@ -5,6 +5,7 @@
 #include "v2eras.h"
 #include "v2eradb.h"
 #include "v2load.h"
+#include "v2sanitize.h"
 #include "v2seq.h"
 
 #include <string.h>
@@ -180,6 +181,7 @@ void Player::render(float *stereoInterleaved, uint32_t frames)
   PlayerImpl *im = impl_;
   if (im->songEnd != SongEnd::AfterTail || !im->armed) {
     im->seq.Render(stereoInterleaved, frames);
+    detail::sanitizeSamples(stereoInterleaved, 2u * frames);
     im->posFrames += frames;
     return;
   }
@@ -197,6 +199,8 @@ void Player::render(float *stereoInterleaved, uint32_t frames)
   // running past the loop point), then post-process frame by frame so that
   // output, fade and end decision do not depend on the chunk partition.
   im->seq.Render(stereoInterleaved, frames);
+  // non-finite samples become 0 before the quiet detection looks at them
+  detail::sanitizeSamples(stereoInterleaved, 2u * frames);
   const uint64_t loopFrames = im->seq.GetSongSamples();
   const uint64_t capFrames = (uint64_t)im->maxTailMs * 44100u / 1000u;
   const uint64_t fadeLen = capFrames < 88200u ? capFrames : 88200u; // 2000 ms

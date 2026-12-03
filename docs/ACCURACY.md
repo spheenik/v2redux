@@ -932,7 +932,9 @@ possible future step is an opt-in build switch.
 
 Quite *ino* (DiHALT 2010, pouet 55300; song not in this repo) runs the
 Werkkzeug1 v1200 player. Resolved by the hash DB to `eras::werkkzeug1`
-(`kkrieger2004` + `DELTA_NO_MODSRC_NOTE` Old) with `HOSTFPU_PC24_NEAREST`.
+(`kkrieger2004` + `DELTA_NO_MODSRC_NOTE` Old + `RENDERFPU_PC64_CHOP`) with
+`HOSTFPU_PC24_NEAREST`. **Result: whole-song bit-exact (u32 compare, 405 s) vs
+ino's own synth; see Stage B below.**
 
 **`DELTA_NO_MODSRC_NOTE` (flipsAt 6, EV_PROVEN).** Builds without a Note source
 run the voice mod loop as `cmp al,8; jae X; ... X: and al,3; mov eax,[eax*4+table];
@@ -952,13 +954,15 @@ output bit-identical; ino's synth then equals kkrieger's synth bit-exact (render
 CW matched); and the port's `kkrieger2004`+hostfpu=down on the rewritten file
 equals the kkrieger oracle bit-exact over 385 s.
 
-**Residual: render CW.** ino's render / ProcessMIDI entries set the x87 control
+**Render CW.** ino's render / ProcessMIDI entries set the x87 control
 word `(saved & 0xf0ff) | 0x0f3f` = PC64 + chop (`ino.bin` 0x10086c3 / 0x10089b7).
-The port renders PC24 nearest and does not model this. Setup-time CW is
+A property of the Werkkzeug1 v1200 player build, hence part of the
+`eras::werkkzeug1` profile (`Era::renderFpu`). Before Stage A/B the port rendered
+PC24 nearest (the measurements below are of that state). Setup-time CW is
 PC24 nearest (D3D9 CreateDevice without FPU_PRESERVE, flags 0x40/0x20 at
 0x10035ff..0x100363d, CW 0x007f).
 
-**Measured residual.** Port (`Auto` -> werkkzeug1, PC24 nearest) vs ino's own
+**Historical residual (before Stage A/B).** Port (`Auto` -> werkkzeug1, PC24 nearest) vs ino's own
 synth (generic oracle, `ino_party_16x9.exe`, host CW 0x007f) over 385 s:
 max|d| 3.33, corr 0.849. First difference at frame 219 (5 ms, 7e-12), growing;
 per-10 s max|d| 0.3-0.9 in the first 140 s, 2.6-3.3 from ~150 s.
@@ -995,11 +999,10 @@ Both precision and rounding direction are needed.
 
 **NaN.** ino's own synth outputs NaN from 386.74 s (after the song's last note
 ~385.8 s) in the global sum compressor (RMS mode) under PC64/chop on near-silent
-input; the port and the unpatched kkrieger synth do not. Original behaviour, not
-emulated.
+input; the unpatched kkrieger synth does not. Stage B reproduces it (identical NaN
+positions in the synth core); the *player* sanitizes it (see Stage B).
 
-Stage A below models the chop part (PC24+chop); PC64+chop (ino's real 0x0f3f) is
-not yet modelled.
+Stage A models the chop part (PC24+chop); Stage B adds ino's real PC64+chop (0x0f3f).
 
 ### Stage A: render-CW chop emulation (`Era::renderFpu`)
 
@@ -1025,9 +1028,55 @@ render, so later SetGlobals/Reset (seek/loop) also ran under chop. The port runs
 those at RNE (the scope covers only render/ProcessMIDI). Affects seeks/loops
 only.
 
-**Not yet modelled: PC64 (ino's real 0x0f3f).** It needs a 64-bit mantissa
-(PC64+chop). The PC53-chop and PC64-chop oracles differ by 4.3e-7 (120k samples),
-so double precision is not a substitute.
+**CW restore (Stage B note).** Same as above: PC64 is set only inside the render scope.
+
+### Stage B: PC64+chop (`RENDERFPU_PC64_CHOP`)
+
+The PC53-chop and PC64-chop oracles differ by 4.3e-7 (120k samples), so double
+precision is not a substitute: register-carried intermediates need a 64-bit
+mantissa. Stage B adds `RENDERFPU_PC64_CHOP` (CW 0x0f3f), baked into
+`eras::werkkzeug1` and therefore selected by `Auto` for ino
+(portrender `+renderfpu=pc64chop` for other eras).
+
+- **Register type `vm::xr`** (`v2math.h`): `long double` on x86 GCC/Clang (the x87
+  itself, so **bit-exact**), `double` elsewhere (MSVC, ARM: **approximately**, ~4e-7
+  from the oracle). Values that stay in an x87 register run as `xr` and are rounded
+  to float only where the asm stores to m32; under chop each `xr` op truncates at 64
+  bits (`RenderFpuScope` also sets the x87 PC to 64 bits).
+- **Runtime branch:** each converted routine has a `*_xr` path chosen per instance
+  from `era.renderFpu` (`xr64()`); the PC24 paths are untouched, so every other era
+  keeps its bits.
+- `fmod` stands in for `fprem` in `fastsinrc_xr` (checked empirically: bit-identical
+  to the asm over the exercised range).
+
+Converted routines, proven by ino's own coverage (`V2_XRCOV` build counters list
+what ran): sine, FM and noise oscillators, pulse OSM (UP, DOWN, UP_DOWN, DOWN_UP)
+with ring, amp/EG2 envelopes, LFO, voice and channel mod matrix, voice mix, VCF
+(LOW/BAND/HIGH/ALL), distortion overdrive/clip, channel compressor (PEAK stereo,
+RMS stereo), boost EQ, reverb, global compressor, global low/high cut.
+
+- **Written but unproven** (ino never reaches them): the tri/saw OSM xr paths,
+  pulse UP_DOWN_UP / DOWN_UP_DOWN, VCF notch, compressor RMS mono, bitcrusher.
+- **Not converted** (never run by ino; still PC24 chop under `PC64_CHOP`): Moog
+  filter modes, aux oscillators, distortion decimator and filter-mode renders (stereo
+  and mono).
+
+**Proof.** Port with `werkkzeug1` + `renderfpu=pc64chop` on ino.v2m vs ino's own
+synth (generic oracle, `ino_party_16x9.exe`) over **405 s**: u32-identical, including
+the NaN positions from 386.74 s, at both host-CW pairings: oracle 0x007f <->
+`HOSTFPU_PC24_NEAREST` and oracle 0x027f <-> `HOSTFPU_PC53_NEAREST`. (`Auto` picks
+PC24_NEAREST: moderate confidence on the host CW, see above; the render is exact at
+both.) `fidelity/sweep.py` carries an optional `ino` entry (runs only if
+`~/downloads/ino-quite/x/ino_party_16x9.exe` exists, else SKIPPED; not part of
+ctest).
+
+**Player NaN policy (user decision).** The synth core stays faithful (NaN is allowed
+internally, as in the original). `Player::render` never hands a non-finite sample
+to the caller: every NaN/Inf output sample is replaced by 0.0f (`src/v2sanitize.h`,
+one pass over the chunk), and `SongEnd::AfterTail`'s quiet detection therefore reads
+it as silence, so a song whose tail goes NaN ends normally. The sweep gates this:
+where the oracle is non-finite the port must be 0.0, everywhere else u32-identical.
+No repo song produces NaN; `test/songend.cpp` unit-tests the sanitizer.
 
 Two default-path fixes found on the way (affect all builds, not just chop):
 

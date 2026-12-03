@@ -4,6 +4,7 @@
 // sequencer fast-forward, no DSP), so every corpus song is covered cheaply.
 
 #include "../src/v2redux.h"
+#include "../src/v2sanitize.h"
 #include <dirent.h>
 #include <math.h>
 #include <stdio.h>
@@ -340,6 +341,25 @@ int main(int argc, char **argv)
           ((double)E - (double)loopF) / SR);
     CHECK(peakOf(o, E - 4410, E) < 0.01f, "playthrough: last 100 ms peak %.5f (hard cut)", peakOf(o, E - 4410, E));
     printf("playthrough fr022_final: tail %.0f ms\n", ((double)E - (double)loopF) * 1000.0 / SR);
+  }
+
+  // Non-finite output policy (src/v2sanitize.h): Player::render replaces NaN/Inf
+  // with 0.0f before the AfterTail quiet detection (no repo song produces NaN, so
+  // the sanitizer is tested directly; render() calls it on every path).
+  {
+    float buf[8] = { 0.5f, NAN, -INFINITY, -0.25f, INFINITY, 1e-30f, -NAN, 0.0f };
+    uint32_t bad = v2redux::detail::sanitizeSamples(buf, 8);
+    CHECK(bad == 4, "sanitize: replaced %u, expected 4", bad);
+    CHECK(buf[0] == 0.5f && buf[3] == -0.25f && buf[5] == 1e-30f, "sanitize: finite samples must be untouched");
+    CHECK(buf[1] == 0.0f && buf[2] == 0.0f && buf[4] == 0.0f && buf[6] == 0.0f, "sanitize: non-finite must become 0");
+    bool allFinite = true;
+    for (float v : buf) allFinite = allFinite && isfinite(v);
+    CHECK(allFinite, "sanitize: output still non-finite");
+    // a NaN-only tail is silence for the quiet check (peak 0 < 0.001)
+    float tail[64]; for (float &v : tail) v = NAN;
+    v2redux::detail::sanitizeSamples(tail, 64);
+    float pk = 0; for (float v : tail) pk = std::max(pk, fabsf(v));
+    CHECK(pk < 0.001f, "sanitize: NaN tail must read as quiet");
   }
 
   printf(g_fail ? "FAIL: %d check(s)\n" : "PASS: songend\n", g_fail);

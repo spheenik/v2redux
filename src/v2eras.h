@@ -596,7 +596,8 @@ static_assert(DELTA_COUNT <= 32, "Era override masks are 32-bit");
 // falls back to default math. Per-channel FX set calls run inside ProcessMIDI
 // (PC24 nearest) and are never affected -- except in the werkkzeug1/ino build,
 // whose ProcessMIDI entry (ino.bin 0x10089b7) sets (CW&0xf0ff)|0x0f3f = PC64+chop;
-// that is not modelled (docs/ACCURACY.md sec.15). Not baked into any eras:: profile.
+// that is modelled by Era::renderFpu = RENDERFPU_PC64_CHOP (docs/ACCURACY.md
+// sec.15). Not baked into any eras:: profile.
 enum HostFpu : uint8_t {
   HOSTFPU_DEFAULT = 0,
   HOSTFPU_PC24_NEAREST,
@@ -622,6 +623,7 @@ enum HostFpu : uint8_t {
 //                          where it is double (MSVC, ARM). Only the routines
 //                          ported to the xr path are exact; the rest still
 //                          run as PC24 chop (see docs/ACCURACY.md section 15).
+//                          Baked into eras::werkkzeug1.
 enum RenderFpu : uint8_t {
   RENDERFPU_PC24_NEAREST = 0,
   RENDERFPU_PC24_CHOP,
@@ -756,10 +758,12 @@ namespace eras {
   // (DiHALT 2010, pouet 55300): kkrieger2004's synth minus the Note mod source
   // (src 12..15 alias AmpEG/EG2/LFO1/LFO2; ino.bin @0x100794d, table @0x1019290).
   // Rewriting ino's src-12 mods to src 8 makes its synth bit-identical to
-  // kkrieger's. KNOWN RESIDUAL: its render/ProcessMIDI entries set the x87 CW
-  // (saved&0xf0ff)|0x0f3f = PC64 + chop (ino.bin 0x10086c3/0x10089b7), which the
-  // port does NOT model (it renders PC24 nearest); see docs/ACCURACY.md sec.15.
-  inline constexpr Era werkkzeug1 = kkrieger2004.with(DELTA_NO_MODSRC_NOTE, Era::Old);
+  // kkrieger's. Its render/ProcessMIDI entries set the x87 CW
+  // (saved&0xf0ff)|0x0f3f = PC64 + chop (ino.bin 0x10086c3/0x10089b7), a property
+  // of the Werkkzeug1 v1200 player build, so the profile carries
+  // RENDERFPU_PC64_CHOP (docs/ACCURACY.md sec.15).
+  inline constexpr Era werkkzeug1 =
+      kkrieger2004.with(DELTA_NO_MODSRC_NOTE, Era::Old).withRenderFpu(RENDERFPU_PC64_CHOP);
 
   // Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff (2005-2008):
   // a format-v6 file rendered by an intermediate v6 hybrid engine (pre-Moog,
@@ -866,6 +870,7 @@ static_assert(eras::kkrieger2004.old(DELTA_CHANMOD_NO_VOICE_SRC), "kkrieger2004 
 static_assert(!eras::kkrieger2004.old(DELTA_NO_MODSRC_NOTE), "kkrieger2004 has the Note mod source");
 static_assert(eras::werkkzeug1.old(DELTA_NO_MODSRC_NOTE), "werkkzeug1 has no Note mod source");
 static_assert(eras::werkkzeug1 != eras::kkrieger2004, "werkkzeug1 differs from kkrieger2004");
+static_assert(eras::werkkzeug1.renderFpu == RENDERFPU_PC64_CHOP, "werkkzeug1 renders PC64+chop");
 static_assert(!eras::werkkzeug3.old(DELTA_NO_MODSRC_NOTE), "werkkzeug3 has the Note mod source");
 static_assert(!eras::release2004.old(DELTA_NO_MODSRC_NOTE), "release2004 has the Note mod source");
 static_assert(eras::werkkzeug3.poolSize() == 32, "werkkzeug3 pool is 32");

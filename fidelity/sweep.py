@@ -25,6 +25,8 @@ SR   = 44100
 
 # style "c1": harness <image> <out.f32> <chunk> <secs>   (carves in-image v2m)
 # style "c2": harness <image> <v2m>    <out.f32> <secs>   (takes a v2m arg)
+# style "generic": oracle/run_generic.py <exe> --v2m <v2m> --out <out.f32> --host-cw <cw> --secs <secs>
+#                  (unpacks the demo itself; `ext` = absolute paths outside the repo)
 SONGS = [
     dict(name="fr08",      img="fr08.bin",      orc="c1_fr08",      style="c1",
          v2m="fr08.v2m",      era="fr08",         corr=0.9999, maxd=0,     note="bit-exact (§11)"),
@@ -38,6 +40,14 @@ SONGS = [
          v2m="candytron.v2m", era="candytron",    corr=0.9999, maxd=0,     note="bit-exact (Ronan x87-exact)"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
          v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=0,      note="kkrieger2004 era; bit-exact (single-rounded fastatan/fastsin)"),
+    # Werkkzeug1 (Quite "ino"): third-party exe + song outside the repo; runs only if present.
+    # Port policy: non-finite oracle samples (ino's own synth goes NaN from 386.74 s)
+    # must be 0.0 in the port (Player sanitizes); every other sample u32-identical.
+    dict(name="ino",       img=os.path.expanduser("~/downloads/ino-quite/x/ino_party_16x9.exe"),
+         orc="oracle/run_generic.py", style="generic", hostcw="0x007f",
+         v2m=os.path.expanduser("~/downloads/ino-quite/x/preston_-_ino.v2m"),
+         era="auto", corr=0.9999, maxd=0, note="bit-exact; werkkzeug1 PC64_CHOP render, NaN tail -> 0",
+         optional=True, ext=True, skipmsg="~/downloads/ino-quite/x/ino_party_16x9.exe not present"),
     dict(name="12dolls",   img="12dolls.bin",   orc="12dolls",      style="c2",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
@@ -45,15 +55,29 @@ SONGS = [
 
 
 def read_mono(path):
-    x = np.fromfile(path, dtype=np.float32)
+    x = np.nan_to_num(np.fromfile(path, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
     return x[:len(x) // 2 * 2].reshape(-1, 2).mean(axis=1)
 
 
 def max_abs_diff(path_a, path_b):
+    """max|d| of the port (b) against the oracle (a). Compared as u32 bit
+    patterns so NaN positions are exact: where the ORACLE is non-finite the
+    port must be 0.0 (Player::render sanitizes), anywhere else the bits must be
+    identical (else the abs difference counts; a non-finite port sample = inf)."""
     a = np.fromfile(path_a, dtype=np.float32)
     b = np.fromfile(path_b, dtype=np.float32)
     n = min(len(a), len(b))
-    return float(np.max(np.abs(a[:n] - b[:n]))) if n else 1.0
+    if not n:
+        return 1.0
+    a, b = a[:n], b[:n]
+    bad = np.isfinite(a)
+    same = (a.view(np.uint32) == b.view(np.uint32)) | (~bad & (b == 0))
+    if same.all():
+        return 0.0
+    with np.errstate(invalid="ignore"):
+        d = np.abs(a[~same].astype(np.float64) - b[~same].astype(np.float64))
+    d[~np.isfinite(d)] = np.inf
+    return float(np.max(d))
 
 
 def corr_relrms(a, b):
@@ -98,9 +122,12 @@ def main():
     skipped = 0
     print("%-10s %-8s %-9s %-9s %-10s %s" % ("song", "verdict", "corr", "rel-rms", "max|d|", "note"))
     for s in SONGS:
-        img = os.path.join(FID, "images", s["img"])
-        orc = os.path.join(FID, "oracles", s["orc"])
-        v2m = os.path.join(ROOT, "corpus", "embedded", s["v2m"])
+        if s.get("ext"):
+            img, orc, v2m = s["img"], os.path.join(ROOT, s["orc"]), s["v2m"]
+        else:
+            img = os.path.join(FID, "images", s["img"])
+            orc = os.path.join(FID, "oracles", s["orc"])
+            v2m = os.path.join(ROOT, "corpus", "embedded", s["v2m"])
         for p in (img, orc, v2m):
             if not os.path.exists(p):
                 if s.get("optional"):
@@ -109,7 +136,10 @@ def main():
         else:
             of = os.path.join(SCR, s["name"] + "_oracle.f32")
             pf = os.path.join(SCR, s["name"] + "_port.f32")
-            if s["style"] == "c1":
+            if s["style"] == "generic":
+                ocmd = [sys.executable, orc, img, "--v2m", v2m, "--out", of,
+                        "--host-cw", s["hostcw"], "--secs", secs]
+            elif s["style"] == "c1":
                 ocmd = [orc, img, of, "4096", secs]
             else:
                 ocmd = [orc, img, v2m, of, secs]

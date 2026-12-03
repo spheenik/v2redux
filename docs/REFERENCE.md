@@ -58,7 +58,9 @@ Key contracts:
     (it is not part of `lengthMs()`). Chunk-size invariant and allocation-free
     like the default mode; `play()` resets the tail state.
 - `render()` is **chunk-size invariant** — any partition of N frames yields
-  identical bits — and never allocates.
+  identical bits — and never allocates. Its output is always finite: any NaN/Inf
+  sample the (faithful) synth core produces is replaced by `0.0f`, and
+  `AfterTail`'s quiet detection counts it as silence.
 - `setSeed()` replaces the historical `rdtsc` noise / S&H / distortion seeding;
   `0` is the reference seed (matches the pinned-rdtsc oracle convention).
 - `open(data, len, era)` — the optional third argument is the **engine
@@ -94,7 +96,8 @@ Key contracts:
     `Era::v(5)` reports `"candytron"` and `Era::v(6)` `"release2004"` (fixed
     lookup order, `kkrieger2004`/`werkkzeug1`/`werkkzeug3` first). `hostFpuName(mode)` names
     the host x87 mode with its traced control word; `renderFpuName(mode)` the render-time one
-    (`Era::renderFpu`, `withRenderFpu`).
+    (`Era::renderFpu`, `withRenderFpu`: `PC24_NEAREST` default, `PC24_CHOP` 0x0c3f,
+    `PC64_CHOP` 0x0f3f = `eras::werkkzeug1`; `Auto` keeps a non-default caller value).
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
   - `setChannelScopeCallback(cb, user)` — per-channel stereo scope tap, fired
@@ -175,7 +178,9 @@ build wrote a file, so the caller supplies it via `Era`:
   - `eras::werkkzeug1`: `kkrieger2004` minus the voice **Note** mod source
     (`DELTA_NO_MODSRC_NOTE` Old: mod sources 8..15 alias AmpEG/EG2/LFO1/LFO2 by
     `src & 3`). Werkkzeug1 v1200 player runtime (Quite *ino*, DiHALT 2010). Its
-    render entries run PC64+chop, which is not modelled (ACCURACY.md sec. 15).
+    render entries run PC64+chop, so the profile carries
+    `renderFpu = RENDERFPU_PC64_CHOP` (bit-exact on x86 GCC/Clang via `long double`,
+    ~4e-7 elsewhere; ACCURACY.md sec. 15).
   - `eras::werkkzeug3`: format-v6 hybrid (*fr-048*, *fr-052*, *ELEKTROSPACK*,
     *Short Stuff*) with AuxA/B, fastsin/fastatan, and 14 `fcdcoffset` sites,
     but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,

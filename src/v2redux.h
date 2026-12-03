@@ -177,7 +177,11 @@ public:
 
   // Pull-render interleaved stereo float32 at 44100 Hz. Renders silence when
   // nothing is open/playing. Never allocates. Chunk-size invariant: any
-  // partition of N frames produces identical bits.
+  // partition of N frames produces identical bits. The output is always finite:
+  // the synth core is faithful to the original engines (one of which, Werkkzeug1's
+  // PC64 render mode, can produce NaN in a near-silent tail), but render() replaces
+  // any non-finite (NaN/Inf) output sample with 0.0f before the caller sees it, and
+  // SongEnd::AfterTail's quiet detection counts such samples as silence.
   void render(float *stereoInterleaved, uint32_t frames);
 
   // Replaces the historical rdtsc noise/S&H/dist seeding. Default 0 -- the
