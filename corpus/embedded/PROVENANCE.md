@@ -25,10 +25,16 @@ version ([glossary](../../docs/ACCURACY.md#glossary)).
 | `fr029.v2m` | v5 | fr-029 | `fr029.zip` `4d6584d61ebb…` | `eb33d567ab798534…` |  |
 | `kkrieger.v2m` | v5 | .kkrieger (beta) | `kkrieger-beta.zip` `0de0b9abafd7…` | `a497ccb3c4626d5b…` |  |
 | `12dolls.v2m` | v5 | 12 dolls for a december moon (Breakpoint 2005) | `dlz-dlls.zip` `6da61485f596…` | `792a4e7549dc6f0f…` | Dalezy / Scoopex & Triad (UPX exec-music, Win32 default CW `0x027f`) |
+| `pzero_fr044.v2m` | v5 | fr-044 patient zero (Simulaatio 2005, music Melwyn + LB) | `fr-044_patient_zero.zip` `96f23211cd19…` | `dbf9f5bc39b85fc2…` | kkrunchy_k7, image base 0x7d0000; `era unpack` + `era carve --extract 0`; `kkrieger2004` + PC24 nearest |
 
 `../pzero_new.v2m` and `../v2_zeitmaschine_new.v2m` are format v6 songs, the
 version the public `synth.asm` implements (`release2004` era). They are not
-part of this table and their source is not recorded here.
+part of this table. `pzero_new.v2m` is a v6 conversion of fr-044's song (the
+`pzero_fr044.v2m` above is the original); it is checked against the public
+`synth.asm` only. `v2_zeitmaschine_new.v2m` has an unknown origin (it is in
+the fr_public initial commit, a Leonard Ritter test module) and is also checked
+against `synth.asm` only.
 
-Not carvable: fr-011, fr-020 and fr-036 zeitmaschine, whose packers `era unpack`
-does not handle. Format v2 has no known song.
+Not carvable: fr-011 and fr-020, whose packers `era unpack` does not handle.
+fr-036 zeitmaschine unpacks fine but contains no V2M (its soundtrack is Ogg
+Vorbis). Format v2 has no known song.

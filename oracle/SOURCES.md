@@ -19,6 +19,7 @@ Origin paths are relative to `ftp://ftp.scene.org/pub/`.
 | `kkrieger-beta.zip` | 102042 | `0de0b9abafd78cf7f57fb264c7136ace52b2653f5c675574d0f10eda0a654c9f` | `pno0001.exe` | `parties/2004/breakpoint04/96kgame/` | `kkrieger.bin` | `6048eecafd410c70a67136ad66dc4cbf` |
 | `dlz-dlls.zip` | 17166 | `6da61485f5969317f58dd2bb160949ab79d3d0f2f8685d27e37a9f7b42292978` | `dalezy_-_12_dolls_for_a_december_moon.exe` | `parties/2005/breakpoint05/executable_music/newstyle/` | `12dolls.bin` | `a61f189df9f70db64147f81ba305b346` |
 | `fr-028.zip` (optional, brullwurfel oracle only) | 65353 | `2dfa53e5c4704cff4d38fcaf43be895605b126e77e9ec22376bc869ddb977f09` | `Brullwurfel.exe` | `demos/groups/farbrausch/` | `brullwurfel.bin` | `a2952d63fc7ed7822ee0ac3bb96f73fa` |
+| `fr-044_patient_zero.zip` (optional, fr044 sweep entry) | 65480 | `96f23211cd199c43b2ca4fe09fb6f429c7bff55fd404b9586a68b8437ddb0748` | `fr-044_patient_zero.exe` (md5 `c924b0767a7a32a6347de4cd0776af20`) | `parties/2005/simulaatio05/in64/` | `fr044.bin` | `16b36aa764852d946b48487fb7dfaa02` |
 | `quite_ino_afterparty.zip` (optional, ino sweep entry) | 886096 | `93efd03ba4b10851bdbf798bc5661541a0d79f925740725a1275bd09124c8370` | `ino_party_16x9.exe` (md5 `f9c4daa6a955f37c15c2d55e91ee5b86`), song `preston_-_ino.v2m` (sha256 `7279feddd14598c3a75212873760d3fa193ed88e9d614ad625eb3de735cabf64`, md5 `f6d6021a4846aef93442c4c087ce7f75` = modland `ino.v2m`; checked by images.sh) | `https://ftp.untergrund.net/users/ized/prods/quite_ino_afterparty.zip` (untergrund.net, not scene.org) | `ino.bin` (+ `ino.v2m`) | `d3112c881df89ad483be58d63df65785` |
 
 Productions: fr08 = fr-08 ".the .product" (2000-12); fr013_unoff = fr-013
@@ -28,6 +29,7 @@ kkrieger-beta = kkrieger beta (2004-04, kkrunchy_k7, image base 0x7c0000);
 12dolls = "12 dolls for a december moon" by Dalezy / Scoopex & Triad (2005-03,
 Breakpoint 2005 Executable Music Newschool 2nd, UPX);
 fr-028 = brullwurfel musicdisk (2002-09);
+fr-044 = patient zero (2005-06, Simulaatio 2005 in64, music Melwyn + LB; kkrunchy_k7, image base 0x7d0000);
 ino = Quite "ino" (2010-07, Werkkzeug1, packed PE; the `era unpack` stub run ends on an
 unmapped fetch but the image is valid).
 

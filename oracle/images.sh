@@ -9,7 +9,8 @@
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
 # code and are never committed. Every produced image is md5-checked against the
 # value the oracles were validated with; a mismatch aborts. brullwurfel
-# (fr-028.zip), 12dolls (dlz-dlls.zip) and ino (quite_ino_afterparty.zip) are
+# (fr-028.zip), 12dolls (dlz-dlls.zip), ino (quite_ino_afterparty.zip) and fr-044
+# (fr-044_patient_zero.zip) are
 # produced last and are optional (as are fr-022 final, fr-027, fr-022 party and farbomat).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -86,6 +87,28 @@ if [ -f "$ZIPDIR/quite_ino_afterparty.zip" ]; then
     echo "ok  ino.v2m  $got"
 else
     echo "images.sh: WARNING: $ZIPDIR/quite_ino_afterparty.zip missing, skipping ino.bin (optional; see oracle/SOURCES.md)" >&2
+fi
+
+# optional: fr-044 patient zero (fr-044_patient_zero.zip; kkrunchy_k7 but the generic
+# `era unpack` stub run yields the coherent image, base 0x7d0000). The carved song must
+# be the corpus file corpus/embedded/pzero_fr044.v2m.
+if [ -f "$ZIPDIR/fr-044_patient_zero.zip" ]; then
+    mkdir -p "$TMP/fr044"
+    unzip -oq "$ZIPDIR/fr-044_patient_zero.zip" fr-044_patient_zero.exe -d "$TMP/fr044"
+    got=$(md5sum "$TMP/fr044/fr-044_patient_zero.exe" | cut -d' ' -f1)
+    if [ "$got" != c924b0767a7a32a6347de4cd0776af20 ]; then
+        echo "images.sh: MD5 MISMATCH for fr-044_patient_zero.exe: got $got" >&2; exit 1
+    fi
+    python3 -I "$HERE/depack/era" unpack "$TMP/fr044/fr-044_patient_zero.exe" "$OUT/fr044.bin" || true   # stub-stop exit is normal; md5 below decides
+    check fr044 16b36aa764852d946b48487fb7dfaa02
+    python3 -I "$HERE/depack/era" carve "$OUT/fr044.bin" --extract 0 --out "$TMP/fr044.v2m" >/dev/null
+    got=$(md5sum "$TMP/fr044.v2m" | cut -d' ' -f1)
+    if [ "$got" != 6992bc2266996d7e1ed4d1a4c38ae282 ]; then
+        echo "images.sh: MD5 MISMATCH for carved fr044.v2m: got $got" >&2; exit 1
+    fi
+    echo "ok  fr044.v2m (carved)  $got"
+else
+    echo "images.sh: WARNING: $ZIPDIR/fr-044_patient_zero.zip missing, skipping fr044.bin (optional; see oracle/SOURCES.md)" >&2
 fi
 
 # optional: the early-v5 old-core demos fr-022 final (fr-022_final.zip) and

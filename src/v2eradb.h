@@ -39,14 +39,14 @@ inline constexpr Era kWerkkzeug3NoRonan =
 
 inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
 
-// Verified sha256_nospeech exception table (31 entries):
+// Verified sha256_nospeech exception table (32 entries):
 //   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
 //        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
 //   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
 //        ch15 Ronan routing off; b1 adds the disk's own ch15 speech routine)
-//   - 10 traced corpus demo songs carrying their host x87 mode: fr-022 final
+//   - 11 traced corpus demo songs carrying their host x87 mode: fr-022 final
 //        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
-//        fr019, kkrieger, 12dolls
+//        fr019, kkrieger, 12dolls, fr-044
 //   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 inline constexpr EraException kEraExceptions[] = {
@@ -133,6 +133,13 @@ inline constexpr EraException kEraExceptions[] = {
   { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
     "12 dolls for a december moon" },
+  // fr-044 patient zero (Simulaatio 2005, music Melwyn + LB; kkrunchy_k7): the
+  // kkrieger 2004 engine. No host fldcw in WinMain (the only `push 0x143f; fldcw`
+  // @0x80ff66 sits in a 3D routine that saves and restores the CW) and D3D9
+  // CreateDevice without FPU_PRESERVE leaves 0x007f (PC24 nearest). Bit-exact vs
+  // its own engine incl. the NaN tail (ch11 channel comp, from 228.3 s).
+  { "8486df7dd11aeb7fb449203b423e8599239e16db09cdaa93add482a1b4ea122f",
+    eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-044 patient zero" },
 
   // --- Werkkzeug1 v1200 player (no voice Note mod source) ------------------
   // Quite - ino (DiHALT 2010, pouet 55300): D3D9 CreateDevice without

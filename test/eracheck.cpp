@@ -45,8 +45,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 11) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m> <fr024.v2m> <fr029.v2m>\n", argv[0]);
+  if (argc != 12) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m> <fr024.v2m> <fr029.v2m> <fr044.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -537,6 +537,15 @@ int main(int argc, char **argv)
     CHECK(p24.era() == eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr024 not candytron + PC53_CHOP");
     CHECK(p29.era() == eras::candytron.withHostFpu(HOSTFPU_PC53_CHOP), "fr029 not candytron + PC53_CHOP");
     free(a24); free(a29);
+
+    // fr-044 patient zero: kkrieger2004 engine, host CW 0x007f (PC24 nearest).
+    size_t cLen = 0;
+    unsigned char *a44 = loadFile(argv[11], cLen);
+    if (!a44) return 2;
+    Player p44;
+    CHECK(p44.open(a44, cLen, Era::Auto()) == Result::OK, "fr044 Auto open failed");
+    CHECK(p44.era() == eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_NEAREST), "fr044 not kkrieger2004 + PC24_NEAREST");
+    free(a44);
   }
 #endif
 

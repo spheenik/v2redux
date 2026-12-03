@@ -111,6 +111,15 @@ SONGS = [
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
+    # fr-044 patient zero (Simulaatio 2005; kkrunchy_k7, base 0x7d0000): kkrieger2004
+    # engine under the D3D9 default CW 0x007f (no host fldcw). The song's master output
+    # goes NaN at 228.3 s (ch11 channel comp RMS<0 -> fsqrt NaN, level check @0x804af2),
+    # like ino: same NaN policy (oracle non-finite -> port exactly +0.0, rest u32-identical).
+    # minsecs covers the whole 300 s song. Image from fr-044_patient_zero.zip via oracle/images.sh.
+    dict(name="fr044",     img="fr044.bin",     hostcw="0x007f",
+         v2m="pzero_fr044.v2m", era="kkrieger2004+hostfpu=nearest", corr=0.9999, maxd=0, minsecs=300,
+         note="bit-exact; kkrieger2004 + PC24_NEAREST (0x007f), NaN tail -> 0",
+         optional=True, skipmsg="fidelity/images/fr044.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
 ]
 
 

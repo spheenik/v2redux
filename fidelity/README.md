@@ -39,7 +39,7 @@ raw float32 bits.
   [ACCURACY.md](../docs/ACCURACY.md#fr019-denormal-tail)).
 - **Length**: the port must cover the whole oracle render. `minsecs` raises the
   render length for a song regardless of `--secs`; ino uses 405 s because its
-  original synth goes NaN at 386.74 s.
+  original synth goes NaN at 386.74 s (fr-044: 228.3 s, 300 s).
 
 ## Songs
 
@@ -51,10 +51,11 @@ CW is passed explicitly per song in `SONGS`.
 | --- | --- | --- |
 | fr08, flybye, fr014, fr019 | v0, v1, v3, v4 | named profile |
 | candytron, kkrieger, 12dolls | v5 | named profile |
+| fr-044 | v5 | `kkrieger2004+hostfpu=nearest` |
 | ino, fr-022 final, fr-027 | v5 | `Auto()` (hash DB) |
 | fr-022 party, farbomat | v3 | `Auto()`: `fr014` + traced host CW |
 
-ino (Quite, Werkkzeug1), 12dolls, fr-022 (final and party), fr-027 and farbomat are optional and skipped when their images
+ino (Quite, Werkkzeug1), 12dolls, fr-044, fr-022 (final and party), fr-027 and farbomat are optional and skipped when their images
 are missing. Expected results and the host mode of each song are in the
 [status table](../docs/ACCURACY.md#status); the oracles' control words are in
 [oracle/README.md](../oracle/README.md#host-x87-control-word).
