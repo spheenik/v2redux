@@ -165,7 +165,7 @@ authoritative contract.
 
 ## Verifying the output
 
-`ctest` runs unit tests and `corpus_hashes`, which renders the 16 songs in
+`ctest` runs unit tests and `corpus_hashes`, which renders the 18 songs in
 `corpus/` and compares SHA-256 hashes with `test/baselines.sha256`. That checks
 determinism only: the player reproduces its own earlier output.
 

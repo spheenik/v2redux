@@ -4579,8 +4579,9 @@ struct V2Chan
   }
 
 private:
-  // skipZero: the asm skips the aux sends on a zero gain word (`mov eax,[ebp+4]; or eax,eax; je`,
-  // fr-044 @0x804faa/0x804fca) but the main-mix add (@0x804fec: fld src; fmul gain; fadd dest;
+  // skipZero: the engines skip the mono aux1/aux2 loops (accumulateMonoMix) on a zero gain word
+  // (`mov eax,[ebp+4]; or eax,eax; je`, fr-044 loops 0x804faa/0x804fca, branches 0x804fa0/0x804fc6;
+  // the AuxA/AuxB skips of the stereo accumulate exist only in the public synth.asm) but the main-mix add (@0x804fec: fld src; fmul gain; fadd dest;
   // fstp dest) is unconditional, so a NaN/Inf channel still reaches the mix as NaN*0 = NaN.
   void accumulate(StereoSample *dest, const StereoSample *src, sInt nsamples, sF32 gain, bool skipZero = true)
   {

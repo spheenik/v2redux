@@ -134,9 +134,9 @@ inline constexpr EraException kEraExceptions[] = {
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
     "12 dolls for a december moon" },
   // fr-044 patient zero (Simulaatio 2005, music Melwyn + LB; kkrunchy_k7): the
-  // kkrieger 2004 engine. No host fldcw in WinMain (the only `push 0x143f; fldcw`
-  // @0x80ff66 sits in a 3D routine that saves and restores the CW) and D3D9
-  // CreateDevice without FPU_PRESERVE leaves 0x007f (PC24 nearest). Bit-exact vs
+  // kkrieger 2004 engine. The host sets CW 0x103f (PC24 nearest, same as 0x007f) itself:
+  // `fldcw` @0x817330 (and @0x8165ec) in the player-start handler 0x816fb3, before
+  // Open 0x803565 / Play 0x8034a0 reach synthInit and SetGlobals. Bit-exact vs
   // its own engine incl. the NaN tail (ch11 channel comp, from 228.3 s).
   { "8486df7dd11aeb7fb449203b423e8599239e16db09cdaa93add482a1b4ea122f",
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-044 patient zero" },

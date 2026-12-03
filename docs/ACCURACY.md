@@ -76,7 +76,7 @@ compare against an oracle.
 | candytron (fr-030) | v5 | `candytron` | PC24 round-down | bit-exact incl. Ronan; final and party versions carry the same song | sweep |
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
-| fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (no `fldcw`, D3D9 default) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
+| fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (host `fldcw` 0x103f @0x817330 before Open/Play) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
 | 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024 (breakpoint 2003), fr-029 (dopplerdefekt) | v5 | `candytron` via `Auto()` | PC53 chop (`fldcw` 0x1e3f) | bit-exact, whole song | sweep, optional (needs `fr024.zip`, `fr029.zip`) |
 | brullwurfel (fr-028), songs b0, b2 to b7, b9, b11 | v5 | `brullwurfel` via `Auto()` (ch15 Ronan routing off) | PC53 chop (`fldcw` 0x1e3f at 0x40270b) | bit-exact, whole songs (max abs diff 0; b2 1.2e-41, denormal scale); transition build ([limits](#known-limits)) | sweep (b0), optional (needs `fr-028.zip`) |
@@ -353,8 +353,8 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   peak/mono/on. Such a compressor starts at gain 0.0 and fades in over about
   25 ms.
 - `BUG_V2_COMP_NAN_LEVEL`: see above.
-- Channel main-mix add at gain 0: only the aux sends are skipped on a zero gain word
-  (`mov eax,[ebp+4]; or eax,eax; je`, fr-044 0x804faa/0x804fca); the main-mix add
+- Channel main-mix add at gain 0: only the mono aux1/aux2 loops are skipped on a zero gain word
+  (`mov eax,[ebp+4]; or eax,eax; je`, fr-044 loops 0x804faa/0x804fca, branches 0x804fa0/0x804fc6); the stereo main-mix add
   (`fld src; fmul chgain; fadd dest; fstp dest`, 0x804fec) is unconditional in every
   corpus engine and the public `synth.asm`, so a NaN channel reaches the mix as NaN*0 = NaN.
   The port used to skip it at gain 0 and dropped fr-044's NaN tail (not a compile switch).
