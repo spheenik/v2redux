@@ -165,7 +165,7 @@ if(V2_BUILD_TESTS)
   # full era range only: the corpus spans v0..v6
   if(Python3_Interpreter_FOUND AND V2_RONAN AND
      V2_VER_MIN STREQUAL "" AND V2_VER_MAX STREQUAL "" AND
-     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/oracles/c1_fr08)
+     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/oracles/generic_oracle)
     add_test(NAME fidelity
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/fidelity/sweep.py

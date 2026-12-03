@@ -10,7 +10,7 @@
 # code and are never committed. Every produced image is md5-checked against the
 # value the oracles were validated with; a mismatch aborts. brullwurfel
 # (fr-028.zip), 12dolls (dlz-dlls.zip) and ino (quite_ino_afterparty.zip) are
-# produced last and are optional (as are fr-022 final and fr-027).
+# produced last and are optional (as are fr-022 final, fr-027, fr-022 party and farbomat).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIPDIR=${ZIPDIR:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")}
@@ -99,6 +99,33 @@ for row in \
         unzip -oq "$ZIPDIR/$2" "$3" -d "$TMP/$1"
         python3 -I "$HERE/depack/era" unpack "$TMP/$1/$3" "$OUT/$1.bin" || true   # stub-stop exit is normal; md5 below decides
         check "$1" "$4"
+    else
+        echo "images.sh: WARNING: $ZIPDIR/$2 missing, skipping $1.bin (optional; see oracle/SOURCES.md)" >&2
+    fi
+done
+
+# optional: the v3 party versions fr-022 (fr-022.zip) and fr-minus-03 farbomat
+# (fr-minus-03-party.zip). Besides the image, the carved song must be the
+# corpus file (md5 of corpus/embedded/<name>.v2m).
+for row in \
+    "fr022_party fr-022.zip fr-022.exe e2f1c5e8cd6677ca06dadf8ea0c202d9 c9d89f3d977955a1f36e49048872bae2 98c881e365b5a8ad288105468b30bb27" \
+    "farbomat fr-minus-03-party.zip fr-minus-03-party.exe 725fa004f47a1498475d10f244ef3e29 baaca2350c4edf94f22caac795bc4399 2fc58ca4aab3b7dbe55983a36147b2cd"; do
+    set -- $row
+    if [ -f "$ZIPDIR/$2" ]; then
+        mkdir -p "$TMP/$1"
+        unzip -oq "$ZIPDIR/$2" "$3" -d "$TMP/$1"
+        got=$(md5sum "$TMP/$1/$3" | cut -d' ' -f1)
+        if [ "$got" != "$4" ]; then
+            echo "images.sh: MD5 MISMATCH for $3: got $got, expected $4" >&2; exit 1
+        fi
+        python3 -I "$HERE/depack/era" unpack "$TMP/$1/$3" "$OUT/$1.bin" || true   # stub-stop exit is normal; md5 below decides
+        check "$1" "$5"
+        python3 -I "$HERE/depack/era" carve "$OUT/$1.bin" --extract 0 --out "$TMP/$1.v2m" >/dev/null
+        got=$(md5sum "$TMP/$1.v2m" | cut -d' ' -f1)
+        if [ "$got" != "$6" ]; then
+            echo "images.sh: MD5 MISMATCH for carved $1.v2m: got $got, expected $6" >&2; exit 1
+        fi
+        echo "ok  $1.v2m (carved)  $got"
     else
         echo "images.sh: WARNING: $ZIPDIR/$2 missing, skipping $1.bin (optional; see oracle/SOURCES.md)" >&2
     fi
