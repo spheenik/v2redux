@@ -159,7 +159,8 @@ using namespace v2redux;
 	// any precision, so it reads the same whether or not the quotient was stored.)
 	// Under PC24 the store/register distinction vanishes (R == St); only the
 	// 1/6 constant differs there.
-	static inline double inv6(bool reg) { return reg ? (double)(1.0f/6.0f) : 1.0/6.0; }
+	// literals (0x3e2aaaab as double; 1/6 rounded to nearest): no run-time divide under RZ
+	static inline double inv6(bool reg) { return reg ? 0.1666666716337204 : 0.16666666666666666; }
 
 	struct N24 { static double R(double v) { return (double)(sF32)v; }
 	             static sF32 St(double v) { return (sF32)v; }
@@ -172,7 +173,7 @@ using namespace v2redux;
 			if ((double)f>v) f=nextafterf(f,-INFINITY);
 			return f;
 		}
-		static double Pi() { return (double)St(3.14159265358979323846); }
+		static double Pi() { return 3.141592502593994; /* pi chopped to float, 0x40490fda; literal */ }
 	};
 	struct N53 { static double R(double v) { return v; }
 	             static sF32 St(double v) { return (sF32)v; }

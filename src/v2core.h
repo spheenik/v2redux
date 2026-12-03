@@ -70,6 +70,11 @@ extern "C"
   // before synthSetGlobals; see v2eras.h.
   void __stdcall synthSetHostFpu(void *pthis, int mode);
 
+  // render-time x87 CW mode (v2redux::RenderFpu as int): scopes synthRender and
+  // synthProcessMIDI in round-toward-zero. Same call order as synthSetHostFpu;
+  // reset by synthSetEra/synthSetSourceVersion.
+  void __stdcall synthSetRenderFpu(void *pthis, int mode);
+
   // Ronan build code shape (v2redux::RonanShape as int); same call order as
   // synthSetHostFpu. Reset to the default by synthSetEra/synthSetSourceVersion.
   void __stdcall synthSetRonanShape(void *pthis, int shape);

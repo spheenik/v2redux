@@ -143,6 +143,13 @@ int main(int argc, char **argv)
   CHECK(Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN).withRonanShape(RONAN_SHAPE_12DOLLS)
           != Era::v(5).withHostFpu(HOSTFPU_PC24_DOWN),
         "eras differing only in ronanShape compare equal");
+  CHECK(Era::v(5).withRenderFpu(RENDERFPU_PC24_CHOP) != Era::v(5), "renderFpu CHOP == plain era");
+  CHECK(Era::v(5).withRenderFpu(RENDERFPU_PC24_CHOP).withHostFpu(HOSTFPU_PC24_DOWN).renderFpu
+          == RENDERFPU_PC24_CHOP, "withHostFpu() dropped renderFpu");
+  CHECK(Era::v(5).withRenderFpu(RENDERFPU_PC24_CHOP).withRonanShape(RONAN_SHAPE_12DOLLS).renderFpu
+          == RENDERFPU_PC24_CHOP, "withRonanShape() dropped renderFpu");
+  CHECK(Era::v(5).withRenderFpu(RENDERFPU_PC24_CHOP).with(DELTA_NO_FM_OSC, Era::New).renderFpu
+          == RENDERFPU_PC24_CHOP, "with() dropped renderFpu");
 
   // Auto + host mode == the explicit resolved era + host mode (hostFpu must
   // survive Auto resolution)

@@ -104,6 +104,8 @@ Result Player::open(const void *v2mData, size_t length, const Era &era)
       im->era = im->era.withHostFpu(era.hostFpu);
     if (era.ronanShape != RONAN_SHAPE_DEFAULT)
       im->era = im->era.withRonanShape(era.ronanShape);
+    if (era.renderFpu != RENDERFPU_PC24_NEAREST)
+      im->era = im->era.withRenderFpu(era.renderFpu);
   } else {
     im->era = era;
     im->eraSource = EraSource::Explicit;

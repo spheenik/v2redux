@@ -32,9 +32,31 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <fenv.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#pragma fenv_access(on)   // fesetround is used below (RneScope) and in v2core.cpp
+#define V2_COMPILER_BARRIER() _ReadWriteBarrier()
+#else
+#define V2_COMPILER_BARRIER() asm volatile("" ::: "memory")
+#endif
 
 namespace v2redux {
 namespace vm {
+// --- RZ render mode (Era::renderFpu chop) ----------------------------------
+// g_rz is set by the synth entry points (RenderFpuScope in v2core.cpp) while
+// the SSE rounding mode is round-toward-zero, emulating the x87 under CW
+// 0x0c3f (PC24 + chop). Everything below is a no-op when g_rz is false.
+//  * mulf24/addf24: (float)(double op) -- exact under RZ, since
+//    trunc24(trunc53(x)) == trunc24(x); the Veltkamp/TwoSum forms need RNE.
+//  * the double cores (exp2/log2/sin/cos/atan) are accuracy-engineered for RNE
+//    and run under an RneScope (lrint also follows the mode).
+inline thread_local bool g_rz = false;
+struct RneScope {            // run a double core under round-to-nearest
+  int old; bool on;
+  RneScope() : old(0), on(g_rz) { if (on) { old = fegetround(); fesetround(FE_TONEAREST); V2_COMPILER_BARRIER(); } }
+  ~RneScope() { if (on) { V2_COMPILER_BARRIER(); fesetround(old); } }
+};
 
 // ---------------------------------------------------------------------------
 // generated constants (test/gen_constants.py, decimal 60-digit)
@@ -182,6 +204,7 @@ static const float kFci12 = 0.083333333333f;
 // 2^r for r in (-1, 1): table 2^(k/32) (double-double) * poly(2^t-1), |t|<=1/64
 inline double exp2Core(double r)
 {
+  RneScope rne_;
   int k = (int)lrint(r * 32.0);            // -32..32
   double t = r - (double)k * 0.03125;      // exact (Sterbenz)
   double q = t * (kExp2m1C[0] + t * (kExp2m1C[1] + t * (kExp2m1C[2] +
@@ -196,6 +219,7 @@ inline double exp2Core(double r)
 // log2(x) for finite float x > 0, absolute error ~2^-55
 inline double log2Core(float xf)
 {
+  RneScope rne_;
   int ex;
   double m = frexp((double)xf, &ex);       // m in [0.5, 1)
   m *= 2.0;
@@ -204,8 +228,11 @@ inline double log2Core(float xf)
   double Tj = 1.0 + (double)j * 0.03125;   // exact
   double s = (m - Tj) / (m + Tj);          // |s| <= ~1/128
   double s2 = s * s;
-  double p = kTwoOverLn2 * s * (1.0 + s2 * (1.0 / 3.0 + s2 * (1.0 / 5.0 +
-             s2 * (1.0 / 7.0))));          // 2*atanh(s)/ln2
+  // series terms are literals (1/3, 1/5, 1/7 rounded to nearest): under
+  // -frounding-math a literal division is not folded and would run in whatever
+  // mode the caller has (the RZ render scope).
+  double p = kTwoOverLn2 * s * (1.0 + s2 * (0.3333333333333333 + s2 * (0.2 +
+             s2 * 0.14285714285714285)));  // 2*atanh(s)/ln2
   return (double)ex + (kLog2Tab[j][0] + (p + kLog2Tab[j][1]));
 }
 
@@ -226,6 +253,7 @@ inline double cosPoly(double t)            // |t| <= pi/4
 // |x| ~ 1e6), absolute error ~2^-55
 inline double sinCore(double x)
 {
+  RneScope rne_;
   int n = (int)lrint(x * kTwoOverPi);
   double t = x - (double)n * kPio2A;
   t -= (double)n * kPio2B;
@@ -250,6 +278,7 @@ inline float sinMulf24(float x, float g) { return (float)((double)g * sinCore((d
 // directly (no pi/2 add) so it shares sinCore's determinism / accuracy.
 inline double cosCore(double x)
 {
+  RneScope rne_;
   int n = (int)lrint(x * kTwoOverPi);
   double t = x - (double)n * kPio2A;
   t -= (double)n * kPio2B;
@@ -263,19 +292,21 @@ inline double cosCore(double x)
   }
 }
 
-inline double atan01(double a)             // 0 <= a <= 1
+inline double atan01(double a)             // 0 <= a <= 1 (callers hold the RneScope)
 {
   int j = (int)lrint(a * 8.0);             // 0..8
   double c = (double)j * 0.125;            // exact
   double t = (a - c) / (1.0 + a * c);      // |t| <= 1/16
   double w = t * t;
-  double p = t + t * w * (-1.0 / 3.0 + w * (1.0 / 5.0 + w * (-1.0 / 7.0 +
-             w * (1.0 / 9.0 + w * (-1.0 / 11.0)))));
+  // -1/3, 1/5, -1/7, 1/9, -1/11 as nearest-rounded literals (see log2Core)
+  double p = t + t * w * (-0.3333333333333333 + w * (0.2 + w * (-0.14285714285714285 +
+             w * (0.1111111111111111 + w * (-0.09090909090909091)))));
   return kAtanTab[j][0] + (p + kAtanTab[j][1]);
 }
 
 inline double atanCore(double x)           // any finite x
 {
+  RneScope rne_;                           // covers 1.0/a and the pi/2 recombination too
   double a = fabs(x);
   double r;
   if (a > 1.0)
@@ -413,6 +444,7 @@ inline float roundOnce(double s, double e)
 // round_to_float(a * c) with a single rounding
 inline float mulf24(float a, double c)
 {
+  if (g_rz) return (float)((double)a * c);   // RZ: trunc(trunc53(x)) == trunc24(x)
   // Veltkamp split: c = ch + cl, ch has <=26 bits, cl <=26 bits, so a*ch and
   // a*cl (24-bit a) are each exact in double.
   double t = c * 134217729.0;          // 2^27+1
@@ -427,6 +459,7 @@ inline float mulf24(float a, double c)
 // round_to_float(a + c) with a single rounding
 inline float addf24(float a, double c)
 {
+  if (g_rz) return (float)((double)a + c);
   double ad = (double)a;
   double s = ad + c;                   // TwoSum
   double bb = s - ad;

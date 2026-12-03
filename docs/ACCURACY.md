@@ -998,7 +998,55 @@ Both precision and rounding direction are needed.
 input; the port and the unpatched kkrieger synth do not. Original behaviour, not
 emulated.
 
-Not modelled; decision pending (would need emulating x87 PC64+truncation in render).
+Stage A below models the chop part (PC24+chop); PC64+chop (ino's real 0x0f3f) is
+not yet modelled.
+
+### Stage A: render-CW chop emulation (`Era::renderFpu`)
+
+User decision 2026-12-04: emulate the render-time CW's rounding direction via
+`fesetround(FE_TOWARDZERO)`, scoped to `synthRender` / `synthProcessMIDI` only
+(`RenderFpuScope` in `v2core.cpp`; init/SetGlobals stay under the host CW).
+`Era::renderFpu` = `RENDERFPU_PC24_NEAREST` (default, no behaviour change) or
+`RENDERFPU_PC24_CHOP` (CW 0x0c3f); `withRenderFpu`, `renderFpuName`,
+`synthSetRenderFpu`, portrender `+renderfpu=nearest|pc24chop`. Under the scope
+`vm::g_rz` makes `mulf24`/`addf24` use the plain `(float)(double op)` (exact
+under RZ: trunc24(trunc53(x)) == trunc24(x)), and the double cores
+(exp2/log2/sin/cos/atan) run under round-to-nearest (`RneScope`) since they are
+accuracy-engineered for RNE. Built with `-frounding-math`.
+
+Proof: port with `renderfpu=pc24chop` is bit-exact vs kkrieger's own synth with
+the render CW patched to 0x0c3f, on `ino_src8.v2m` (ino.v2m with the src-12 mods
+rewritten to src 8) over 385 s, including identical NaN positions from 102.68 s,
+and on stripped one-voice songs. `test/mathcheck.cpp` checks the RZ branch of
+`mulf24`/`addf24` against an exact truncated reference.
+
+**Caveat (modelling): CW restore.** The original never restores the CW after
+render, so later SetGlobals/Reset (seek/loop) also ran under chop. The port runs
+those at RNE (the scope covers only render/ProcessMIDI). Affects seeks/loops
+only.
+
+**Not yet modelled: PC64 (ino's real 0x0f3f).** It needs a 64-bit mantissa
+(PC64+chop). The PC53-chop and PC64-chop oracles differ by 4.3e-7 (120k samples),
+so double precision is not a substitute.
+
+Two default-path fixes found on the way (affect all builds, not just chop):
+
+- **Boost sin constant.** x87 `fsincos` at CW 0x007f (PC24 nearest) gives boost
+  sin 0x3caf0f9f; the port's `v2_fsin` gave ...9e (1 ulp). Now set for
+  `HOSTFPU_PC24_NEAREST` at 44100 Hz. Affects 12 of 127 boost amounts; on the 8 s
+  test, amount 22: 6.5e-7 -> 0. Validated by kkrieger/ino only; fr08 has no boost
+  and fr019 (amounts 24/30/39/51/84/96/99) is bit-identical with or without it.
+- **Compressor level compare.** The asm compares the level's bit pattern as an
+  unsigned integer (`cmp eax,3f800000h; jae`), so any NaN takes the compress
+  branch and propagates; the port's float `lvl >= 1.0f` is false for NaN. Fixed
+  for `era.base != 0`; fr08/v0 (signed `js` form) keeps the float compare. Opt out with
+  `-DBUG_V2_COMP_NAN_LEVEL=0` (float compare everywhere; default 1 = asm-faithful).
+
+Build note: with `-frounding-math` the compiler no longer folds literal
+arithmetic, so constants that the asm holds as RNE values (`1.0f/6.0f`, the
+1/3..1/11 series terms, double->float narrowings) are written as literals in
+`v2math.h`/`ronan.cpp`/`v2core.cpp`; otherwise they would be computed at run time
+under RZ and come out 1 ulp low.
 
 **Profile scope.** The Note-less voice mod loop was found by disassembly in fr08,
 flybye, fr014, fr019, candytron, brullwurfel and ino; Note is present in kkrieger,

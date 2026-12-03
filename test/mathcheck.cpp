@@ -13,6 +13,10 @@
 // CPU-vendor-dependent, so the portable sinf24 is a *reference*, not a clone.
 
 #include "../src/v2math.h"
+#include <fenv.h>
+#ifdef _MSC_VER
+#pragma fenv_access(on)
+#endif
 
 #include <stdio.h>
 #include <stdint.h>
@@ -130,7 +134,7 @@ struct Tally {
 #ifdef __SIZEOF_INT128__
 typedef unsigned __int128 u128;
 // round sign*M*2^E (M>0) to float, ties-to-even, incl. denormals/overflow
-static float refRound(bool neg, u128 M, int E)
+static float refRound(bool neg, u128 M, int E, bool trunc = false)
 {
   if (M == 0) return neg ? -0.0f : 0.0f;
   int n = 0; for (u128 t = M; t; t >>= 1) n++;
@@ -140,9 +144,10 @@ static float refRound(bool neg, u128 M, int E)
   if (shift <= 0) r = ldexp((double)(uint64_t)M, E); // exact (M < 2^24)
   else {
     u128 q = M >> shift, rem = M & (((u128)1 << shift) - 1), half = (u128)1 << (shift - 1);
-    if (rem > half || (rem == half && (q & 1))) q++;
+    if (!trunc && (rem > half || (rem == half && (q & 1)))) q++;
     r = ldexp((double)(uint64_t)q, E + shift);  // q <= 2^24: exact
   }
+  if (trunc && r >= 340282366920938463463374607431768211456.0) r = 3.4028234663852886e38; // RZ never overflows to inf
   float f = (float)r;                           // r is a float value or 2^128 -> inf
   return neg ? -f : f;
 }
@@ -152,13 +157,13 @@ static void decomp(double v, bool &neg, uint64_t &m, int &e)
   int ex; double fr = frexp(v, &ex);
   m = (uint64_t)ldexp(fr, 53); e = ex - 53;
 }
-static float refMul(float a, double c)
+static float refMul(float a, double c, bool trunc = false)
 {
   bool na, nc; uint64_t ma, mc; int ea, ec;
   decomp((double)a, na, ma, ea); decomp(c, nc, mc, ec);
-  return refRound(na != nc, (u128)ma * mc, ea + ec);
+  return refRound(na != nc, (u128)ma * mc, ea + ec, trunc);
 }
-static bool refAdd(float a, double c, float &out)
+static bool refAdd(float a, double c, float &out, bool trunc = false)
 {
   bool na, nc; uint64_t ma, mc; int ea, ec;
   decomp((double)a, na, ma, ea); decomp(c, nc, mc, ec);
@@ -170,7 +175,7 @@ static bool refAdd(float a, double c, float &out)
   if (na == nc) { neg = na; M = A + C; }
   else if (A >= C) { neg = na; M = A - C; }
   else { neg = nc; M = C - A; }
-  out = refRound(neg, M, e);
+  out = refRound(neg, M, e, trunc);
   return true;
 }
 static bool sameF(float a, float b) { return f2u(a) == f2u(b) || (a == b); }
@@ -277,7 +282,60 @@ static bool checkRounding()
   if (naiveBadMul == 0 || naiveBadAdd == 0) { printf("FAIL: test never hit naive-wrong cases\n"); return false; }
   return true;
 }
+
+// RZ branch (Era::renderFpu chop): with vm::g_rz set and the rounding mode at
+// round-toward-zero (what RenderFpuScope does), mulf24/addf24 must equal the
+// exact result truncated toward zero to float.
+static bool checkRoundingRZ()
+{
+  long n = 0, bad = 0, skipped = 0;
+  const int oldRound = fegetround();
+  fesetround(FE_TOWARDZERO);
+  vm::g_rz = true;
+  auto rndFloat = [&]() {
+    float f = rndRange(-4.0f, 4.0f);
+    return (rnd32() & 7) == 0 ? f * 1e-3f : f;
+  };
+  auto rndDouble = [&]() {
+    double d = ((double)rnd32() * 4294967296.0 + rnd32()) * (1.0 / 18446744073709551616.0);
+    return (d * 4.0 - 2.0) * ((rnd32() & 3) == 0 ? 1e-4 : 1.0);
+  };
+  auto testMul = [&](float a, double c) {
+    float ref = refMul(a, c, true), got = vm::mulf24(a, c);
+    n++; if (!sameF(ref, got)) { bad++; if (bad < 10) printf("RZ mul mismatch a=%a c=%a ref=%a got=%a\n", a, c, ref, got); }
+  };
+  auto testAdd = [&](float a, double c) {
+    float ref, got = vm::addf24(a, c);
+    if (!refAdd(a, c, ref, true)) { skipped++; return; }
+    n++; if (!sameF(ref, got)) { bad++; if (bad < 10) printf("RZ add mismatch a=%a c=%a ref=%a got=%a\n", a, c, ref, got); }
+  };
+  for (long i = 0; i < 2000000; i++) {
+    float a = rndFloat(); double c = rndDouble();
+    testMul(a, c); testAdd(a, c);
+  }
+  // exactly-representable-in-float results, near-float results, float denormals, overflow
+  for (long i = 0; i < 500000; i++) {
+    float a = rndFloat();
+    if (a == 0.0f) continue;
+    float t = rndFloat();
+    testMul(a, (double)t / (double)a);
+    testMul(a, nextafter((double)t / (double)a, 1e300));
+    testMul(a, nextafter((double)t / (double)a, -1e300));
+    testAdd(a, (double)t - (double)a);
+    testAdd(a, nextafter((double)t - (double)a, 1e300));
+    testAdd(a, nextafter((double)t - (double)a, -1e300));
+    float dn = (float)ldexp((double)(int)(rnd32() % 2048), -149);
+    testAdd(dn, ldexp((double)(int)(rnd32() % 2048) + 0.5, -149));
+    testMul(a, ldexp(rndDouble(), -120));
+  }
+  testMul(0x1.f6478cp+127f, 0x1.1beecbba166d2p+1);
+  vm::g_rz = false;
+  fesetround(oldRound);
+  printf("mulf24/addf24 RZ: %ld cases (%ld skipped), %ld mismatches vs exact-truncated\n", n, skipped, bad);
+  return bad == 0;
+}
 #else
+static bool checkRoundingRZ() { return true; }
 static bool checkRounding()
 {
   printf("mulf24/addf24 exact-rounding check: SKIPPED (no __int128)\n");
@@ -288,6 +346,7 @@ static bool checkRounding()
 int main()
 {
   if (!checkRounding()) { printf("FAIL\n"); return 1; }
+  if (!checkRoundingRZ()) { printf("FAIL\n"); return 1; }
 #if !HAVE_X87
   printf("mathcheck: non-x86 host, x87 reference unavailable -- skipped.\n"
          "(portable functions are fixed C++; verify on an x86 host.)\n");

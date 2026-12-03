@@ -11,7 +11,8 @@
 //   demo image (Era::withHostFpu): candytron/kkrieger2004 = PC24_DOWN,
 //   fr014/flybye = PC53_CHOP, fr08/fr019 = PC24_NEAREST. (Applied HERE, not in
 //   the library's eras:: profiles.) Override with "+hostfpu=default|nearest|
-//   down|chop".
+//   down|chop". "+renderfpu=nearest|pc24chop" selects the render-time
+//   x87 CW (Era::renderFpu).
 //   Optionally suffixed with "+DELTA_NAME=old|new" overrides, e.g.:
 //   v6+DELTA_POLY_32=old+DELTA_NO_MOOG=old+DELTA_NO_VOICE_DCF=old
 #include "v2redux.h"
@@ -102,6 +103,12 @@ static Era pickEra(const char *spec)
       else if (!strcmp(val, "chop"))        era = era.withHostFpu(HOSTFPU_PC53_CHOP);
       else if (!strcmp(val, "pc53nearest")) era = era.withHostFpu(HOSTFPU_PC53_NEAREST);
       else { fprintf(stderr, "portrender: bad hostfpu '%s'\n", val); exit(4); }
+      continue;
+    }
+    if (!strcmp(tok, "renderfpu")) {   // render-time x87 CW (Era::renderFpu)
+      if      (!strcmp(val, "nearest")) era = era.withRenderFpu(RENDERFPU_PC24_NEAREST);
+      else if (!strcmp(val, "pc24chop")) era = era.withRenderFpu(RENDERFPU_PC24_CHOP);
+      else { fprintf(stderr, "portrender: bad renderfpu '%s'\n", val); exit(4); }
       continue;
     }
     if (!strcmp(tok, "ronanshape")) {

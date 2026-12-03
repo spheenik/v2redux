@@ -42,8 +42,10 @@ if(MSVC)
   endif()
   target_compile_definitions(v2_flags INTERFACE _CRT_SECURE_NO_WARNINGS)
 else()
+  # -frounding-math: the RenderFpu chop scope changes the rounding mode at
+  # run time (fesetround); forbid constant-folding/hoisting across it.
   target_compile_options(v2_flags INTERFACE
-    -ffp-contract=off -Wall -Wextra)
+    -ffp-contract=off -frounding-math -Wall -Wextra)
   # 32-bit x86 (GCC/Clang) defaults to x87; pin SSE2 like the 64-bit build.
   if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND
      CMAKE_SYSTEM_PROCESSOR MATCHES "i[0-9]86|x86")

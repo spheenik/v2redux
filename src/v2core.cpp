@@ -6,6 +6,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdlib.h>
+#include <fenv.h>
 #include <stdio.h> // V2_STEAL voice-allocation tap (debug)
 
 // the behavior-delta ledger (V2Delta ids + oldBehavior); see v2eras.h
@@ -27,12 +28,23 @@ using namespace v2redux;
 //                       starts with curgain = 0.0 instead of 1.0 (the
 //                       channel's first note fades in over ~25ms instead of
 //                       starting at full gain).
+//   BUG_V2_COMP_NAN_LEVEL - the compressor level test (`cmp eax,3f800000h; jae`)
+//                       compares the level's bit pattern as an unsigned
+//                       integer, so a NaN level (e.g. sqrtf of a slightly
+//                       negative RMS accumulator under x87 chop) takes the
+//                       compress branch and NaN propagates into the output.
+//                       0 = float compare `lvl >= 1.0f` (false for NaN: no
+//                       propagation). The year-2000 build (fr08, v0) uses a
+//                       signed form and always keeps the float compare.
 #define BUG_V2_FM_RANGE   1
 #ifndef BUG_V2_ATAN_TABLE     // overridable from the build (-DBUG_V2_ATAN_TABLE=0)
 #define BUG_V2_ATAN_TABLE 1
 #endif
 #ifndef BUG_V2_COMP_OLDMODE   // overridable from the build (-DBUG_V2_COMP_OLDMODE=0)
 #define BUG_V2_COMP_OLDMODE 1
+#endif
+#ifndef BUG_V2_COMP_NAN_LEVEL // overridable from the build (-DBUG_V2_COMP_NAN_LEVEL=0)
+#define BUG_V2_COMP_NAN_LEVEL 1
 #endif
 
 // Debugging tools
@@ -113,7 +125,7 @@ static const sF32 fcgain      = 0.6f;
 static const sF32 fcgainh     = 0.6f;
 static const sF32 fcmdlfomul  = 1973915.49f;
 static const sF32 fcrms8192 = 0.0110485434560398050687631931578883f; // asm fci8192 = 1/sqrt(8192), 24-bit
-static const sF32 fcmoogsixth = 1.0f/6.0f; // asm fci6 (24-bit float). As a BARE
+static const sF32 fcmoogsixth = 0.16666667f; // asm fci6 = 1/6 as float (0x3e2aaaab; literal: no run-time divide under RZ). As a BARE
   // literal inside the moog clip expression gcc/x87 promotes it to an ~exact
   // 80-bit fldt (FLT_EVAL_METHOD=2 constant-promotion bug) — 1 ULP off the
   // asm's fmul dword [fci6] for ~25% of inputs. A static const sF32 loads flds.
@@ -770,6 +782,11 @@ struct V2Instance
       SRfcBoostSin = bits2float(hostfpu::kPc24DownBoostSin);
       SRfcBoostCos = bits2float(hostfpu::kPc24DownBoostCos);
     }
+    // x87 fsincos at CW 0x007f (PC24 nearest) yields boost sin 0x3caf0f9f; the
+    // port's v2_fsin gives ...9e (1 ulp). Traced from kkrieger.bin 0x8081e9 and
+    // ino.bin 0x1006b21 run at CW 0x007f.
+    if (SRsamplerate == 44100 && era.hostFpu == HOSTFPU_PC24_NEAREST)
+      SRfcBoostSin = bits2float(0x3caf0f9fu);
   }
 
   void computeSRConsts()
@@ -3126,7 +3143,22 @@ struct V2Comp
         // determine dest gain
         sF32 dgain = 1.0f;
         sF32 lvl = levels[i].ch[ch];
+        // asm (syCompProcChannel, synth.asm:2834): `cmp eax,3f800000h; jae
+        // .docomp` on the level's BIT PATTERN (unsigned), so any NaN (e.g. the
+        // sqrtf of a slightly negative RMS accumulator under x87 chop) takes the
+        // compress branch and propagates. `lvl >= 1.0f` is false for NaN. The
+        // year-2000 build (fr08, v0) uses a signed js form instead; keep the
+        // float compare there.
+        // (No era accessor fits: every version test goes through a V2Delta row,
+        // and this form has none -- it differs only between v0 and the rest, so
+        // the format-version baseline is read directly. base < 0 = auto/modern
+        // = the 2004 form.)
+#if BUG_V2_COMP_NAN_LEVEL
+        sU32 lvlbits; memcpy(&lvlbits, &lvl, 4);
+        if (inst->era.base == 0 ? (lvl >= 1.0f) : (lvlbits >= 0x3f800000u))
+#else
         if (lvl >= 1.0f)
+#endif
           dgain = 1.0f / (1.0f + ratio * (lvl - 1.0f));
 
         // and compress
@@ -4705,13 +4737,43 @@ void __stdcall synthInit(void *pthis, const void *patchmap, int samplerate)
   ((V2Synth *)pthis)->init(patchmap, samplerate);
 }
 
+// Render-time x87 rounding scope (Era::renderFpu). For the chop modes it puts
+// the SSE/x87 rounding mode into round-toward-zero for the duration of the
+// entry point and restores it on every exit; vm::g_rz tells the helpers to use
+// their RZ-exact variants. A no-op for RENDERFPU_PC24_NEAREST. Only render and
+// ProcessMIDI are scoped: init/SetGlobals/SetLyrics run under the host CW
+// (Era::hostFpu) and stay outside, as in the demo.
+struct RenderFpuScope
+{
+  int oldRound; bool oldRz; bool on;
+  explicit RenderFpuScope(const V2Synth *s)
+    : oldRound(0), oldRz(false), on(s->instance.era.renderFpu != RENDERFPU_PC24_NEAREST)
+  {
+    if (!on) return;
+    oldRound = fegetround();
+    oldRz = vm::g_rz;
+    fesetround(FE_TOWARDZERO);
+    vm::g_rz = true;
+    V2_COMPILER_BARRIER();
+  }
+  ~RenderFpuScope()
+  {
+    if (!on) return;
+    V2_COMPILER_BARRIER();
+    vm::g_rz = oldRz;
+    fesetround(oldRound);
+  }
+};
+
 void __stdcall synthRender(void *pthis, void *buf, int smp, void *buf2, int add)
 {
+  RenderFpuScope rz((V2Synth *)pthis);
   ((V2Synth *)pthis)->render((sF32 *)buf, smp, (sF32 *)buf2, add != 0);
 }
 
 void __stdcall synthProcessMIDI(void *pthis, const void *ptr)
 {
+  RenderFpuScope rz((V2Synth *)pthis);
   ((V2Synth *)pthis)->processMIDI((const sU8 *)ptr);
 }
 
@@ -4763,6 +4825,16 @@ void __stdcall synthSetHostFpu(void *pthis, int mode)
   syn->instance.era.hostFpu = (HostFpu)mode;
   syn->instance.applyHostFpuConsts();
   ronanCBSetHostFpu(&syn->ronan, mode); // Ronan's init-time arithmetic (SetSR, d_peq1)
+}
+
+// Render-time x87 CW mode (Era::renderFpu, RenderFpu as int). Call after
+// synthSetEra/SetSourceVersion (which reset it). It only records the mode;
+// synthRender/synthProcessMIDI read it per call (RenderFpuScope). No init
+// constant depends on it (the host-CW constants follow Era::hostFpu).
+void __stdcall synthSetRenderFpu(void *pthis, int mode)
+{
+  V2Synth *syn = (V2Synth *)pthis;
+  syn->instance.era.renderFpu = (RenderFpu)mode;
 }
 
 // Ronan build code shape (Era::ronanShape); call after synthSetEra.

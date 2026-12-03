@@ -573,9 +573,16 @@ static_assert(DELTA_COUNT <= 32, "Era override masks are 32-bit");
 //   HOSTFPU_DEFAULT      -- today's math (== PC24 nearest for everything except
 //                           the six global-reverb gain words, see below)
 //   HOSTFPU_PC24_NEAREST -- CW 0x007f (fr08, fr019). Port default math already
-//                           matches EXCEPT the global reverb e = sqr(64/(rt+1)),
-//                           which is then computed as if DELTA_RVB_E_FULLPREC
-//                           were New (global reverb only).
+//                           matches EXCEPT (a) the global reverb e = sqr(64/
+//                           (rt+1)), which is then computed as if
+//                           DELTA_RVB_E_FULLPREC were New (global reverb only),
+//                           and (b) the boost-EQ sin constant (fsincos at this
+//                           CW gives 0x3caf0f9f; the port's v2_fsin ...9e;
+//                           44100 Hz only). (b) was traced from kkrieger.bin /
+//                           ino.bin run at CW 0x007f; neither fr08 (no boost
+//                           channel: V2Boost::set never called) nor fr019
+//                           (boost 24/30/39/51/84/96/99, bit-identical output
+//                           with or without it) discriminates it.
 //   HOSTFPU_PC24_DOWN    -- CW 0x143f, PC24 round-down (candytron, kkrieger;
 //                           v5 "lin" code variant). Table-driven.
 //   HOSTFPU_PC53_CHOP    -- CW 0x1e3f, PC53 chop (fr014, flybye; v1/v3 no-lin
@@ -598,6 +605,22 @@ enum HostFpu : uint8_t {
   HOSTFPU_PC53_NEAREST,
 };
 
+// Render-time x87 control word (ProcessMIDI + Render). Distinct from HostFpu:
+// that models the host CW the SET-TIME code (init/SetGlobals) inherited; this
+// is the CW the synth entry points themselves leave the x87 in while rendering.
+// Every build but ino/werkkzeug1 runs render at the host's own PC24-nearest-
+// equivalent math the port already reproduces (RENDERFPU_PC24_NEAREST, default,
+// no behaviour change). ino's ProcessMIDI/Render entries (ino.bin 0x10086c3/
+// 0x10089b7) set (CW&0xf0ff)|0x0f3f = PC64+chop and never restore it.
+//   RENDERFPU_PC24_CHOP -- CW 0x0c3f. Reproduced bit-exactly (SSE round-toward-
+//                          zero scope + RZ-aware helpers; see vm::g_rz).
+//   (CW 0x0f3f PC64+chop, ino, is NOT modelled yet: no enumerator until the
+//   x87 register-chain emulation exists, so it cannot be selected by mistake.)
+enum RenderFpu : uint8_t {
+  RENDERFPU_PC24_NEAREST = 0,
+  RENDERFPU_PC24_CHOP,
+};
+
 // Ronan (speech synth) BUILD code shape (NOT a ledger row, NOT the host CW):
 // the operand/precision shape of the x87 code in the demo's own Ronan, which
 // differs between builds and applies at every call site (init, tick, CC4).
@@ -618,6 +641,7 @@ struct Era {
   uint32_t forcedNew;  // bit d => the forced value (1 = NEW/post-flip)
   HostFpu  hostFpu;    // host x87 setup mode (see HostFpu); not a ledger row
   RonanShape ronanShape = RONAN_SHAPE_DEFAULT; // Ronan build code shape; not a ledger row
+  RenderFpu renderFpu = RENDERFPU_PC24_NEAREST; // render-time x87 CW; not a ledger row
 
   static constexpr Era v(int formatVersion) {
     return { formatVersion, 0u, 0u, HOSTFPU_DEFAULT };
@@ -631,17 +655,22 @@ struct Era {
              overridden | (1u << (unsigned)d),
              b == New ? (forcedNew |  (1u << (unsigned)d))
                       : (forcedNew & ~(1u << (unsigned)d)),
-             hostFpu, ronanShape };
+             hostFpu, ronanShape, renderFpu };
   }
 
   // Derive a new era with the host x87 setup mode set. Chainable.
   constexpr Era withHostFpu(HostFpu m) const {
-    return { base, overridden, forcedNew, m, ronanShape };
+    return { base, overridden, forcedNew, m, ronanShape, renderFpu };
   }
 
   // Derive a new era with the Ronan build shape set. Chainable.
   constexpr Era withRonanShape(RonanShape s) const {
-    return { base, overridden, forcedNew, hostFpu, s };
+    return { base, overridden, forcedNew, hostFpu, s, renderFpu };
+  }
+
+  // Derive a new era with the render-time x87 CW mode set. Chainable.
+  constexpr Era withRenderFpu(RenderFpu r) const {
+    return { base, overridden, forcedNew, hostFpu, ronanShape, r };
   }
 
   // Does the OLD (pre-flip) behavior apply for row d? Forced rows answer from
@@ -662,6 +691,7 @@ struct Era {
   constexpr bool operator==(const Era &o) const {
     if (hostFpu != o.hostFpu) return false;
     if (ronanShape != o.ronanShape) return false;
+    if (renderFpu != o.renderFpu) return false;
     if (isAuto() || o.isAuto()) return isAuto() == o.isAuto();
     for (int d = 0; d < DELTA_COUNT; d++)
       if (old((V2Delta)d) != o.old((V2Delta)d)) return false;
@@ -766,6 +796,16 @@ inline const char *hostFpuName(HostFpu m)
   case HOSTFPU_PC24_DOWN:    return "PC24 round-down (CW 0x143f)";
   case HOSTFPU_PC53_CHOP:    return "PC53 chop (CW 0x1e3f)";
   case HOSTFPU_PC53_NEAREST: return "PC53 round-nearest (CW 0x027f)";
+  }
+  return "unknown";
+}
+
+// Name of the render-time x87 CW mode (see RenderFpu).
+inline const char *renderFpuName(RenderFpu r)
+{
+  switch (r) {
+  case RENDERFPU_PC24_NEAREST: return "PC24 round-nearest (port math)";
+  case RENDERFPU_PC24_CHOP:    return "PC24 chop (CW 0x0c3f)";
   }
   return "unknown";
 }

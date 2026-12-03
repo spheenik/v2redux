@@ -93,7 +93,8 @@ Key contracts:
     `fr08/flybye/fr014/fr019/candytron/release2004` are plain `Era::v(0/1/3/4/5/6)`,
     `Era::v(5)` reports `"candytron"` and `Era::v(6)` `"release2004"` (fixed
     lookup order, `kkrieger2004`/`werkkzeug1`/`werkkzeug3` first). `hostFpuName(mode)` names
-    the host x87 mode with its traced control word.
+    the host x87 mode with its traced control word; `renderFpuName(mode)` the render-time one
+    (`Era::renderFpu`, `withRenderFpu`).
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
   - `setChannelScopeCallback(cb, user)` — per-channel stereo scope tap, fired
