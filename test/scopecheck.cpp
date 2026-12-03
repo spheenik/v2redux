@@ -5,6 +5,7 @@
 
 #include "../src/v2redux.h"
 
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -50,14 +51,20 @@ struct ScopeCapture {
   uint64_t callFrames = 0;     // frames delivered since the last resetCall()
   float peak[16] = {};
   uint16_t nonNullMask = 0;
+  uint16_t callMask = 0;       // channels non-null since the last resetCall()
+  uint64_t firstNonNull[16] = {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX,
+                               UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX,
+                               UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX,
+                               UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
   bool record = false;         // append every channel's stream (null -> zeros)
   std::vector<float> stream[16];
-  void resetCall() { callFrames = 0; }
+  void resetCall() { callFrames = 0; callMask = 0; }
 };
 
 static void scopeCb(void *user, const float *const chStereo[16], uint32_t nframes)
 {
   auto *cap = static_cast<ScopeCapture *>(user);
+  uint64_t base = cap->totalFrames;
   cap->totalFrames += nframes;
   cap->callFrames += nframes;
   for (int ch = 0; ch < 16; ch++) {
@@ -69,6 +76,8 @@ static void scopeCb(void *user, const float *const chStereo[16], uint32_t nframe
     }
     if (!chStereo[ch]) continue;
     cap->nonNullMask |= (uint16_t)(1u << ch);
+    cap->callMask |= (uint16_t)(1u << ch);
+    if (cap->firstNonNull[ch] == UINT64_MAX) cap->firstNonNull[ch] = base;
     for (uint32_t i = 0; i < nframes * 2u; i++) {
       float a = fabsf(chStereo[ch][i]);
       if (a > cap->peak[ch]) cap->peak[ch] = a;
@@ -166,15 +175,52 @@ static bool doRun(const std::vector<uint8_t> &data, const char *path, uint32_t f
 }
 
 static std::vector<float> renderMask(const std::vector<uint8_t> &data, const char *path,
-                                     uint32_t mask, uint32_t frames)
+                                     uint32_t mask, uint32_t frames, ScopeCapture *cap = nullptr)
 {
   Player p;
   std::vector<float> mix(frames * 2u, 0.0f);
   if (!openSong(p, data, path)) return {};
+  if (cap) p.setChannelScopeCallback(scopeCb, cap);
   p.setChannelMask(mask);
   p.play(0);
   p.render(mix.data(), frames);
   return mix;
+}
+
+static int firstNonZeroFrame(const float *v, size_t frames, float thr = 0.0f)
+{
+  for (size_t i = 0; i < frames; i++)
+    if (fabsf(v[2 * i]) > thr || fabsf(v[2 * i + 1]) > thr) return (int)i;
+  return -1;
+}
+
+// SongEnd::AfterTail: accounting stays exact; once the tail has ended every
+// later call delivers all-null scope and silent master.
+static void checkAfterTail(const std::vector<uint8_t> &data, const char *path)
+{
+  Player p;
+  if (!openSong(p, data, path)) return;
+  p.setSongEnd(Player::SongEnd::AfterTail, 500);
+  ScopeCapture c;
+  p.setChannelScopeCallback(scopeCb, &c);
+  long long len = p.lengthMs();
+  p.play(len > 200 ? (uint32_t)(len - 200) : 0);
+  std::vector<float> o(512 * 2u);
+  bool ended = false;
+  int afterEnd = 0;
+  for (int i = 0; i < 400; i++) {  // 400 * 512 frames = 4.6 s
+    bool wasPlaying = p.isPlaying();
+    c.resetCall();
+    p.render(o.data(), 512);
+    CHECK(c.callFrames == 512, "%s AfterTail call delivered %llu frames", path,
+          (unsigned long long)c.callFrames);
+    if (!wasPlaying) {  // tail had already ended before this call
+      ended = true; afterEnd++;
+      CHECK(c.callMask == 0, "%s AfterTail: scope non-null (0x%04x) after tail end", path, c.callMask);
+      CHECK(firstNonZeroFrame(o.data(), 512) < 0, "%s AfterTail: master not silent after end", path);
+    }
+  }
+  CHECK(ended && afterEnd > 10, "%s AfterTail never ended within window", path);
 }
 
 static void checkSong(const char *path)
@@ -184,6 +230,7 @@ static void checkSong(const char *path)
   if (data.empty()) return;
 
   constexpr uint32_t kTestFrames = 44100 * 6;
+  bool p_isV0 = false;
 
   // 1. Reference render WITHOUT scope callback
   std::vector<float> refOut(kTestFrames * 2u, 0.0f);
@@ -196,6 +243,8 @@ static void checkSong(const char *path)
     p.play(0);
     p.render(refOut.data(), kTestFrames);
   }
+
+  { Player pv; if (openSong(pv, data, path)) p_isV0 = pv.fileVersion() == 0; }
 
   // 2. (a)+(b): per-call frame accounting, fixed-512 vs random 1..4096 chunking
   Run A, B;
@@ -234,18 +283,69 @@ static void checkSong(const char *path)
   }
 
   // 3. (c) content cross-check via channel mute. Muted channels feed no output
-  // bus (main mix and sends), but their scope still delivers. So muting ch k
-  // changes the mix iff ch k's scope signal is non-zero over the window.
+  // bus (main mix and sends) but their scope still delivers. Muting ch k:
+  //  - scope[k] stays bit-identical (own mute does not touch the tap; other
+  //    channels' scopes may change through aux receive, so only k is checked),
+  //  - non-zero scope[k] => the mix changes,
+  //  - ch k never non-null in the window => the mix is unchanged.
+  // A channel that is non-null but all-zero (chgain 0, send-only) is
+  // unconstrained: its sends can still change the mix.
   {
     constexpr uint32_t kMuteFrames = 44100 * 4;
-    std::vector<float> full = renderMask(data, path, 0xffffffffu, kMuteFrames);
+    ScopeCapture fc; fc.record = true;
+    std::vector<float> full = renderMask(data, path, 0xffffffffu, kMuteFrames, &fc);
     for (int ch = 0; ch < 16 && !full.empty(); ch++) {
-      std::vector<float> m = renderMask(data, path, ~(1u << ch), kMuteFrames);
+      ScopeCapture mc; mc.record = true;
+      std::vector<float> m = renderMask(data, path, ~(1u << ch), kMuteFrames, &mc);
       bool differs = m.size() != full.size() ||
                      memcmp(m.data(), full.data(), full.size() * sizeof(float)) != 0;
-      bool active = nonZero(A.cap.stream[ch], (size_t)kMuteFrames * 2u);
-      CHECK(differs == active, "%s ch%d: mute changes mix=%d but scope non-zero=%d",
-            path, ch, (int)differs, (int)active);
+      bool active = nonZero(fc.stream[ch], (size_t)kMuteFrames * 2u);
+      bool everNonNull = fc.firstNonNull[ch] != UINT64_MAX;
+      CHECK(sameStream(fc.stream[ch], mc.stream[ch]),
+            "%s ch%d scope changed when the channel itself is muted", path, ch);
+      if (active) CHECK(differs, "%s ch%d: non-zero scope but muting does not change mix", path, ch);
+      if (!everNonNull) CHECK(!differs, "%s ch%d: off channel but muting changes mix", path, ch);
+    }
+  }
+
+  // 3b. timing of scope vs master: solo channel k and find the lag (0..4410
+  // frames) that maximizes the correlation of the mono scope signal against the
+  // mono master over a window after the scope onset. The master chain can only
+  // delay (comp lookahead, filters), never advance, so the best lag must be >= 0
+  // and bounded, and on the v0 path (no master lookahead) exactly 0. Onset
+  // threshold crossings are NOT comparable: the master chain changes level.
+  {
+    constexpr uint32_t kSoloFrames = 44100 * 3;
+    int refLag = INT_MIN;
+    constexpr int kWin = 16384, kMaxLag = 4410, kNegLag = 64;
+    for (int ch = 0; ch < 16; ch++) {
+      if (!(A.cap.nonNullMask & (1u << ch))) continue;
+      ScopeCapture sc; sc.record = true;
+      std::vector<float> m = renderMask(data, path, 1u << ch, kSoloFrames, &sc);
+      if (m.empty()) continue;
+      const std::vector<float> &sg = sc.stream[ch];
+      int on = firstNonZeroFrame(sg.data(), kSoloFrames, 1e-3f);
+      if (on < 0 || on + kWin + kMaxLag > (int)kSoloFrames) continue;
+      int best = -kNegLag; double bestv = -1e300;
+      for (int lag = -kNegLag; lag <= kMaxLag; lag++) {
+        double acc = 0, ea = 0;
+        for (int i = on; i < on + kWin; i++) {
+          double a = sg[2 * (size_t)i] + sg[2 * (size_t)i + 1];
+          double b = m[2 * (size_t)(i + lag)] + m[2 * (size_t)(i + lag) + 1];
+          acc += a * b; ea += b * b;
+        }
+        double v = ea > 0 ? acc / sqrt(ea) : 0;   // scope energy is lag-independent
+        if (v > bestv) { bestv = v; best = lag; }
+      }
+      printf("    timing %s ch%d onset@%d best master lag %d\n", path, ch, on, best);
+      CHECK(best >= 0, "%s ch%d master precedes scope (lag %d)", path, ch, best);
+      // v0 has no master lookahead; otherwise the delay is the song's master
+      // compressor lookahead, so it is the same for every channel of the song
+      // (tolerance 32 frames: the correlation peak of a quiet onset wobbles).
+      CHECK(p_isV0 ? best == 0 : best < kMaxLag, "%s ch%d master lag %d", path, ch, best);
+      if (refLag == INT_MIN) refLag = best;
+      CHECK(abs(best - refLag) <= 32, "%s ch%d lag %d differs from other channels' %d",
+            path, ch, best, refLag);
     }
   }
 
@@ -264,10 +364,10 @@ static void checkSong(const char *path)
       CHECK(c.totalFrames == kTail, "%s mid-play attach frames %llu != %u", path,
             (unsigned long long)c.totalFrames, kTail);
       // Attaching mid-play: the remainder of the internal frame that was
-      // already rendered without a tap (< 280 frames) has no scope data and is
+      // already rendered without a tap (< 128 frames; 0 on the v0 sub-frame path) has no scope data and is
       // reported as null; everything after it must equal the reference. The
       // head may therefore only contain zeros (null), never wrong data.
-      constexpr size_t kGap = 280;
+      const size_t kGap = p_isV0 ? 0 : 127;
       for (int ch = 0; ch < 16; ch++) {
         const std::vector<float> &g = c.stream[ch];
         const float *r = A.cap.stream[ch].data() + (size_t)kHead * 2u;
@@ -340,6 +440,9 @@ static void checkSong(const char *path)
               "%s ch%d scope after re-open differs from fresh", path, ch);
     }
   }
+
+  // 6b. AfterTail end-of-song behaviour
+  checkAfterTail(data, path);
 
   // 7. canonicalData() returns a valid canonical v6 buffer matching the header
   {

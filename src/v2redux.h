@@ -221,18 +221,25 @@ public:
   // Attach/detach (cb = nullptr) a display-only per-channel stereo scope tap.
   // Signal: each channel's stereo output after its channel FX (boost, dist,
   // chorus, comp) and channel volume (chgain), BEFORE the reverb/delay sends
-  // and the master chain (DCF, low/high cut, master compressor). It is NOT
-  // affected by channel mute (setChannelMask): muted channels still deliver
-  // their signal, like getChannelLevels(). It is NOT affected by the
-  // SongEnd::AfterTail fade or tail-end zeroing (those act on the master
-  // output only). Channels that are off deliver nullptr.
+  // and the master chain (DCF, low/high cut, master compressor, whose lookahead
+  // delays the master relative to the scope). The channel's own AuxA/B receive
+  // is already mixed in. Muting a channel (setChannelMask) does not change its
+  // own scope (muted channels still deliver, like getChannelLevels()), but a
+  // muted channel's aux sends no longer reach other channels, so those scopes
+  // can change. Not affected by the AfterTail fade (master only).
+  // chStereo[ch] is nullptr when channel ch is off. ALL channels are nullptr
+  // when: nothing is open; the sequencer is not playing (before play()); and,
+  // in SongEnd::AfterTail, in every render() call after the tail has ended.
+  // In the one call during which the tail ends, scope keeps delivering the
+  // real signal up to the end of that chunk (the master is zeroed per frame,
+  // the scope is not), so that call's content depends on the chunk size.
   // Contract: invoked synchronously on the thread calling render(), during
   // render(); the callback must not call any Player mutator (open, play,
   // setSongEnd, setChannelMask, setChannelScopeCallback, ...). Persists across
   // play()/seek and open(). setChannelScopeCallback itself must not race
   // render(): call it from the render thread or while not rendering.
-  // Attaching mid-play: the part of the engine's internal frame (< 280 samples)
-  // that was already rendered without a tap reports nullptr; everything after
+  // Attaching mid-play: the part of the engine's internal frame (< 128 samples
+  // at 44.1 kHz; none on the v0 sub-frame path) that was already rendered without a tap reports nullptr; everything after
   // it is delivered normally.
   void setChannelScopeCallback(ChannelScopeCallback cb, void *user);
 

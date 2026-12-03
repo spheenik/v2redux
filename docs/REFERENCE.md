@@ -101,14 +101,21 @@ Key contracts:
     delivered during one `render()` sum to the frames requested; v0 and v1–v6;
     zero overhead when unset). Signal: each channel after its channel FX
     (boost/dist/chorus/comp) and channel volume, *before* the reverb/delay
-    sends and the master chain (DCF, low/high cut, compressor). Not affected
-    by channel mute (muted channels still deliver, like `getChannelLevels`),
-    nor by the `AfterTail` fade / tail-end zeroing. `chStereo[ch]` is `nullptr`
-    when channel `ch` is off. Contract: runs on the thread calling `render()`;
-    the callback must not call any `Player` mutator (`open`, `play`,
-    `setSongEnd`, `setChannelMask`, `setChannelScopeCallback`, ...); the setter
-    must not race `render()` (call it from the render thread or while idle). Attaching mid-play
-    leaves the first partial internal frame (< 280 samples) null.
+    sends and the master chain (DCF, low/high cut, compressor, whose lookahead
+    delays the master relative to the scope). The channel's own AuxA/B receive
+    is already mixed in. Muting a channel does not change its own scope
+    (muted channels still deliver, like `getChannelLevels`), but its aux sends
+    no longer reach other channels, so their scopes can change. Not affected
+    by the `AfterTail` fade (master only). `chStereo[ch]` is `nullptr` when
+    channel `ch` is off; *all* channels are `nullptr` when nothing is open,
+    before `play()`, and in every `render()` call after the `AfterTail` tail
+    has ended (in the call where it ends, scope still delivers real data to the
+    end of the chunk, so that call is chunk-size dependent). Contract: runs on
+    the thread calling `render()`; the callback must not call any `Player`
+    mutator (`open`, `play`, `setSongEnd`, `setChannelMask`,
+    `setChannelScopeCallback`, ...); the setter must not race `render()` (call
+    it from the render thread or while idle). Attaching mid-play leaves the
+    first partial internal frame (< 128 samples at 44.1 kHz; none for v0) null.
   - `canonicalData(&len)` — read-only pointer to the opened song's canonical
     v6 V2M buffer (upgraded on `open()` from any format v0–v6); valid until
     the next `open()` or destruction, `nullptr` when nothing is open.
