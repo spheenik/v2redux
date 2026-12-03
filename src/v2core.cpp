@@ -91,6 +91,23 @@ static sInt synthGetNumCoverage();
 #define COVER(desc)
 #endif
 
+#ifdef V2_XRCOV
+#include <stdio.h>
+#include <stdlib.h>
+struct XrCovRec { const char *n; unsigned long c; };
+static XrCovRec g_xrcov[256]; static int g_xrcovN = 0;
+static void xrcovDump() { for (int i=0;i<g_xrcovN;i++) fprintf(stderr,"XRCOV %-34s %lu\n", g_xrcov[i].n, g_xrcov[i].c); }
+static inline void xrcovHit(const char *n)
+{
+  static bool reg = false; if (!reg) { reg = true; atexit(xrcovDump); }
+  for (int i=0;i<g_xrcovN;i++) if (g_xrcov[i].n == n) { g_xrcov[i].c++; return; }
+  if (g_xrcovN < 256) { g_xrcov[g_xrcovN].n = n; g_xrcov[g_xrcovN++].c = 1; }
+}
+#define XRCOV(d) xrcovHit(d)
+#else
+#define XRCOV(d) ((void)0)
+#endif
+
 // --------------------------------------------------------------------------
 // Constants.
 // --------------------------------------------------------------------------
@@ -206,6 +223,38 @@ static sF32 fastatan(sF32 x)
   return r * sign;                     // fmulp st1,st0
 }
 
+// asm fastatan @0x808128 at x87 register width (RENDERFPU_PC64_CHOP). The table
+// choice and the sign come from the float32 copy of the argument (fst m32).
+static inline vm::xr fastatan_xr(vm::xr v)
+{
+  typedef vm::xr xr;
+  static const sF64 coeffs[2][6] = {
+    {          1.0, 0.43157974,        1.0, 0.76443945, 0.05831938,   0.0 },
+    { -0.431597974,       -1.0, 0.05831938, 0.76443945,        1.0,
+      1.5707963267948966192313216916398 },
+  };
+  const sF32 vf = (sF32)v; sU32 bits; memcpy(&bits, &vf, 4);
+  const bool neg = (bits >> 31) != 0;
+  const sU32 ex = (bits >> 23) & 0xff;
+#if BUG_V2_ATAN_TABLE
+  const sF64 *c = coeffs[ex == 127];
+#else
+  const sF64 *c = coeffs[ex >= 127];
+#endif
+  const xr x = neg ? -v : v;
+  const xr x2 = x * x;
+  xr A = x2 * (xr)c[1];
+  xr B = x2 * (xr)c[4];
+  A = A + (xr)c[0];
+  B = B + (xr)c[3];
+  xr num = x * A;
+  xr den = x2 * B;
+  den = den + (xr)c[2];
+  xr r = num / den;
+  r = r + (xr)c[5];
+  return neg ? -r : r;
+}
+
 // Fast sine for x in [-pi/2, pi/2]
 // This is a single-precision odd Minimax polynomial, not a Taylor series!
 // Coefficients courtesy of Robin Green.
@@ -263,6 +312,23 @@ static sF32 fastsinrc(sF32 x)
   }
 
   return fastsin(x);
+}
+
+// asm fastsinrc @0x808178 at x87 register width (RENDERFPU_PC64_CHOP): fprem by
+// the float 2pi, reflection about the RC-dependent fldpi, double-coeff poly.
+static inline vm::xr fastsinrc_xr(vm::xr x)
+{
+  typedef vm::xr xr;
+  const xr c7 = -0.00018542, c5 = 0.0083143, c3 = -0.16666;
+  xr r = fmod(x, (xr)fc2pi);
+  xr t;
+  if (r > (xr)fc1p5pi)     t = r - (xr)fc2pi;
+  else if (r > (xr)fcpi_2) t = vm::xrPi() - r;
+  else                     t = r;
+  xr x2 = t * t;
+  xr q = c7 * x2; q = q + c5; q = q * x2; q = q + c3; q = q * x2;
+  q = q + (xr)1; q = q * t;
+  return q;
 }
 
 // Transcendental kernels: project-owned portable implementations (v2math.h)
@@ -942,8 +1008,17 @@ struct V2Osc
     gain = para->gain / 128.0f;
 
     sF32 col = para->color / 128.0f;
+    if (inst->xr64())
+    {
+      // asm syOscSet @0x808335: fistp truncates (chop), fsqrt/fsubr in x87 regs.
+      brpt = 2u * (sU32)vm::xrFistp((xr)col * (xr)2147483648.0);
+      nfres = (sF32)((xr)1 - vm::xrSqrt((xr)col));
+    }
+    else
+    {
     brpt = ftou32(col);
     nfres = 1.0f - sqrtf(col);
+    }
 
     if (inst->old(DELTA_OSC_BOXFILTER))
     {
@@ -1416,6 +1491,7 @@ private:
 
   void renderTriSaw_xr(sF32 *dest, sInt nsamples)
   {
+    XRCOV("osc trisaw xr");
     sInt freq_save = freq;
     if (inst->old(DELTA_OSC_FREQ_CONST)) freq <<= 2;
 
@@ -1426,7 +1502,7 @@ private:
     const xr col = utof23x(brpt);
     const xr c1 = g / col;
     const xr c2 = -(g / ((xr)1 - col));
-    const bool r = ring;
+    const bool r = ring;  if (r) XRCOV("osc ring xr");
 
     sU32 state = osm_init();
     for (sInt i=0; i < nsamples; i++)
@@ -1435,23 +1511,23 @@ private:
       xr y = 0;
       switch (osm_tick(state))
       {
-      case OSMTC_UP:
+      case OSMTC_UP: XRCOV("osm TS UP");
         y = p + p; y = y - f; y = y * c1;
         break;
-      case OSMTC_DOWN:
+      case OSMTC_DOWN: XRCOV("osm TS DOWN");
         y = p + p; y = y - f; y = y * c2;
         break;
-      case OSMTC_UP_DOWN:      // asm 0x808469
+      case OSMTC_UP_DOWN: XRCOV("osm TS UP_DOWN");      // asm 0x808469
         { xr a = p * p; a = a * c2; xr b = p - f; b = b * b; b = b * c1; y = (a - b) * rcpf; }
         break;
-      case OSMTC_DOWN_UP:      // asm 0x808423
+      case OSMTC_DOWN_UP: XRCOV("osm TS DOWN_UP");      // asm 0x808423
         { xr t = p + (xr)1; t = t - f; xr a = t * t; a = a * c2; xr b = p * p; b = b * c1;
           y = -((a - b) + g) * rcpf; }
         break;
-      case OSMTC_UP_DOWN_UP:   // asm 0x80843d
+      case OSMTC_UP_DOWN_UP: XRCOV("osm TS UP_DOWN_UP");   // asm 0x80843d
         { xr a = p + p; xr q = a + omf; q = omf * q; q = q * c1; y = -(q + g) * rcpf; }
         break;
-      case OSMTC_DOWN_UP_DOWN: // asm 0x808453
+      case OSMTC_DOWN_UP_DOWN: XRCOV("osm TS DOWN_UP_DOWN"); // asm 0x808453
         { xr a = p + p; xr q = a + omf; q = omf * q; q = q * c2; y = -(q + g) * rcpf; }
         break;
       default:
@@ -1477,7 +1553,7 @@ private:
     const xr c2col = (col1 + col1) - (xr)2;                      // 2*col
     const xr cc212 = c2col * gdf - g;
     const xr cc121 = ((col1 + col1) - (xr)4) * gdf + g;           // 2*(col-1)*gdf + gain
-    const bool r = ring;
+    const bool r = ring;  if (r) XRCOV("osc ring xr");
 
     sU32 state = osm_init();
     for (sInt i=0; i < nsamples; i++)
@@ -1486,12 +1562,12 @@ private:
       xr o = 0;
       switch (osm_tick(state))
       {
-      case OSMTC_UP:           o = g; break;
-      case OSMTC_DOWN:         o = -g; break;
-      case OSMTC_UP_DOWN:      { xr d = col1 - cntf; d = d + d; d = d * gdf; o = d + g; } break;
-      case OSMTC_DOWN_UP:      { xr p = cntf - (xr)1; p = p + p; p = p * gdf; o = p - g; } break;
-      case OSMTC_UP_DOWN_UP:   o = cc121; break;
-      case OSMTC_DOWN_UP_DOWN: o = cc212; break;
+      case OSMTC_UP: XRCOV("osm PU UP");           o = g; break;
+      case OSMTC_DOWN: XRCOV("osm PU DOWN");         o = -g; break;
+      case OSMTC_UP_DOWN: XRCOV("osm PU UP_DOWN");      { xr d = col1 - cntf; d = d + d; d = d * gdf; o = d + g; } break;
+      case OSMTC_DOWN_UP: XRCOV("osm PU DOWN_UP");      { xr p = cntf - (xr)1; p = p + p; p = p * gdf; o = p - g; } break;
+      case OSMTC_UP_DOWN_UP: XRCOV("osm PU UP_DOWN_UP");   o = cc121; break;
+      case OSMTC_DOWN_UP_DOWN: XRCOV("osm PU DOWN_UP_DOWN"); o = cc212; break;
       default: assert(false); break;
       }
       o = r ? o * (xr)dest[i] : o + (xr)dest[i];
@@ -1506,9 +1582,10 @@ private:
   // t*pi - 1.5pi, the fastsin polynomial (double coeffs), *gain, +/* dest.
   void renderSin_xr(sF32 *dest, sInt nsamples)
   {
+    XRCOV("osc sine xr");
     const xr c7 = -0.00018542, c5 = 0.0083143, c3 = -0.16666; // qword coeffs
     const xr kpi = fcpi, k15pi = fc1p5pi, g = gain;
-    const bool r = ring;
+    const bool r = ring;  if (r) XRCOV("osc ring xr");
     for (sInt i=0; i < nsamples; i++)
     {
       sU32 phase = cnt + 0x40000000;
@@ -1528,6 +1605,31 @@ private:
   void renderNoise(sF32 *dest, sInt nsamples)
   {
     COVER("Osc noise");
+
+    if (inst->xr64())
+    {
+      // asm syOsc noise @0x808626: l, b, h and the output chain stay in x87 regs
+      // (64-bit chop); l/b are stored m32 only at block end.
+      COVER("Osc noise xr"); XRCOV("Osc noise xr");
+      xr l = nf.l, b = nf.b;
+      const xr fr = nffrq, rs = nfres, g = gain;
+      sU32 sd = nseed;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        sd = sd * 0x0bb38435u + 0x3619636bu;
+        const xr n = (xr)bits2float((sd >> 9) | 0x40000000) - (xr)3;
+        l = l + b * fr;
+        const xr h = (n - b * rs) - l;
+        b = b + h * fr;
+        const xr x = (h + l) * rs + b;
+        xr out = x * g;
+        out = ring ? out * (xr)dest[i] : out + (xr)dest[i];
+        dest[i] = (sF32)out;
+      }
+      nf.l = (sF32)l; nf.b = (sF32)b;
+      nseed = sd;
+      return;
+    }
 
     V2LRC flt = nf;
     sU32 seed = nseed;
@@ -1556,6 +1658,22 @@ private:
   void renderFMSin(sF32 *dest, sInt nsamples)
   {
     COVER("Osc FM");
+
+    if (inst->xr64())
+    {
+      // asm syOsc FM @0x8086a2 (kkrieger 2004 float scheme), x87 regs throughout.
+      COVER("Osc FM xr"); XRCOV("Osc FM xr");
+      const xr g = gain;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        xr t = (xr)dest[i] * (xr)fcfmmax + (xr)bits2float((cnt >> 9) | 0x3f800000);
+        cnt += freq;
+        xr out = fastsinrc_xr(t * (xr)fc2pi) * g;
+        if (ring) out = out * (xr)dest[i];
+        dest[i] = (sF32)out;
+      }
+      return;
+    }
 
     // V2's take on FM is a bit unconventional but fairly slick and flexible.
     // The carrier wave is always a sine, but the modulator is whatever happens
@@ -1694,6 +1812,19 @@ struct V2Env
 
   void set(const syVEnv *para)
   {
+    if (inst->xr64() && !inst->old(DELTA_ENV_CURVES))
+    {
+      // asm syEnvSet @0x8086ee: pow2 helpers run in x87 regs (64-bit chop),
+      // each result stored as float.
+      COVER("EG set xr"); XRCOV("EG set xr");
+      atd = (float)vm::xrPow2((xr)para->ar * (xr)fcattackmul + (xr)fcattackadd);
+      dcf = (float)((xr)1 - vm::xrPow2(((xr)1 - (xr)para->dr * (xr)0.0078125 - (xr)1) * (xr)11));
+      ref = (float)((xr)1 - vm::xrPow2(((xr)1 - (xr)para->rr * (xr)0.0078125 - (xr)1) * (xr)11));
+      sul = para->sl;
+      suf = (float)vm::xrPow2(((xr)para->sr - (xr)64) * (xr)fcsusmul);
+      gain = para->vol / 128.0f;
+      return;
+    }
     if (inst->old(DELTA_ENV_CURVES))
     {
       // era <v2 (fr08): attack = 2^(7 - ar*11/128), and decay/release go
@@ -1845,6 +1976,15 @@ struct V2Flt
   void set(const syVFlt *para)
   {
     mode = (sInt)para->mode;
+    if (inst->xr64() && mode < MOOGL)
+    {
+      // asm vcf set @0x808859: cutoff*1/128 -> pow2 helper @0x808266 ((x-1)*10),
+      // *SRfclinfreq, all in x87 regs; res = 1 - reso/128; m32 stores chop.
+      COVER("VCF set xr"); XRCOV("VCF set xr");
+      cfreq = (sF32)(vm::xrPow2((((xr)para->cutoff * (xr)0.0078125f) - (xr)1) * (xr)10) * (xr)inst->SRfclinfreq);
+      res = (sF32)((xr)1 - (xr)para->reso * (xr)0.0078125f);
+      return;
+    }
     sF32 f = calcfreq(para->cutoff / 128.0f) * inst->SRfclinfreq;
     sF32 r = para->reso / 128.0f;
 
@@ -1895,6 +2035,38 @@ struct V2Flt
       if (dest != src)
         for (sInt i=0; i < nsamples; i++)
           dest[i*step] = src[i*step];
+      DEBUG_PLOT_STRIDED(this, dest, step, nsamples);
+      return;
+    }
+
+    if (inst->xr64() && m7 >= LOW && m7 <= ALL)
+    {
+      // asm syFltRender @0x8088a8/0x8088ce: l, b, cfreq, res live in x87 regs for
+      // the whole block (64-bit, chop); no dc bias at v5. Outputs are m32 stores.
+      COVER("VCF render xr"); XRCOV("VCF render xr");
+      xr l = lrc.l, b = lrc.b;
+      const xr f = cfreq, r = res;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        xr in = src[i*step];
+        l = l + b*f;
+        xr h1 = in - b*r - l;
+        b = b + h1*f;
+        l = l + b*f;
+        xr h = in - b*r - l;
+        b = b + h*f;
+        xr o;
+        switch (m7)
+        {
+        case LOW: XRCOV("vcf xr LOW");   o = l; break;
+        case BAND: XRCOV("vcf xr BAND");  o = b; break;
+        case HIGH: XRCOV("vcf xr HIGH");  o = h; break;
+        case NOTCH: XRCOV("vcf xr NOTCH"); o = h + l; break;
+        default:    XRCOV("vcf xr ALL"); o = (h + b) + l; break;
+        }
+        dest[i*step] = (sF32)o;
+      }
+      lrc.l = (sF32)l; lrc.b = (sF32)b;
       DEBUG_PLOT_STRIDED(this, dest, step, nsamples);
       return;
     }
@@ -2070,8 +2242,19 @@ struct V2LFO
     // 256-frame it must be dropped or the LFO runs at half speed (modulating
     // filter cutoff/pitch/amp -> diverges). per-sample rate stays invariant.
     sF32 lfomul = inst->old(DELTA_FRAME256) ? fc32bit : (fc32bit * 0.5f);
+    if (inst->xr64() && !inst->old(DELTA_FRAME256))
+    {
+      // asm syLFOSet @0x80896d: rate chain in x87 regs, fistp truncates (chop).
+      COVER("LFO set xr"); XRCOV("LFO set xr");
+      freq = vm::xrFistp(vm::xrPow2(((xr)para->rate * (xr)0.0078125 - (xr)1) * (xr)10)
+                         * (xr)2147483648.0 * (xr)0.5);
+      cphase = 2u * (sU32)vm::xrFistp((xr)para->phase * (xr)0.0078125 * (xr)2147483648.0);
+    }
+    else
+    {
     freq = v2_fistp(calcfreq(para->rate * 0.0078125f) * lfomul);
     cphase = ftou32(para->phase / 128.0f);
+    }
 
     switch ((sInt)para->pol)
     {
@@ -2107,8 +2290,10 @@ struct V2LFO
 
   void tick()
   {
-    sF32 v;
+    sF32 v = 0.0f;
     sU32 x;
+    bool haveX = false;
+    xr vx = 0;
 
     switch (mode & 7)
     {
@@ -2132,6 +2317,16 @@ struct V2LFO
 
     case SIN:
       COVER("LFO sin");
+      if (inst->xr64() && !inst->old(DELTA_NATIVE_FSIN))
+      {
+        // asm @0x808a69 + fastsinrc @0x808178: all in x87 regs (64-bit chop).
+        COVER("LFO sin xr"); XRCOV("LFO sin xr");
+        xr r = (xr)bits2float((cntr >> 9) | 0x3f800000) - (xr)1;
+        xr q = fastsinrc_xr(r * (xr)fc2pi);
+        vx = q * (xr)0.5 + (xr)0.5;
+        haveX = true;
+        break;
+      }
       v = utof23(cntr);
       // era <v1 (fr08): native fsin (syLFO sine @0x40aa28), not the fastsinrc
       // polynomial (same delta as the osc sine; DELTA.md delta 3).
@@ -2161,7 +2356,10 @@ struct V2LFO
       break;
     }
 
-    out = v * gain + dc;
+    if (inst->xr64() && !inst->old(DELTA_FRAME256))
+      out = (sF32)((haveX ? vx : (xr)v) * (xr)gain + (xr)dc);
+    else
+      out = v * gain + dc;
     cntr += freq;
     if (cntr < (sU32)freq && eg) // in one-shot mode, clamp at wrap-around
       cntr = ~0u;
@@ -2231,6 +2429,39 @@ struct V2Dist
     sF32 x;
 
     mode = (sInt)para->mode;
+    if (xrDist())
+    {
+      // asm syDistSet @0x808af9: every chain in x87 regs (64-bit chop), one
+      // chopped m32 store per parameter; fistp truncates.
+      COVER("DIST set xr"); XRCOV("DIST set xr");
+      gain1 = (sF32)vm::xrPow2(((xr)para->ingain - (xr)32) * (xr)0.0625);
+      switch (mode)
+      {
+      case OVERDRIVE:
+        gain2 = (sF32)((xr)para->param1 * (xr)0.0078125 / vm::xrAtan((xr)gain1));
+        offs = (sF32)(((xr)para->param2 - (xr)64) * (xr)0.0078125 * (xr)2 * (xr)gain1);
+        return;
+      case CLIP:
+        gain2 = (sF32)((xr)para->param1 * (xr)0.0078125);
+        offs = (sF32)(((xr)para->param2 - (xr)64) * (xr)0.0078125 * (xr)2 * (xr)gain1);
+        return;
+      case BITCRUSHER:
+      {
+        xr xx = (xr)para->param1 * (xr)256 + (xr)1;
+        crush2 = vm::xrFistp(xx);
+        crush1 = (sF32)(((xr)32768 / xx) * (xr)gain1);
+        crxor = vm::xrFistp((xr)para->param2) << 9;
+        return;
+      }
+      case DECIMATOR:
+        dfreq = 2u * (sU32)vm::xrFistp(vm::xrPow2(((xr)para->param1 * (xr)0.0078125 - (xr)1) * (xr)10)
+                                       * (xr)2147483648.0);
+        return;
+      default:
+        break;
+      }
+    }
+    else
     gain1 = v2_exp2((para->ingain - 32.0f) / 16.0f);
 
     switch (mode)
@@ -2282,8 +2513,53 @@ struct V2Dist
     }
   }
 
+  // chop-CW x87-register-width paths apply when the era has the 2004 fastatan /
+  // folded crusher gain (everything the kkrieger-class engines run).
+  bool xrDist() const
+  {
+    return inst->xr64() && !inst->old(DELTA_NATIVE_FPATAN) && !inst->old(DELTA_CRUSHER_SPLIT_GAIN1);
+  }
+
   void renderMono(sF32 *dest, const sF32 *src, sInt nsamples)
   {
+    if (xrDist())
+    {
+      switch (mode)
+      {
+      case OVERDRIVE:
+        COVER("DIST overdrive xr"); XRCOV("DIST overdrive xr");
+        for (sInt i=0; i < nsamples; i++)
+          dest[i] = (sF32)(fastatan_xr((xr)src[i] * (xr)gain1 + (xr)offs) * (xr)gain2);
+        DEBUG_PLOT(this, dest, nsamples);
+        return;
+      case CLIP:
+      {
+        COVER("DIST clip xr"); XRCOV("DIST clip xr");
+        for (sInt i=0; i < nsamples; i++)
+        {
+          xr v = (xr)src[i] * (xr)gain1 + (xr)offs;
+          if (v > (xr)1) v = 1;
+          if (v < (xr)-1) v = -1;
+          dest[i] = (sF32)(v * (xr)gain2);
+        }
+        DEBUG_PLOT(this, dest, nsamples);
+        return;
+      }
+      case BITCRUSHER:
+        COVER("DIST bitcrusher xr"); XRCOV("DIST bitcrusher xr");
+        for (sInt i=0; i < nsamples; i++)
+        {
+          sInt t = vm::xrFistp((xr)src[i] * (xr)crush1);
+          t = (sInt)((sU32)t * (sU32)crush2);
+          t = clamp(t, -0x7fff, 0x7fff) ^ crxor;
+          dest[i] = (sF32)((xr)t * (xr)3.0517578125e-05);
+        }
+        DEBUG_PLOT(this, dest, nsamples);
+        return;
+      default:
+        break;
+      }
+    }
     switch (mode)
     {
     case OFF:
@@ -2601,6 +2877,14 @@ struct V2Voice
       COVER("VOICE filter parallel");
       vcf[1].render(voice2, voice, nsamples);
       vcf[0].render(voice, voice, nsamples);
+      if (inst->xr64())
+      {
+        // asm @0x808e98: both products and the sum stay in x87 regs, one m32 store.
+        COVER("VOICE parallel xr"); XRCOV("VOICE parallel xr");
+        for (sInt i=0; i < nsamples; i++)
+          voice[i] = (sF32)((xr)voice2[i]*(xr)f2gain + (xr)voice[i]*(xr)f1gain);
+        break;
+      }
       for (sInt i=0; i < nsamples; i++)
         voice[i] = voice[i]*f1gain + voice2[i]*f2gain;
       break;
@@ -2820,6 +3104,29 @@ struct V2Boost
 
     COVER("BOOST set");
 
+    if (inst->xr64())
+    {
+      // asm syBoostSet @0x8091fc: everything in x87 regs (64-bit chop); only
+      // the five coefficients are chopped to m32.
+      COVER("BOOST set xr"); XRCOV("BOOST set xr");
+      const xr A = vm::xrPow2((xr)para->amount * (xr)0.0078125);
+      const xr Am1 = A - 1, Ap1 = (xr)1 + A;
+      const xr beta = vm::xrSqrt((A * A + 1) - Am1 * Am1);
+      const xr S = inst->SRfcBoostSin, C = inst->SRfcBoostCos;
+      const xr bs = beta * S;
+      const xr cAm1 = Am1 * C;
+      const xr cAp1 = Ap1 * C;
+      const xr ia0 = (xr)1 / ((bs + cAm1) + Ap1);
+      const xr t = Am1 - cAp1;
+      b1 = (sF32)(((t + t) * A) * ia0);
+      a1 = (sF32)(-(cAp1 + Am1 + (cAp1 + Am1)) * ia0);
+      a2 = (sF32)(((cAm1 + Ap1) - bs) * ia0);
+      const xr Aia0 = A * ia0;
+      b0 = (sF32)(((Ap1 - cAm1) + bs) * Aia0);
+      b2 = (sF32)(Aia0 * ((Ap1 - cAm1) - bs));
+      return;
+    }
+
     // A = 10^(dBgain/40), or a rough approximation anyway
     sF32 A = v2_exp2(para->amount / 128.0f);
 
@@ -2867,6 +3174,31 @@ struct V2Boost
     COVER("BOOST render");
 
     const sF32 dco = inst->old(DELTA_NO_DCOFFSET) ? 0.0f : fcdcoffset;
+
+    if (inst->xr64())
+    {
+      // asm syBoostProcChan @0x8092a1: x1/x2/y1/y2 live in x87 regs across the
+      // whole block (stored m32 at block end); y is stored chopped but the
+      // recurrence uses the unrounded value.
+      COVER("BOOST render xr"); XRCOV("BOOST render xr");
+      const xr xb0 = b0, xb1 = b1, xb2 = b2, xa1 = a1, xa2 = a2;
+      for (sInt ch=0; ch < 2; ch++)
+      {
+        xr xm1 = x1[ch], xm2 = x2[ch], ym1 = y1[ch], ym2 = y2[ch];
+        for (sInt i=0; i < nsamples; i++)
+        {
+          const sF32 xf = buf[i].ch[ch] + dco;
+          const xr x = xf;
+          const xr y = x * xb0 + ((xm1 * xb1 - ym1 * xa1) + (xm2 * xb2 - ym2 * xa2));
+          buf[i].ch[ch] = (sF32)y;
+          ym2 = ym1; ym1 = y;
+          xm2 = xm1; xm1 = x;
+        }
+        x1[ch] = (sF32)xm1; x2[ch] = (sF32)xm2;
+        y1[ch] = (sF32)ym1; y2[ch] = (sF32)ym2;
+      }
+      return;
+    }
 
     for (sInt ch=0; ch < 2; ch++)
     {
@@ -2967,6 +3299,11 @@ struct V2ModDel
     dboffs[0] = v2_fistp(para->llength * lenscale);
     dboffs[1] = v2_fistp(para->rlength * lenscale);
 
+    if (inst->xr64() && !global)
+      // asm syModDelSet @0x809338: pow2 chain * 1973915.5 * SRfclinfreq in x87 regs, chop fistp
+      mfreq = vm::xrFistp(vm::xrPow2((((xr)para->mrate * (xr)0.0078125f) - (xr)1) * (xr)10)
+                          * (xr)fcmdlfomul * (xr)inst->SRfclinfreq);
+    else
     mfreq = v2_fistp(calcfreq(para->mrate * 0.0078125f) * fcmdlfomul * inst->SRfclinfreq);
     mmaxoffs = v2_fistp(para->mdepth * 0.0078125f * 1023.0f);
     mphase = 2u * (sU32)v2_fistp((para->mphase - 64.0f) * 0.0078125f * fc32bit);
@@ -2992,6 +3329,21 @@ struct V2ModDel
       return;
 
     COVER("MODDEL aux->main");
+
+    if (inst->xr64())
+    {
+      // asm @0x8094a5: dry = 0, out stays in the x87 stack and is added to the
+      // m32 dest in-register (one rounding).
+      for (sInt i=0; i < nsamples; i++)
+      {
+        xr oL, oR;
+        sF32 in = inst->aux2buf[i];
+        processSampleXr(in, in, (xr)0, oL, oR);
+        dest[i].l = (sF32)(oL + (xr)dest[i].l);
+        dest[i].r = (sF32)(oR + (xr)dest[i].r);
+      }
+      return;
+    }
 
     for (sInt i=0; i < nsamples; i++)
     {
@@ -3019,11 +3371,55 @@ struct V2ModDel
     // gated for the matched A/B. (DELTA.md delta 6, channel level.)
     const sF32 dco = inst->old(DELTA_NO_DCOFFSET) ? 0.0f : fcdcoffset;
     sF32 dry = dryout;
+    if (inst->xr64())
+    {
+      // asm @0x8094e5 (v5: no dc bias); out stays in regs, m32 store.
+      for (sInt i=0; i < nsamples; i++)
+      {
+        xr oL, oR;
+        processSampleXr(chanbuf[i].l, chanbuf[i].r, (xr)dry, oL, oR);
+        chanbuf[i].l = (sF32)oL;
+        chanbuf[i].r = (sF32)oR;
+      }
+      return;
+    }
     for (sInt i=0; i < nsamples; i++)
       processSample(&chanbuf[i], chanbuf[i].l + dco, chanbuf[i].r + dco, dry);
   }
 
 private:
+  // asm syModDelProcessSample @0x8093d4: the interpolated tap, the wet/dry sum and
+  // the feedback sum all stay in x87 regs (64-bit chop); only the delay-line store
+  // is an m32 store. Right channel first (it carries the extra `dec ebx`).
+  inline xr processChanSampleXr(sF32 in, sInt ch, xr dry, xr &out)
+  {
+    sU32 counter = mcnt + (ch ? mphase : 0);
+    counter = (counter < 0x80000000u) ? counter*2 : 0xffffffffu - counter*2;
+    sU64 offs32_32 = (sU64)counter * mmaxoffs;
+    sU32 offs_int = sU32(offs32_32 >> 32) + dboffs[ch];
+    sU32 idx = dbptr - offs_int - (ch ? 1u : 0u);
+    sF32 *delaybuf = db[ch];
+    const xr omx = (xr)1 - (xr)utof23((sU32)(offs32_32 & 0xffffffffu));
+    xr in1 = delaybuf[idx & dbufmask];
+    xr in2 = delaybuf[(idx + 1) & dbufmask];
+    xr delayed = in1 + omx * (in2 - in1);
+    xr xin = in;
+    xr dl_wet = delayed * (xr)wetout;
+    xr in_dry = xin * dry;
+    xr dl_fb = delayed * (xr)fbval;
+    out = dl_wet + in_dry;
+    delaybuf[dbptr] = (sF32)(xin + dl_fb);
+    return out;
+  }
+
+  inline void processSampleXr(sF32 l, sF32 r, xr dry, xr &outL, xr &outR)
+  {
+    processChanSampleXr(r, 1, dry, outR);
+    processChanSampleXr(l, 0, dry, outL);
+    mcnt += mfreq;
+    dbptr = (dbptr + 1) & dbufmask;
+  }
+
   inline sF32 processChanSample(sF32 in, sInt ch, sF32 dry)
   {
     // modulation is a triangle wave
@@ -3189,6 +3585,23 @@ struct V2Comp
       reset();
     }
 
+    if (inst->xr64() && !global)
+    {
+      // asm syCompSet @0x809527 under the render CW: dblen via chop fistp; the
+      // threshold/outgain/attack/release chains stay in x87 regs (m32 stores).
+      COVER("COMP set xr"); XRCOV("COMP set xr");
+      dblen = (sU32)vm::xrFistp((xr)para->lookahead * (xr)inst->SRfcsamplesperms);
+      xr th = vm::xrPow2((((xr)para->threshold * (xr)0.0078125f) - (xr)1) * (xr)10);
+      th = th + th; th = th + th; th = th + th;
+      invol = (sF32)((xr)1 / th);
+      if (para->autogain != 0.0f) th = 1;
+      outvol = (sF32)(th * vm::xrPow2(((xr)para->outgain - (xr)64.0f) * (xr)0.0625f));
+      ratio = para->ratio / 128.0f;
+      attack  = (sF32)vm::xrPow2(((xr)para->attack  * (xr)0.0078125f) * (xr)-12.0f);
+      release = (sF32)vm::xrPow2(((xr)para->release * (xr)0.0078125f) * (xr)-16.0f);
+      return;
+    }
+
     // @@@BUG: original V2 code uses "fcsamplesperms" here which is
     // hard-coded to 44.1kHz
     // asm syCompSet stores dblen via fistp (round-to-nearest); the port truncated.
@@ -3243,6 +3656,11 @@ struct V2Comp
 
     // Step 1: level detect (fills LD buffers)
     StereoSample *levels = inst->levelbuf;
+    if (inst->xr64())
+    {
+      renderXr(buf, nsamples);
+      return;
+    }
     switch (mode & (MODE_BIT_RMS | MODE_BIT_STEREO))
     {
     case MODE_BIT_PEAK | MODE_BIT_MONO:
@@ -3332,6 +3750,110 @@ struct V2Comp
   }
   
 private:
+  // RENDERFPU_PC64_CHOP compressor: asm syCompLD* @0x80960e/0x809664/0x8096ad/
+  // 0x809725 and syCompProcChannel @0x80978b. v5 has no dc bias. Peak detectors
+  // are single-op chains with m32 stores (identical to the float path); the RMS
+  // accumulators and the gain smoother live in x87 registers for the whole block.
+  void renderXr(StereoSample *buf, sInt nsamples)
+  {
+    StereoSample *levels = inst->levelbuf;
+    const xr iv = invol;
+    switch (mode & (MODE_BIT_RMS | MODE_BIT_STEREO))
+    {
+    case MODE_BIT_PEAK | MODE_BIT_MONO: XRCOV("comp xr PEAK | MONO");
+      for (sInt i=0; i < nsamples; i++)
+      {
+        sF32 m = (sF32)(((xr)buf[i].l + (xr)buf[i].r) * (xr)0.5f);
+        peakval[0] = peakxr(peakval[0], m);
+        levels[i].l = levels[i].r = (sF32)((xr)peakval[0] * iv);
+      }
+      break;
+    case MODE_BIT_RMS | MODE_BIT_MONO: XRCOV("comp xr RMS | MONO");
+      {
+        xr acc = rmsval[0];
+        for (sInt i=0; i < nsamples; i++)
+        {
+          acc = acc - (xr)rmsbuf[rmscnt].ch[0];
+          xr in = ((xr)buf[i].l + (xr)buf[i].r) * (xr)0.5f;
+          xr sq = in * in;
+          acc = acc + sq;
+          rmsbuf[rmscnt].ch[0] = (sF32)sq;
+          levels[i].l = levels[i].r = (sF32)(vm::xrSqrt(acc) * (xr)fcrms8192 * iv);
+          rmscnt = (rmscnt + 1) & (RMSLEN - 1);
+        }
+        rmsval[0] = (sF32)acc;
+      }
+      break;
+    case MODE_BIT_PEAK | MODE_BIT_STEREO: XRCOV("comp xr PEAK | STEREO");
+      for (sInt i=0; i < nsamples; i++)
+      {
+        peakval[0] = peakxr(peakval[0], buf[i].l);
+        peakval[1] = peakxr(peakval[1], buf[i].r);
+        levels[i].r = (sF32)((xr)peakval[1] * iv);
+        levels[i].l = (sF32)((xr)peakval[0] * iv);
+      }
+      break;
+    case MODE_BIT_RMS | MODE_BIT_STEREO: XRCOV("comp xr RMS | STEREO");
+      {
+        xr a0 = rmsval[0], a1 = rmsval[1];
+        for (sInt i=0; i < nsamples; i++)
+        {
+          a0 = a0 - (xr)rmsbuf[rmscnt].ch[0];
+          a1 = a1 - (xr)rmsbuf[rmscnt].ch[1];
+          xr s0 = (xr)buf[i].l * (xr)buf[i].l;
+          a0 = a0 + s0;
+          rmsbuf[rmscnt].ch[0] = (sF32)s0;
+          levels[i].l = (sF32)(vm::xrSqrt(a0) * (xr)fcrms8192 * iv);
+          xr s1 = (xr)buf[i].r * (xr)buf[i].r;
+          a1 = a1 + s1;
+          rmsbuf[rmscnt].ch[1] = (sF32)s1;
+          levels[i].r = (sF32)(vm::xrSqrt(a1) * (xr)fcrms8192 * iv);
+          rmscnt = (rmscnt + 1) & (RMSLEN - 1);
+        }
+        rmsval[0] = (sF32)a0; rmsval[1] = (sF32)a1;
+      }
+      break;
+    }
+
+    // Step 2 (asm @0x80978b): gain smoother in a register across the block.
+    for (sInt ch=0; ch < 2; ch++)
+    {
+      xr gain = curgain[ch];
+      sU32 dbind = dbcnt;
+      const xr ov = outvol, rt = ratio;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        const sF32 gainf = (sF32)gain;                       // fst [0x8c4f04]
+        xr v = (xr)dbuf[dbind].ch[ch];
+        dbuf[dbind].ch[ch] = (sF32)((xr)buf[i].ch[ch] * iv);
+        v = v * ov;
+        if (++dbind > dblen) dbind = 0;
+        xr dgain;
+        sF32 lvl = levels[i].ch[ch];
+        sU32 lvlbits; memcpy(&lvlbits, &lvl, 4);
+        if (lvlbits >= 0x3f800000u)
+          dgain = (xr)1 / ((xr)1 + (((xr)lvl - (xr)1) * rt));
+        else
+          dgain = 1;
+        const sF32 dgf = (sF32)dgain;                        // fst [0x8c4f08]
+        sU32 db, gb; memcpy(&db, &dgf, 4); memcpy(&gb, &gainf, 4);
+        const xr coef = (db < gb) ? (xr)attack : (xr)release;
+        gain = gain + coef * (dgain - gain);
+        buf[i].ch[ch] = (sF32)(v * gain);
+      }
+      curgain[ch] = (sF32)gain;
+      if (ch == 1) dbcnt = dbind;
+    }
+  }
+
+  static inline sF32 peakxr(sF32 pk, sF32 in)
+  {
+    sF32 fall = (sF32)((xr)pk * (xr)fccpdfalloff);
+    sU32 ab, fb; sF32 a = fabsf(in);
+    memcpy(&ab, &a, 4); memcpy(&fb, &fall, 4);
+    return (ab > fb) ? a : fall;
+  }
+
   // level detection variants
   inline sF32 doPeak(sF32 in, sInt ch, sF32 dco)
   {
@@ -3519,6 +4041,50 @@ struct V2Reverb
 
     COVER("RVB render");
 
+    if (inst->xr64() && !inst->old(DELTA_NO_RVB_LOWCUT))
+    {
+      // asm syReverbRender @0x80991f (v5: no dc bias). comb lp, cur, dz, the
+      // high-pass state and the output all stay in x87 regs (64-bit chop); only
+      // the delay-line / state stores are m32. The block ends with an fnstsw
+      // underflow check that wipes the reverb state (denormal protection).
+      XRCOV("reverb xr");
+      vm::x87ClearEx();
+      const xr dmp = damp, lc = lowcut, gi = gainin;
+      for (sInt i=0; i < nsamples; i++)
+      {
+        const xr in = (xr)inbuf[i] * gi;
+        for (sInt ch=0; ch < 2; ch++)
+        {
+          xr cur = 0;
+          for (sInt j=0; j < 4; j++)
+          {
+            xr dv = (xr)combd[ch][j].fetch() * (xr)gainc[j];
+            xr nv = (j & 1) ? (dv - in) : (dv + in);
+            xr lp = ((nv - (xr)combl[ch][j]) * dmp) + (xr)combl[ch][j];
+            combl[ch][j] = (sF32)lp;
+            combd[ch][j].feed((sF32)lp);
+            cur = (j == 0) ? lp : (cur + lp);
+          }
+          for (sInt j=0; j < 2; j++)
+          {
+            xr dv = alld[ch][j].fetch();
+            xr dz = cur + dv * (xr)gaina[j];
+            alld[ch][j].feed((sF32)dz);
+            cur = dv - dz * (xr)gaina[j];
+          }
+          xr h = (xr)hpf[ch] + (cur - (xr)hpf[ch]) * lc;
+          hpf[ch] = (sF32)h;
+          dest[i].ch[ch] = (sF32)((cur - h) + (xr)dest[i].ch[ch]);
+        }
+      }
+      if (vm::x87Status() & 0x10)
+      {
+        XRCOV("reverb xr underflow reset");
+        reset();
+      }
+      return;
+    }
+
     for (sInt i=0; i < nsamples; i++)
     {
       sF32 in = inbuf[i] * gainin
@@ -3656,6 +4222,15 @@ struct V2Chan
     // 1 ULP off for some volumes, seeding the aux sends (reverb input).
     a1gain = (para->aux1 / 128.0f) * fcgainh * chgain;
     a2gain = (para->aux2 / 128.0f) * fcgainh * chgain;
+    if (inst->xr64())
+    {
+      // asm syChanSet @0x809bbc: `fst` keeps the UNROUNDED chgain on the stack and
+      // the aux gains multiply by that, not by the m32 copy.
+      const xr cg = ((xr)para->chanvol * (xr)0.0078125f) * (xr)fcgain;
+      chgain = (sF32)cg;
+      a1gain = (sF32)((((xr)para->aux1 * (xr)0.0078125f) * (xr)fcgainh) * cg);
+      a2gain = (sF32)((((xr)para->aux2 * (xr)0.0078125f) * (xr)fcgainh) * cg);
+    }
     fxr = (sInt)para->fxroute;
     dist.set(&para->dist);
     chorus.set(&para->chorus);
@@ -4515,6 +5090,14 @@ private:
       if (mod->dest >= COUNTOF(patch->voice))
         continue;
 
+      if (instance.xr64())
+      {
+        // asm @0x8090be: src*scale + param stay in x87 regs, one chopped m32 store.
+        COVER("MOD voice xr"); XRCOV("MOD voice xr");
+        xr scale = ((xr)mod->val - (xr)64) * (xr)0.0078125 * (xr)2;
+        vparaf[mod->dest] = clamp((sF32)((xr)vparaf[mod->dest] + scale*(xr)getmodsource(voice, chan, mod->source)), 0.0f, 128.0f);
+        continue;
+      }
       sF32 scale = (mod->val - 64.0f) / 64.0f;
       vparaf[mod->dest] = clamp(vparaf[mod->dest] + scale*getmodsource(voice, chan, mod->source), 0.0f, 128.0f);
     }
@@ -4579,6 +5162,13 @@ private:
       if (dest < 0 || dest >= COUNTOF(patch->chan))
         continue;
 
+      if (instance.xr64())
+      {
+        COVER("MOD chan xr"); XRCOV("MOD chan xr");
+        xr scale = ((xr)mod->val - (xr)64) * (xr)0.0078125 * (xr)2;
+        cparaf[dest] = clamp((sF32)((xr)cparaf[dest] + scale*(xr)getmodsource(voice, chan, mod->source)), 0.0f, 128.0f);
+        continue;
+      }
       sF32 scale = (mod->val - 64.0f) / 64.0f;
       cparaf[dest] = clamp(cparaf[dest] + scale*getmodsource(voice, chan, mod->source), 0.0f, 128.0f);
     }

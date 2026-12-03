@@ -67,11 +67,15 @@ typedef long double xr;
 #define V2_XR_EXACT 1
 inline unsigned short x87GetCw() { unsigned short cw; asm volatile("fnstcw %0" : "=m"(cw)); return cw; }
 inline void x87SetCw(unsigned short cw) { asm volatile("fldcw %0" :: "m"(cw)); }
+inline void x87ClearEx() { asm volatile("fnclex"); }
+inline unsigned short x87Status() { unsigned short sw; asm volatile("fnstsw %0" : "=m"(sw)); return sw; }
 #else
 typedef double xr;
 #define V2_XR_EXACT 0
 inline unsigned short x87GetCw() { return 0; }
 inline void x87SetCw(unsigned short) {}
+inline void x87ClearEx() {}
+inline unsigned short x87Status() { return 0; }
 #endif
 struct RneScope {            // run a double core under round-to-nearest
   int old; bool on;
@@ -370,12 +374,46 @@ inline xr xrPow2(xr x)
 #endif
 }
 
+// fldpi at the current RC (chop: the round-down 64-bit pi, ...C234).
+inline xr xrPi()
+{
+#if V2_XR_EXACT
+  xr r; asm volatile("fldpi" : "=t"(r)); return r;
+#else
+  return (xr)3.14159265358979323846264338327950288L;
+#endif
+}
+
+// fld1; fpatan: atan(y) at register width (chop).
+inline xr xrAtan(xr y)
+{
+#if V2_XR_EXACT
+  xr r = y;
+  asm volatile("fld1\n\tfpatan" : "+t"(r) :: "st(1)");
+  return r;
+#else
+  return (xr)atan((double)y);
+#endif
+}
+
 // fistp under RC=chop: truncation; out of range / NaN -> integer indefinite.
 inline int32_t xrFistp(xr v)
 {
   if (!(v > (xr)-2147483649.0 && v < (xr)2147483648.0))
     return (int32_t)0x80000000;
   return (int32_t)v;
+}
+
+// fsqrt at the x87 register width (chop under the render CW).
+inline xr xrSqrt(xr v)
+{
+#if V2_XR_EXACT
+  xr r = v;
+  asm volatile("fsqrt" : "+t"(r));
+  return r;
+#else
+  return (xr)sqrt((double)v);
+#endif
 }
 
 // asm pow (synth.asm:399): base^e via fyl2x (64-bit) feeding the pow2 tail.
