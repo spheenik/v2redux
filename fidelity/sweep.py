@@ -26,7 +26,7 @@ SR   = 44100
 # style "c1": harness <image> <out.f32> <chunk> <secs>   (carves in-image v2m)
 # style "c2": harness <image> <v2m>    <out.f32> <secs>   (takes a v2m arg)
 # style "generic": oracle/run_generic.py <exe> --v2m <v2m> --out <out.f32> --host-cw <cw> --secs <secs>
-#                  (unpacks the demo itself; `ext` = absolute paths outside the repo)
+#                  (the oracle is oracle/run_generic.py; image/song from fidelity/images/)
 SONGS = [
     dict(name="fr08",      img="fr08.bin",      orc="c1_fr08",      style="c1",
          v2m="fr08.v2m",      era="fr08",         corr=0.9999, maxd=0,     note="bit-exact (§11)"),
@@ -40,14 +40,16 @@ SONGS = [
          v2m="candytron.v2m", era="candytron",    corr=0.9999, maxd=0,     note="bit-exact (Ronan x87-exact)"),
     dict(name="kkrieger",  img="kkrieger.bin",  orc="kkrieger",     style="c2",
          v2m="kkrieger.v2m",  era="kkrieger2004", corr=0.9999, maxd=0,      note="kkrieger2004 era; bit-exact (single-rounded fastatan/fastsin)"),
-    # Werkkzeug1 (Quite "ino"): third-party exe + song outside the repo; runs only if present.
+    # Werkkzeug1 (Quite "ino"): image + song come from quite_ino_afterparty.zip via
+    # oracle/images.sh (optional; see oracle/SOURCES.md).
     # Port policy: non-finite oracle samples (ino's own synth goes NaN from 386.74 s)
-    # must be 0.0 in the port (Player sanitizes); every other sample u32-identical.
-    dict(name="ino",       img=os.path.expanduser("~/downloads/ino-quite/x/ino_party_16x9.exe"),
-         orc="oracle/run_generic.py", style="generic", hostcw="0x007f",
-         v2m=os.path.expanduser("~/downloads/ino-quite/x/preston_-_ino.v2m"),
-         era="auto", corr=0.9999, maxd=0, note="bit-exact; werkkzeug1 PC64_CHOP render, NaN tail -> 0",
-         optional=True, ext=True, skipmsg="~/downloads/ino-quite/x/ino_party_16x9.exe not present"),
+    # must be exactly +0.0 in the port (Player sanitizes); every other sample
+    # u32-identical; a non-finite port sample anywhere is a failure. The entry always
+    # renders at least minsecs (NaN tail starts at 386.74 s) regardless of --secs.
+    dict(name="ino",       img="ino.bin",       orc="run_generic.py", style="generic", hostcw="0x007f",
+         v2m="ino.v2m",    v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=405,
+         note="bit-exact; werkkzeug1 PC64_CHOP render, NaN tail -> 0",
+         optional=True, skipmsg="fidelity/images/ino.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   orc="12dolls",      style="c2",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
@@ -70,13 +72,18 @@ def max_abs_diff(path_a, path_b):
     if not n:
         return 1.0
     a, b = a[:n], b[:n]
-    bad = np.isfinite(a)
-    same = (a.view(np.uint32) == b.view(np.uint32)) | (~bad & (b == 0))
-    if same.all():
+    a_bits, b_bits = a.view(np.uint32), b.view(np.uint32)
+    oracle_nonfinite = ~np.isfinite(a)
+    # oracle non-finite: the port must be exactly +0.0 (bits 0); else bit-identical
+    same = np.where(oracle_nonfinite, b_bits == 0, a_bits == b_bits)
+    port_nonfinite = ~np.isfinite(b)
+    if same.all() and not port_nonfinite.any():
         return 0.0
+    if port_nonfinite.any():
+        return float("inf")
     with np.errstate(invalid="ignore"):
         d = np.abs(a[~same].astype(np.float64) - b[~same].astype(np.float64))
-    d[~np.isfinite(d)] = np.inf
+    d[~np.isfinite(d)] = np.inf          # oracle NaN but port != +0.0
     return float(np.max(d))
 
 
@@ -117,17 +124,20 @@ def main():
                  "-DV2_RONAN=ON && cmake --build build --target v2redux" % args.lib)
     render = build_portrender(args.lib)
 
-    secs = "%g" % args.secs
     fails = 0
     skipped = 0
     print("%-10s %-8s %-9s %-9s %-10s %s" % ("song", "verdict", "corr", "rel-rms", "max|d|", "note"))
     for s in SONGS:
-        if s.get("ext"):
-            img, orc, v2m = s["img"], os.path.join(ROOT, s["orc"]), s["v2m"]
+        img = os.path.join(FID, "images", s["img"])
+        if s["style"] == "generic":
+            orc = os.path.join(ROOT, "oracle", s["orc"])
         else:
-            img = os.path.join(FID, "images", s["img"])
             orc = os.path.join(FID, "oracles", s["orc"])
+        if s.get("v2mdir") == "images":
+            v2m = os.path.join(FID, "images", s["v2m"])
+        else:
             v2m = os.path.join(ROOT, "corpus", "embedded", s["v2m"])
+        secs = "%g" % max(args.secs, s.get("minsecs", 0))
         for p in (img, orc, v2m):
             if not os.path.exists(p):
                 if s.get("optional"):

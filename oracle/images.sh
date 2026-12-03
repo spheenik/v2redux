@@ -8,7 +8,8 @@
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
 # code and are never committed. Every produced image is md5-checked against the
 # value the oracles were validated with; a mismatch aborts. brullwurfel
-# (fr-028.zip) and 12dolls (dlz-dlls.zip) are produced last and are optional.
+# (fr-028.zip), 12dolls (dlz-dlls.zip) and ino (quite_ino_afterparty.zip) are
+# produced last and are optional.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIPDIR=${ZIPDIR:-$HOME/downloads}
@@ -64,6 +65,23 @@ else
     echo "images.sh: WARNING: $ZIPDIR/dlz-dlls.zip missing, skipping 12dolls.bin (optional; see oracle/SOURCES.md)" >&2
 fi
 
+# optional: Quite "ino" (Werkkzeug1, PC64_CHOP; quite_ino_afterparty.zip). The
+# sweep wants ino.bin plus the song shipped beside the exe (ino.v2m, a copy of
+# preston_-_ino.v2m; third-party, stays untracked in fidelity/images/).
+if [ -f "$ZIPDIR/quite_ino_afterparty.zip" ]; then
+    mkdir -p "$TMP/ino"
+    unzip -oq "$ZIPDIR/quite_ino_afterparty.zip" ino_party_16x9.exe preston_-_ino.v2m -d "$TMP/ino"
+    got=$(md5sum "$TMP/ino/ino_party_16x9.exe" | cut -d' ' -f1)
+    if [ "$got" != f9c4daa6a955f37c15c2d55e91ee5b86 ]; then
+        echo "images.sh: MD5 MISMATCH for ino_party_16x9.exe: got $got" >&2; exit 1
+    fi
+    python3 -I "$HERE/depack/era" unpack "$TMP/ino/ino_party_16x9.exe" "$OUT/ino.bin"
+    check ino d3112c881df89ad483be58d63df65785
+    cp "$TMP/ino/preston_-_ino.v2m" "$OUT/ino.v2m"
+else
+    echo "images.sh: WARNING: $ZIPDIR/quite_ino_afterparty.zip missing, skipping ino.bin (optional; see oracle/SOURCES.md)" >&2
+fi
+
 # optional: brullwurfel (v5 Rosetta oracle only; not needed by the sweep)
 if [ -f "$ZIPDIR/fr-028.zip" ]; then
     mkdir -p "$TMP/brullwurfel"
@@ -73,4 +91,4 @@ if [ -f "$ZIPDIR/fr-028.zip" ]; then
 else
     echo "images.sh: WARNING: $ZIPDIR/fr-028.zip missing, skipping brullwurfel.bin (optional; see oracle/SOURCES.md)" >&2
 fi
-echo "images in $OUT:"; (cd "$OUT" && md5sum *.bin)
+echo "images in $OUT:"; (cd "$OUT" && md5sum *.bin *.v2m 2>/dev/null)
