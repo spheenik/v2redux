@@ -5,6 +5,7 @@
 
 #include "../src/v2redux.h"
 #include "../src/v2eradb.h"
+#include "../src/v2load.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -221,6 +222,105 @@ int main(int argc, char **argv)
                 == RONAN_SHAPE_12DOLLS, "withHostFpu dropped the Ronan shape");
         free(d12);
       }
+    }
+  }
+#endif
+
+  // 7b. werkkzeug1 (no voice Note mod source) + the ino DB entry. The song file
+  // is not in the repo, so look the digest up directly.
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6   // reduced builds collapse the catalog
+  {
+    CHECK(eras::werkkzeug1.old(DELTA_NO_MODSRC_NOTE), "werkkzeug1 must lack the Note mod source");
+    CHECK(!eras::kkrieger2004.old(DELTA_NO_MODSRC_NOTE), "kkrieger2004 must have the Note mod source");
+    CHECK(!eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST)
+               .withRonanShape(RONAN_SHAPE_12DOLLS).old(DELTA_NO_MODSRC_NOTE),
+          "12dolls era must have the Note mod source");
+    CHECK(eras::candytron.old(DELTA_NO_MODSRC_NOTE), "candytron must lack the Note mod source");
+    CHECK(!eras::werkkzeug3.old(DELTA_NO_MODSRC_NOTE), "werkkzeug3 must have the Note mod source");
+    CHECK(strcmp(eraProfileName(eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST)), "werkkzeug1") == 0,
+          "werkkzeug1 profile name");
+    static const char kInoHex[] = "d7968953047585d7bbc44299aec44c3eb67c46b918510b2ce0f0ae3b6e51ea84";
+    uint8_t dg[32];
+    for (int i = 0; i < 32; i++) {
+      unsigned v = 0;
+      sscanf(kInoHex + 2 * i, "%2x", &v);
+      dg[i] = (uint8_t)v;
+    }
+    Era got = Era::Auto();
+    const char *lbl = nullptr;
+    CHECK(detail::lookupEraByDigest(dg, got, &lbl), "ino digest not in era DB");
+    CHECK(got == eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "ino DB era != werkkzeug1 + PC24_NEAREST");
+    CHECK(got.hostFpu == HOSTFPU_PC24_NEAREST, "ino hostFpu");
+  }
+#endif
+
+  // 7c. DELTA_NO_MODSRC_NOTE behavioral proof. Take candytron (v5, own era has
+  // no Note source), rewrite one voice mod's source 8..11 -> 12..15 (same table
+  // slot) in a copy. Old: 12..15 alias 8..11 by (src&3) => bit-identical to the
+  // unmodified song. New: 12..15 are the Note source => audio must differ.
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6   // reduced builds collapse the catalog
+  {
+    const uint32_t kN = 44100u * 15u;
+    Player pr;
+    if (pr.open(candy, candyLen) != Result::OK) { CHECK(false, "7c candytron open"); }
+    else {
+      const Era own = pr.era();
+      CHECK(own.old(DELTA_NO_MODSRC_NOTE), "7c candytron own era must be Old");
+      const int ver = pr.fileVersion();
+      const int parm = patchParmCount(ver);
+      float *ref = renderFrames(pr, kN);
+
+      // walk the container to the patch block (layout: see src/v2load.cpp)
+      auto u32 = [&](size_t o) { return (uint32_t)candy[o] | (uint32_t)candy[o+1] << 8 |
+                                        (uint32_t)candy[o+2] << 16 | (uint32_t)candy[o+3] << 24; };
+      size_t o = 8;
+      o += 4 + (size_t)10 * u32(o);
+      for (int ch = 0; ch < 16; ch++) {
+        uint32_t nn = u32(o); o += 4;
+        if (!nn) continue;
+        o += (size_t)5 * nn;
+        uint32_t pcn = u32(o); o += 4 + (size_t)4 * pcn;
+        uint32_t pbn = u32(o); o += 4 + (size_t)5 * pbn;
+        for (int c = 0; c < 7; c++) { uint32_t n = u32(o); o += 4 + (size_t)4 * n; }
+      }
+      uint32_t globSize = u32(o); o += 4 + globSize;
+      uint32_t patchSize = u32(o); o += 4;
+      const size_t pm = o;
+      const int npatch = (int)(u32(pm) / 4);
+      (void)patchSize;
+
+      bool proven = false;
+      int tried = 0;
+      for (int pi = 0; pi < npatch && !proven; pi++) {
+        size_t po = pm + u32(pm + 4 * (size_t)pi);
+        int modnum = candy[po + parm];
+        for (int mi = 0; mi < modnum && !proven; mi++) {
+          size_t mo = po + parm + 1 + 3 * (size_t)mi;
+          if (candy[mo] < 8 || candy[mo] > 11) continue;
+          unsigned char *mod = (unsigned char *)malloc(candyLen);
+          memcpy(mod, candy, candyLen);
+          mod[mo] = (unsigned char)(candy[mo] + 4);
+          Player pn;
+          if (pn.open(mod, candyLen, own.with(DELTA_NO_MODSRC_NOTE, Era::New)) != Result::OK) {
+            CHECK(false, "7c modified open (New)"); free(mod); continue;
+          }
+          float *rn = renderFrames(pn, kN);
+          tried++;
+          if (memcmp(ref, rn, sizeof(float) * 2u * kN) != 0) {
+            Player po2;
+            CHECK(po2.open(mod, candyLen, own.with(DELTA_NO_MODSRC_NOTE, Era::Old)) == Result::OK,
+                  "7c modified open (Old)");
+            float *ro = renderFrames(po2, kN);
+            CHECK(memcmp(ref, ro, sizeof(float) * 2u * kN) == 0,
+                  "7c Old: modified src 12..15 must alias 8..11 (bit-identical)");
+            free(ro);
+            proven = true;
+          }
+          free(rn); free(mod);
+        }
+      }
+      CHECK(proven, "7c no candytron voice mod with src 8..11 changed audio under New (tried %d)", tried);
+      free(ref);
     }
   }
 #endif

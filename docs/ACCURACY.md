@@ -927,3 +927,84 @@ rounded to 24 bits, unbounded exponent) in exactly those 4 places renders all
 The other songs are exact only because their oracle-length tails do not reach
 denormals; the same mechanism applies to every x87 engine in principle. A
 possible future step is an opt-in build switch.
+
+## 15. ino / Werkkzeug1: no Note mod source + PC64/chop render CW
+
+Quite *ino* (DiHALT 2010, pouet 55300; song not in this repo) runs the
+Werkkzeug1 v1200 player. Resolved by the hash DB to `eras::werkkzeug1`
+(`kkrieger2004` + `DELTA_NO_MODSRC_NOTE` Old) with `HOSTFPU_PC24_NEAREST`.
+
+**`DELTA_NO_MODSRC_NOTE` (flipsAt 6, EV_PROVEN).** Builds without a Note source
+run the voice mod loop as `cmp al,8; jae X; ... X: and al,3; mov eax,[eax*4+table];
+fld [ebp+eax]`, so sources 8..15 alias `table[src&3]` = AmpEG, EG2, LFO1, LFO2
+(src 12 -> AmpEG, 13 -> EG2, 14 -> LFO1, 15 -> LFO2).
+
+- Without Note: fr08 (img 0xb00f), flybye (0xf16f), fr014 (0xf28d), fr019
+  (0x28d1f), candytron (0x1eb18), brullwurfel (0x4a2a), ino (`ino.bin` @0x100794d,
+  table @0x1019290 = 0x114,0x138,0x15c,0x188).
+- With Note (src >= 12 -> `2*(note-48)`, `fild [ebp]; fsub [48.0]; fadd st0,st0`):
+  kkrieger (loop 0x809132, `cmp al,0xc; jae 0x809177`, 48.0 @0x808070), 12dolls
+  (img 0x3582, const 0x402480), v6 asm (`synth.asm` `cmp al,12; jae .mnotvm`).
+- The channel mod loop is unaffected (already skips src >= 8, `DELTA_CHANMOD_NO_VOICE_SRC`).
+
+**Proof for ino.** Rewriting ino's two src-12 mods to src 8 leaves ino's own synth
+output bit-identical; ino's synth then equals kkrieger's synth bit-exact (render
+CW matched); and the port's `kkrieger2004`+hostfpu=down on the rewritten file
+equals the kkrieger oracle bit-exact over 385 s.
+
+**Residual: render CW.** ino's render / ProcessMIDI entries set the x87 control
+word `(saved & 0xf0ff) | 0x0f3f` = PC64 + chop (`ino.bin` 0x10086c3 / 0x10089b7).
+The port renders PC24 nearest and does not model this. Setup-time CW is
+PC24 nearest (D3D9 CreateDevice without FPU_PRESERVE, flags 0x40/0x20 at
+0x10035ff..0x100363d, CW 0x007f).
+
+**Measured residual.** Port (`Auto` -> werkkzeug1, PC24 nearest) vs ino's own
+synth (generic oracle, `ino_party_16x9.exe`, host CW 0x007f) over 385 s:
+max|d| 3.33, corr 0.849. First difference at frame 219 (5 ms, 7e-12), growing;
+per-10 s max|d| 0.3-0.9 in the first 140 s, 2.6-3.3 from ~150 s.
+
+**The whole residual is the render/ProcessMIDI CW.** kkrieger's own synth with
+its two CW or-immediates patched from 0x003f to 0x0f3f (0x809f1a, 0x80a234), on
+ino.v2m with the two src-12 mods rewritten to src 8, equals ino's synth on the
+original file bit-exact over the whole 385 s (max|d| 0). And port werkkzeug1 on
+ino.v2m == port kkrieger2004 on the rewritten file == unpatched kkrieger synth
+(max|d| 0, 385 s, host CW 0x143f). So the only remaining difference is
+PC64+chop in render/ProcessMIDI.
+
+Closing leg (host CW 0x007f): the unpatched kkrieger synth on the rewritten ino
+file at host CW 0x007f vs port `kkrieger2004` + hostfpu=nearest over 385 s:
+max|d| 0 (16,978,500 frames). So port == kkrieger synth at both host CWs (0x143f
+and 0x007f), and kkrieger synth with render CW 0x0f3f == ino synth; the residual
+is exactly the PC64+chop render/ProcessMIDI CW.
+
+CW matrix (kkrieger synth, patched render CW, rewritten file, 60 s, vs ino synth):
+
+| render CW | mode | max\|d\| | rms err | corr |
+|---|---|---|---|---|
+| 0x0f3f | PC64 chop | 0 | 0 | 1 |
+| 0x0c3f | PC24 chop | 0.361 | 13.5% | 0.9915 |
+| 0x033f | PC64 nearest | 0.405 | 23.4% | 0.972 |
+| 0x003f | PC24 nearest (= port) | 0.397 | 24.5% | 0.970 |
+
+Both precision and rounding direction are needed.
+
+**Host (set-time) CW.** D3D9 CreateDevice without FPU_PRESERVE (behavior flags
+0x40/0x20, `ino.bin` 0x10035ff..0x100363d) -> PC24-nearest class; sensitivity
+0x007f vs 0x027f only 2e-5, RC matters (0x143f: 0.354). Moderate confidence
+(init happens lazily from the audio callback; order vs CreateDevice not proven).
+
+**NaN.** ino's own synth outputs NaN from 386.74 s (after the song's last note
+~385.8 s) in the global sum compressor (RMS mode) under PC64/chop on near-silent
+input; the port and the unpatched kkrieger synth do not. Original behaviour, not
+emulated.
+
+Not modelled; decision pending (would need emulating x87 PC64+truncation in render).
+
+**Profile scope.** The Note-less voice mod loop was found by disassembly in fr08,
+flybye, fr014, fr019, candytron, brullwurfel and ino; Note is present in kkrieger,
+12dolls and the v6 public asm. Whether other Werkkzeug1-built v5 intros lack Note
+is unknown, so `Auto` for unknown v5 stays `kkrieger2004`.
+
+**Reduced builds.** v5-only reduced builds (`V2_VER_MIN=MAX=5`) ignore era masks,
+so there kkrieger2004/12dolls/default-v5 lose the Note source (same known
+limitation as `NATIVE_FSIN`/`CC6_HICUT`).

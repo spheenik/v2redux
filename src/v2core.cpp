@@ -4241,6 +4241,12 @@ private:
   {
     sF32 in = 0.0f;
 
+    // era (DELTA_NO_MODSRC_NOTE): builds without the Note source run
+    // `cmp al,8; jae X; X: and al,3; table[al]`, so sources 8..15 alias
+    // AmpEG, EG2, LFO1, LFO2 by (src & 3). Same table as cases 8..11 below.
+    if (source >= 8 && instance.old(DELTA_NO_MODSRC_NOTE))
+      source = 8 + (source & 3);
+
     switch (source)
     {
     case 0: // velocity

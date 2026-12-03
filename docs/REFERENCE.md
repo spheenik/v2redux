@@ -92,7 +92,7 @@ Key contracts:
     catalog profile the era equals ignoring `hostFpu`, else `"custom"`; because
     `fr08/flybye/fr014/fr019/candytron/release2004` are plain `Era::v(0/1/3/4/5/6)`,
     `Era::v(5)` reports `"candytron"` and `Era::v(6)` `"release2004"` (fixed
-    lookup order, `kkrieger2004`/`werkkzeug3` first). `hostFpuName(mode)` names
+    lookup order, `kkrieger2004`/`werkkzeug1`/`werkkzeug3` first). `hostFpuName(mode)` names
     the host x87 mode with its traced control word.
 - Display-only monitors / inspection (outside the determinism contract; zero
   impact on reference render output):
@@ -171,6 +171,10 @@ build wrote a file, so the caller supplies it via `Era`:
   - `eras::kkrieger2004`: format-v5 file on a 2004+ engine (polynomial sine/FM,
     fastatan, folded crusher, no CC6 hicut, while keeping v5's no-DC-offset,
     32-voice pool, and channel-mod source filter).
+  - `eras::werkkzeug1`: `kkrieger2004` minus the voice **Note** mod source
+    (`DELTA_NO_MODSRC_NOTE` Old: mod sources 8..15 alias AmpEG/EG2/LFO1/LFO2 by
+    `src & 3`). Werkkzeug1 v1200 player runtime (Quite *ino*, DiHALT 2010). Its
+    render entries run PC64+chop, which is not modelled (ACCURACY.md sec. 15).
   - `eras::werkkzeug3`: format-v6 hybrid (*fr-048*, *fr-052*, *ELEKTROSPACK*,
     *Short Stuff*) with AuxA/B, fastsin/fastatan, and 14 `fcdcoffset` sites,
     but `POLY=32`, no Moog ladder, no voice/chan/master DCF, `rdtsc` seeds,
@@ -258,7 +262,7 @@ ctest --test-dir build
 | `tablecheck` | per-version parameter size/offset tables vs the original `sounddef.h` |
 | `twoinstance` | two concurrent `Player`s are independent; render-before-open is silent |
 | `forcecheck` | `Era` / `forceBehaviorVersion` / `eras::werkkzeug3` resolution + out-of-range rejection |
-| `eracheck` | SHA-256 self-check + `Era::Auto()` DB (`candytron`, `kkrieger`, `pzero_new`, all 5 `v6` hybrids) + `eras::werkkzeug3` |
+| `eracheck` | SHA-256 self-check + `Era::Auto()` DB (`candytron`, `kkrieger`, `pzero_new`, all 5 `v6` hybrids, `werkkzeug1`/*ino*) + `eras::werkkzeug3` |
 | `scopecheck` | per-channel scope callback lockstep/determinism + `canonicalData()` v6 validation across v0/v5/v6 |
 | `corpus_hashes` | renders the corpus and checks per-file SHA-256 against `test/baselines.sha256` — the **cross-host determinism gate** |
 

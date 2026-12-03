@@ -54,6 +54,7 @@ static const DeltaName kDeltaNames[] = {
   { "CHANMOD_NO_VOICE_SRC", DELTA_CHANMOD_NO_VOICE_SRC },
   { "NO_RONAN_CHANNEL",     DELTA_NO_RONAN_CHANNEL },
   { "SVF_NO_DCO_UNDO",      DELTA_SVF_NO_DCO_UNDO },
+  { "NO_MODSRC_NOTE",       DELTA_NO_MODSRC_NOTE },
 };
 
 static bool findDelta(const char *s, V2Delta &out)
@@ -74,6 +75,7 @@ static Era pickBaseEra(const char *name)
   if (!strcmp(name, "candytron"))    return eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "kkrieger2004")) return eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN);
   if (!strcmp(name, "12dolls"))      return eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS);
+  if (!strcmp(name, "werkkzeug1"))   return eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST);
   if (!strcmp(name, "werkkzeug3"))   return eras::werkkzeug3;
   if (!strcmp(name, "release2004"))  return eras::release2004;
   if (!strcmp(name, "auto"))         return Era::Auto();

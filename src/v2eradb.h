@@ -37,10 +37,11 @@ struct EraException {
 inline constexpr Era kWerkkzeug3NoRonan =
     eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
-// Verified sha256_nospeech exception table (23 entries):
+// Verified sha256_nospeech exception table (25 entries):
 //   - 13 early pre-2004 format-v5 Farbrausch songs using eras::candytron
-//   -  5 traced corpus demo songs carrying their host x87 mode (fr08, flybye,
-//      fr014, fr019, kkrieger)
+//   -  6 traced corpus demo songs carrying their host x87 mode (fr08, flybye,
+//      fr014, fr019, kkrieger, 12dolls)
+//   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 inline constexpr EraException kEraExceptions[] = {
   // --- v5 pre-2004 native-fsin/fpatan (eras::candytron) --------------------
@@ -94,6 +95,13 @@ inline constexpr EraException kEraExceptions[] = {
   { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
     "12 dolls for a december moon" },
+
+  // --- Werkkzeug1 v1200 player (no voice Note mod source) ------------------
+  // Quite - ino (DiHALT 2010, pouet 55300): D3D9 CreateDevice without
+  // FPU_PRESERVE -> CW 0x007f at setup (PC24 nearest). NOTE: its render entries
+  // run PC64+chop, unmodelled (docs/ACCURACY.md sec.15). Song not in the repo.
+  { "d7968953047585d7bbc44299aec44c3eb67c46b918510b2ce0f0ae3b6e51ea84",
+    eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "ino (Quite, DiHALT 2010)" },
 
   // --- v6 Werkkzeug3 / tidex hybrids (eras::werkkzeug3) --------------------
   // V2/Groovemasta 04/elektrospack.v2m / demo #2716 (8f33b0abf340, Ronan ON)
