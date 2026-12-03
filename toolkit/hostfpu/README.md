@@ -16,7 +16,7 @@ results are dumped.
 The images come from `oracle/images.sh` (`fidelity/images/*.bin`). Then:
 
     python3 toolkit/gen_hostfpu_tables.py tbl_candytron.json tbl_kkrieger.json \
-        tbl_fr014.json tbl_flybye.json tbl_12dolls.json tbl_brull.json
+        tbl_fr014.json tbl_flybye.json tbl_12dolls.json tbl_brullwurfel.json
 
 `toolkit/hostfpu/regen.sh` does all of it (builds and runs `gt` for the six images,
 runs `analyze.py`, then the generator) and writes `src/v2hostfpu_tables.h`

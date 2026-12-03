@@ -822,29 +822,40 @@ struct V2Instance
   sInt SRsamplerate; // as passed to calcNewSampleRate (host-FPU table domain check)
 
   // ---- host x87 setup mode (Era::hostFpu, see v2eras.h HostFpu) ------------
-  // The tables only apply at 44100 Hz and for the code variant they were traced
-  // from: PC24_DOWN / PC53_NEAREST = v5 "lin" variant (global reverb e carries
-  // SRfclinfreq, low-cut stage present), PC53_CHOP = pre-v5 no-lin variant
-  // (reverb e without lin, no low-cut stage). Anything else: nullptr => default.
+  // The tables only apply at 44100 Hz and for the set-routine code variant they
+  // were traced from (CW = the demo's host x87 control word):
+  //   PC24_DOWN    (0x143f) candytron, kkrieger        (v5 "lin" variant)
+  //   PC53_NEAREST (0x027f) 12dolls (kkrieger core)    (v5 "lin" variant; on the
+  //                candytron core the same set code is an extrapolation, not traced)
+  //   PC53_CHOP    (0x1e3f) fr-024/fr-029 (candytron core, kPc53ChopV5), the
+  //                fr-028 brullwurfel core (kPc53ChopLin), and the pre-v5 no-lin
+  //                variant fr014/flybye (kPc53Chop: reverb e without lin, no
+  //                low-cut stage)
+  // Anything else (including the kkrieger/Werkkzeug1 cores at PC53_CHOP, and the
+  // brullwurfel core at PC24_DOWN/PC53_NEAREST: never traced there) returns nullptr
+  // => default math.
   const hostfpu::Table *hostTable() const
   {
     if (SRsamplerate != 44100)
       return nullptr;
-    // PC24_DOWN / PC53_NEAREST / PC53_CHOP (v5): the v5 build only (candytron/kkrieger/12dolls/fr-024/fr-029):
-    // lin + low-cut present AND no master DC filter (that flips at 6, so v6 is out of domain).
+    // v5 set code only: lin + low-cut present AND no master DC filter (that flips
+    // at 6, so v6 is out of domain).
     if (!old(DELTA_RVB_E_FULLPREC) && !old(DELTA_NO_RVB_LOWCUT) &&
         old(DELTA_NO_MASTER_DCF)) {
+      // early-v5 old-osc core (brullwurfel, fr-028 musicdisk: MSVC-LCG osc noise
+      // + freq<<2 phase advance); only its own CW 0x1e3f was traced.
+      const bool brullCore = old(DELTA_NOISE_LCG_MSVC) && old(DELTA_OSC_FREQ_CONST);
       if (era.hostFpu == HOSTFPU_PC24_DOWN)
-        return &hostfpu::kPc24Down;
+        return brullCore ? nullptr : &hostfpu::kPc24Down;
       if (era.hostFpu == HOSTFPU_PC53_NEAREST)
-        return &hostfpu::kPc53Nearest;
-      if (era.hostFpu == HOSTFPU_PC53_CHOP)
-        // Same host CW (0x1e3f), two code variants of the v5 set routines. The
-        // early-v5 old-osc core (brullwurfel, fr-028 musicdisk: MSVC-LCG osc noise
-        // + freq<<2 phase advance) has its own traced table; the candytron-core
-        // builds (fr-024/fr-029) use kPc53ChopV5.
-        return (old(DELTA_NOISE_LCG_MSVC) && old(DELTA_OSC_FREQ_CONST))
-                   ? &hostfpu::kPc53ChopLin : &hostfpu::kPc53ChopV5;
+        return brullCore ? nullptr : &hostfpu::kPc53Nearest;
+      if (era.hostFpu == HOSTFPU_PC53_CHOP) {
+        if (brullCore)
+          return &hostfpu::kPc53ChopLin;
+        // kPc53ChopV5 was traced on the candytron-core builds (native fsin);
+        // the kkrieger/Werkkzeug1 cores (fastsin) never at 0x1e3f.
+        return old(DELTA_NATIVE_FSIN) ? &hostfpu::kPc53ChopV5 : nullptr;
+      }
     }
     if (era.hostFpu == HOSTFPU_PC53_CHOP &&
         old(DELTA_RVB_E_FULLPREC) && old(DELTA_NO_RVB_LOWCUT))
@@ -1021,12 +1032,14 @@ struct V2Osc
                                                                               : inst->SRfcobasefrq));
       return;
     }
-    // Old-noise core (fr-022, brullwurfel): `call calcfreq; fstps` with NO
-    // SRfclinfreq multiply on the noise freq (brullwurfel osc chgPitch @0x403bb9,
-    // fr-022 @0x40d6bf; the lin-multiplying reads are only the filter, moddel and
-    // reverb sets). Invisible where lin == 1.0 (PC24 nearest), a 1-ulp-class
-    // difference under a chop host CW (lin = 0x3f7fffff). The xr (kkrieger,
-    // werkkzeug1) path above is a new-noise core and keeps the multiply.
+    // Old-noise cores (fr08 @0x40a49b, flybye @0x40e60b, fr014 @0x40e4a7, fr019
+    // @0x427eeb, fr-022 @0x40d6bf, brullwurfel @0x403bb9): `call calcfreq; fstp`
+    // with NO SRfclinfreq multiply on the noise freq (candytron @0x41dcaf is the
+    // first with one). The old engines never rate-compensated it, so this holds
+    // at every sample rate; at 44.1 kHz it is invisible where lin == 1.0 (PC24
+    // nearest) and a 1-ulp-class difference under a chop host CW (lin =
+    // 0x3f7fffff). The xr (kkrieger, werkkzeug1) path above is a new-noise core
+    // and keeps the multiply.
     nffrq = inst->old(DELTA_NOISE_LCG_MSVC)
                 ? calcfreq((pitch + 64.0f) * 0.0078125f)
                 : inst->SRfclinfreq * calcfreq((pitch + 64.0f) * 0.0078125f);
@@ -4066,11 +4079,12 @@ struct V2Reverb
         }
         if (V2Instance::hostIdx(para->vol, i))     gainin = bits2float(t->rvGainin[i]);
         if (V2Instance::hostIdx(para->highcut, i)) damp   = bits2float(t->rvDamp[i]);
-        // Only PC24_DOWN's and PC53_CHOP_LIN's lowcut differ from default math
-        // (their SRfclinfreq is 0x3f7fffff, not 1.0, so their entries differ from
-        // default math). The PC53_NEAREST table is bit-identical to the default
-        // computation, and PC53_CHOP's is untraced (zeros; that variant has no
-        // low-cut stage), so neither is applied.
+        // The traced rvLowcut of all four v5 tables (PC24_DOWN, PC53_NEAREST,
+        // PC53_CHOP_V5, PC53_CHOP_LIN) equals lin*sqr(sqr(lowcut/128)) with that
+        // table's SRfclinfreq (0x3f7fffff for the chop/down ones, 1.0 for nearest),
+        // so this override is a no-op safeguard, applied for PC24_DOWN and
+        // PC53_CHOP_LIN only. PC53_CHOP (pre-v5) has no low-cut stage: its rvLowcut
+        // is untraced (zeros) and must not be applied.
         if ((t == &hostfpu::kPc24Down || t == &hostfpu::kPc53ChopLin) &&
             V2Instance::hostIdx(para->lowcut, i))
           lowcut = bits2float(t->rvLowcut[i]);

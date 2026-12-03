@@ -78,7 +78,8 @@ compare against an oracle.
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
 | 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024 (breakpoint 2003), fr-029 (dopplerdefekt) | v5 | `candytron` via `Auto()` | PC53 chop (`fldcw` 0x1e3f) | bit-exact, whole song | sweep, optional (needs `fr024.zip`, `fr029.zip`) |
-| brullwurfel (fr-028), songs b0 to b7, b9, b11 | v5 | `brullwurfel` via `Auto()` (b1 and b7 without the ch15 Ronan routing, per the disk's per-song flag) | PC53 chop (`fldcw` 0x1e3f at 0x40270b) | bit-exact, whole songs (max abs diff 0; b2 1.2e-41, denormal scale); transition build ([limits](#known-limits)) | sweep (b0), optional (needs `fr-028.zip`) |
+| brullwurfel (fr-028), songs b0, b2 to b7, b9, b11 | v5 | `brullwurfel` via `Auto()` (ch15 Ronan routing off) | PC53 chop (`fldcw` 0x1e3f at 0x40270b) | bit-exact, whole songs (max abs diff 0; b2 1.2e-41, denormal scale); transition build ([limits](#known-limits)) | sweep (b0), optional (needs `fr-028.zip`) |
+| brullwurfel b1 (fr08 main) | v5 | `brullwurfel` via `Auto()` | PC53 chop | **not exact**: the disk runs its own ch15 formant routine on this song only (corr 0.9947, max abs diff 0.35; [limits](#known-limits)) | none |
 | brullwurfel b8, b10 (fr-022 final, fr-027 re-exports) | v5 | `fr022` via `Auto()` | PC24 nearest | those demos' own engine; the disk engine renders them bit-exact only with the `brullwurfel` era | none |
 | fr-022 final (ein.schlag) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 345 s (5.8e-40) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-022_final.zip`) |
 | fr-027 (out of the blue) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 438.6 s (3.6e-39) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-027_final.zip`) |
@@ -349,9 +350,13 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   25 ms.
 - `BUG_V2_COMP_NAN_LEVEL`: see above.
 - Osc noise frequency lin multiply (`DELTA_NOISE_LCG_MSVC` old): `chgPitch`
-  scales the noise osc frequency by `SRfclinfreq` only from candytron on;
-  brullwurfel @0x403bb9 and fr-022 @0x40d6bf compute `calcfreq((pitch+64)/128)`
-  without it. Era-gated on the noise LCG row.
+  scales the noise osc frequency by `SRfclinfreq` only from candytron on
+  (@0x41dcaf, `fmul` between `call calcfreq` and `fstp [ebp+0x14]`). The old
+  cores do not rate-compensate the noise filter frequency: `call calcfreq; fstp`
+  with no multiply in fr08 @0x40a49b, flybye @0x40e60b, fr014 @0x40e4a7, fr019
+  @0x427eeb, fr-022 @0x40d6bf and brullwurfel @0x403bb9, so the port skips the
+  multiply for the old row at every sample rate (not only 44.1 kHz). Era-gated on
+  the noise LCG row.
 - Channel mod "velocity" source (`DELTA_CHANMOD_NO_VOICE_SRC`, old through v5):
   the channel mod loop runs with `ebp` on the channel struct, so source 0 is
   `fld [ebp+4]` = the channel's `a1gain` (fr-027 0x40eb03, candytron 0x41f739,
@@ -370,8 +375,24 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   (`fmul [0x408034]` @0x40517e) and the LFO S&H LCG are new. The hash DB maps
   the disk's own songs to `brullwurfel` + PC53 chop (host CW 0x1e3f, `fldcw` in
   `WinMain` at 0x40270b); the noise frequency has no `SRfclinfreq` multiply
-  here (see the bug list), so the chop table is the `kPc53ChopLin` one. b1 and
-  b7 carry the per-song flag that drops the ch15 Ronan routing.
+  here (see the bug list), so the chop table is the `kPc53ChopLin` one.
+  The era has the ch15 to Ronan routing off (`DELTA_NO_RONAN_CHANNEL` old). The
+  disk's song table (0x408048) carries a flag byte per song (bit 0); 0x401c9e copies
+  it to 0x55ee70, and the render loop (0x405a95) calls the ch15 routine 0x405701
+  (a cascade of four two-pole resonators over the channel buffer, state at
+  0x718e65: an early formant tract, not the port's Ronan) only for channel 15 with
+  that flag set. Only song b1 (fr08 main) has it set; b0, b2 to b7 and b9 render
+  with it clear, which the era reproduces bit-exactly against the oracle (b8 and
+  b10 are fr-022 and fr-027 and stay on their own era). b11 sits in the image but
+  not in the 11-entry song table; its header flag byte is 0.
+  **b1 is an open limit.** The oracle with the flag set (`--patch 0x55ee70:01`;
+  `generic_oracle` bypasses 0x401c9e, so the flag has to be patched in) against the
+  port over the whole 688.7 s: Ronan off corr 0.99465, rel-rms 0.0122, max abs diff
+  0.347; Ronan on corr 0.99421, rel-rms 0.0127, max abs diff 0.36. Neither
+  matches, because the port does not model 0x405701. b1 is mapped to the era
+  default (Ronan off, the marginally closer one) and is not claimed exact. Earlier
+  "bit-exact" figures for b1 and b7 were measured against an oracle with the flag
+  clear, i.e. the wrong engine state for b1.
 - **Format v2.** No song or binary of that version is known. fr-minus-03
   farbomat, the only lead, is v3 (it sits in the sweep as a v3 song). Behavior at v2 is the proxy of its neighbors,
   and the 16 to 32 voice pool step cannot be pinned further.

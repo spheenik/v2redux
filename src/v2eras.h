@@ -612,8 +612,15 @@ namespace eras {
   // @0x41e455) are already the candytron ones; the osc noise (old MSVC LCG +
   // filter @0x403f02 = fr-022 @0x40da08) and the osc phase advance (shl edx,2
   // @0x403eb4/0x403f75, fmul [0x408030] @0x403be6) are still the old core.
-  inline constexpr Era brullwurfel = candytron.with(DELTA_NOISE_LCG_MSVC, Era::Old)
-                                              .with(DELTA_OSC_FREQ_CONST, Era::Old);
+  // ch15 -> Ronan routing OFF (NO_RONAN_CHANNEL old): the disk's render loop calls
+  // its ch15 routine (0x405701, a 4-resonator formant cascade, not the port's
+  // Ronan) only when the song-table flag byte (@0x408048[i], bit 0, copied to
+  // [0x55ee70] @0x401c9e) is set -- which is the case for song b1 alone. Every
+  // other disk song renders without it, which is what "old" reproduces. b1 itself
+  // matches neither setting (docs/ACCURACY.md#known-limits).
+  inline constexpr Era brullwurfel = candytron.with(DELTA_NOISE_LCG_MSVC,   Era::Old)
+                                              .with(DELTA_OSC_FREQ_CONST,   Era::Old)
+                                              .with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
   // kkrieger-beta (2004-04): a format-v5 file rendered by a near-v6 engine.
   // PROVEN by disasm of the unpacked binary (image base 0x7c0000):
@@ -807,8 +814,9 @@ static_assert(eras::fr022 != eras::candytron, "fr022 differs from candytron");
 static_assert(eras::fr022.old(DELTA_LFO_SH_LCG_MSVC), "fr022 LFO S&H is the old MSVC LCG");
 static_assert(eras::brullwurfel.old(DELTA_NOISE_LCG_MSVC) && eras::brullwurfel.old(DELTA_OSC_FREQ_CONST) &&
               !eras::brullwurfel.old(DELTA_LFO_SH_LCG_MSVC) && !eras::brullwurfel.old(DELTA_TICK_BEFORE_SET) &&
-              !eras::brullwurfel.old(DELTA_SUBFRAME_RENDER) && !eras::brullwurfel.old(DELTA_RVB_E_FULLPREC),
-              "brullwurfel: old osc noise + freq const, candytron render driver/reverb/LFO S&H");
+              !eras::brullwurfel.old(DELTA_SUBFRAME_RENDER) && !eras::brullwurfel.old(DELTA_RVB_E_FULLPREC) &&
+              eras::brullwurfel.old(DELTA_NO_RONAN_CHANNEL),
+              "brullwurfel: old osc noise + freq const + no ch15 Ronan, candytron render driver/reverb/LFO S&H");
 static_assert(eras::brullwurfel != eras::candytron && eras::brullwurfel != eras::fr022,
               "brullwurfel is its own build");
 static_assert(eras::werkkzeug3.old(DELTA_NO_MOOG), "werkkzeug3 has no moog");

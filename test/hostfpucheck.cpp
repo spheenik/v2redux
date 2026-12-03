@@ -302,6 +302,23 @@ int main()
     CHECK(Rig(Era::v(5).with(DELTA_NOISE_LCG_MSVC, Era::Old).withHostFpu(HOSTFPU_PC53_CHOP))
               .s->instance.hostTable() == &hostfpu::kPc53ChopV5, "single old row must stay ChopV5");
   }
+  // Domain: each table only for the core family it was traced on. The brullwurfel
+  // core was traced at CW 0x1e3f only; the kkrieger/Werkkzeug1 cores never at 0x1e3f.
+  {
+    const Era brull = eras::brullwurfel;
+    CHECK(Rig(brull.withHostFpu(HOSTFPU_PC24_DOWN)).s->instance.hostTable() == nullptr,
+          "brullwurfel + PC24_DOWN must not get the candytron table");
+    CHECK(Rig(brull.withHostFpu(HOSTFPU_PC53_NEAREST)).s->instance.hostTable() == nullptr,
+          "brullwurfel + PC53_NEAREST must not get the 12dolls table");
+    CHECK(Rig(eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_CHOP)).s->instance.hostTable() == nullptr,
+          "kkrieger2004 + PC53_CHOP is untraced");
+    CHECK(Rig(eras::werkkzeug1.withHostFpu(HOSTFPU_PC53_CHOP)).s->instance.hostTable() == nullptr,
+          "werkkzeug1 + PC53_CHOP is untraced");
+    CHECK(Rig(eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN)).s->instance.hostTable() == &hostfpu::kPc24Down,
+          "kkrieger2004 + PC24_DOWN is the traced kkrieger table");
+    CHECK(Rig(eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST)).s->instance.hostTable() == &hostfpu::kPc53Nearest,
+          "kkrieger2004 + PC53_NEAREST is the traced 12dolls table");
+  }
   { Rig r(5, HOSTFPU_DEFAULT), q(5, HOSTFPU_PC53_NEAREST);
     CHECK(bitsf(r.s->instance.SRfclinfreq) == 0x3f800000u, "default lin");
     CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "nearest leaves consts"); }

@@ -38,13 +38,12 @@ inline constexpr Era kWerkkzeug3NoRonan =
     eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
 inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
-inline constexpr Era kBrullwurfelNoRonan = kBrullwurfel.with(DELTA_NO_RONAN_CHANNEL, Era::Old);
 
 // Verified sha256_nospeech exception table (31 entries):
 //   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
 //        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
 //   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
-//        b1 and b7 additionally without the ch15 Ronan routing)
+//        ch15 Ronan routing off, as on the disk for every song but b1)
 //   - 10 traced corpus demo songs carrying their host x87 mode: fr-022 final
 //        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
 //        fr019, kkrieger, 12dolls
@@ -58,23 +57,26 @@ inline constexpr EraException kEraExceptions[] = {
     eras::candytron.withHostFpu(HOSTFPU_PC24_DOWN), "fr-030 candytron - josie (final)" },
   // V2/KB/fr-030 candytron - josie.v2m (alt/party)
   { "58985f2b89d806f8a2392a24cabe4276c75316711acd12116573eec690a10477", eras::candytron, "fr-030 candytron - josie (alt/party)" },
-  // The 12 songs of the fr-028 brullwurfel musicdisk (2002-09) play on that disk's
+  // The songs of the fr-028 brullwurfel musicdisk (2002-09) play on that disk's
   // own engine, eras::brullwurfel, under its host CW 0x1e3f (WinMain fldcw @0x40270b,
   // PC53 chop). Songs authored on other demos but present as v5 files only on this
   // disk (b1 b3 b7 b9, b11) are mapped here too; b8/b10 (fr-022 final, fr-027) stay
-  // below with their own demos. Bit-exact vs the disk's engine, all 12 songs.
+  // below with their own demos. Bit-exact vs the disk's engine (per-song flag clear)
+  // for b0 b2..b7 b9 b11, except b1: its flag is set, see below. b11 is in the image
+  // but not in the disk's 11-entry song table (header flag byte 0).
   // corpus/embedded/brullwurfel.v2m (disk song b0, fr08 loader)
   { "c1dba404c8c7cef090cc834f78d14b8927eb958f8a02d593d6941f01afd16524", kBrullwurfel, "fr-028 brullwurfel (2002-09)" },
-  // b1: fr08 main. Its per-song flag byte (song table @0x408048, bit 0, read
-  // @0x401c9e into 0x55ee70) is the only one set. b1 and b7 render identically to
-  // the disk's engine only with the channel-15 Ronan routing off (DELTA_NO_RONAN_CHANNEL
-  // old); with it on they diverge (corr 0.998 / 0.980). The oracle NOPs the disk's
-  // lyric-less ch15 Ronan call, which is what "off" reproduces.
-  { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", kBrullwurfelNoRonan, "fr-028 brullwurfel: fr08 main" },
+  // b1: fr08 main. The only song whose table flag byte (song table @0x408048, bit 0,
+  // copied to [0x55ee70] @0x401c9e) is set, so the disk runs its ch15 formant routine
+  // (0x405701) on it. The port has no model of that routine: with the flag set in
+  // the oracle neither Ronan off (corr 0.99465, max|d| 0.347, the better of the two)
+  // nor on (0.99421, 0.36) matches. Mapped to the era default (Ronan off); NOT exact
+  // (docs/ACCURACY.md#known-limits).
+  { "ef1d8db85b5824151b00ca737102cc35a8ce8b8b899e4c07978dcc19edfda317", kBrullwurfel, "fr-028 brullwurfel: fr08 main" },
   // b3: fr010 main (sanxion remix)
   { "a8983815b49c98b606411be4c840377e571e59789e7b4eb5dab351b002953dbc", kBrullwurfel, "fr-028 brullwurfel: fr010 main (sanxion remix)" },
-  // b7: fr019 main (party version track); NO_RONAN_CHANNEL old, see b1
-  { "877a8fa7821f30ee783278c5a55527b656f185404048228da3003c59a5c42246", kBrullwurfelNoRonan, "fr-028 brullwurfel: fr019 main" },
+  // b7: fr019 main (party version track)
+  { "877a8fa7821f30ee783278c5a55527b656f185404048228da3003c59a5c42246", kBrullwurfel, "fr-028 brullwurfel: fr019 main" },
   // b9: fr022 main
   { "146717148dfe61fada2ed6349f9a664d85d93dd16d602402ac66e25179d2bd22", kBrullwurfel, "fr-028 brullwurfel: fr022 main" },
   // V2/KB/fr-024 welcome to ... (breakpoint 2003).v2m / corpus fr024
