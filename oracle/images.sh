@@ -10,7 +10,7 @@
 # code and are never committed. Every produced image is md5-checked against the
 # value the oracles were validated with; a mismatch aborts. brullwurfel
 # (fr-028.zip), 12dolls (dlz-dlls.zip) and ino (quite_ino_afterparty.zip) are
-# produced last and are optional.
+# produced last and are optional (as are fr-022 final and fr-027).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIPDIR=${ZIPDIR:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")}
@@ -87,6 +87,22 @@ if [ -f "$ZIPDIR/quite_ino_afterparty.zip" ]; then
 else
     echo "images.sh: WARNING: $ZIPDIR/quite_ino_afterparty.zip missing, skipping ino.bin (optional; see oracle/SOURCES.md)" >&2
 fi
+
+# optional: the early-v5 old-core demos fr-022 final (fr-022_final.zip) and
+# fr-027 (fr-027_final.zip); the sweep renders them through run_generic.py.
+for row in \
+    "fr022 fr-022_final.zip fr-022.exe 238c1b3505cf2e7b8eff5c174620b9ad" \
+    "fr027 fr-027_final.zip fr-027.exe 6203de64e5107f561b073c44a212abe7"; do
+    set -- $row
+    if [ -f "$ZIPDIR/$2" ]; then
+        mkdir -p "$TMP/$1"
+        unzip -oq "$ZIPDIR/$2" "$3" -d "$TMP/$1"
+        python3 -I "$HERE/depack/era" unpack "$TMP/$1/$3" "$OUT/$1.bin" || true   # stub-stop exit is normal; md5 below decides
+        check "$1" "$4"
+    else
+        echo "images.sh: WARNING: $ZIPDIR/$2 missing, skipping $1.bin (optional; see oracle/SOURCES.md)" >&2
+    fi
+done
 
 # optional: brullwurfel (v5 Rosetta oracle only; not needed by the sweep)
 if [ -f "$ZIPDIR/fr-028.zip" ]; then

@@ -49,6 +49,20 @@ SONGS = [
          v2m="ino.v2m",    v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=405,
          note="bit-exact; werkkzeug1 PC64_CHOP render, NaN tail -> 0",
          optional=True, skipmsg="fidelity/images/ino.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # Early-v5 old core (eras::fr022): fr-022 final and fr-027 run the 2000-2001
+    # synth core inside a format-v5 file. Era comes from the hash DB (auto), host CW
+    # 0x007f. Whole-song exact except the x87 denormal tail after the last note
+    # (fr-022 from 345.07 s, max 5.8e-40; fr-027 from 438.6 s, max 3.6e-39), gated
+    # like fr019's at 1e-38. Images from fr-022_final.zip / fr-027_final.zip via
+    # oracle/images.sh (optional; oracle/SOURCES.md).
+    dict(name="fr022",     img="fr022.bin",     orc="run_generic.py", style="generic", hostcw="0x007f",
+         v2m="fr022_final.v2m", era="auto",     corr=0.9999, maxd=1e-38,
+         note="bit-exact to 345 s; denormal tail (docs/ACCURACY.md#early-v5-old-core)",
+         optional=True, skipmsg="fidelity/images/fr022.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    dict(name="fr027",     img="fr027.bin",     orc="run_generic.py", style="generic", hostcw="0x007f",
+         v2m="fr027.v2m",  era="auto",          corr=0.9999, maxd=1e-38,
+         note="bit-exact to 438 s; denormal tail (docs/ACCURACY.md#early-v5-old-core)",
+         optional=True, skipmsg="fidelity/images/fr027.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   orc="12dolls",      style="c2",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),

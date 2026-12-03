@@ -24,7 +24,7 @@ raw float32 bits.
   (full scale 1.0). Samples are compared as u32 bit patterns, so a pass means
   identical bits. A song passes if max|d| is within its threshold and the
   correlation is at least its threshold; the thresholds are in the `SONGS`
-  table in `sweep.py` (0 for all songs except fr019, 1e-38).
+  table in `sweep.py` (0 for all songs except fr019, fr-022 final and fr-027, 1e-38: denormal tails).
 - **Non-finite samples**: where the oracle's own output is NaN or inf, the port
   must output exactly +0.0 (the player replaces non-finite samples with 0). A
   non-finite port sample anywhere is a failure.
