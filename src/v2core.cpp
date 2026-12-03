@@ -839,7 +839,12 @@ struct V2Instance
       if (era.hostFpu == HOSTFPU_PC53_NEAREST)
         return &hostfpu::kPc53Nearest;
       if (era.hostFpu == HOSTFPU_PC53_CHOP)
-        return &hostfpu::kPc53ChopV5;
+        // Same host CW (0x1e3f), two code variants of the v5 set routines. The
+        // early-v5 old-osc core (brullwurfel, fr-028 musicdisk: MSVC-LCG osc noise
+        // + freq<<2 phase advance) has its own traced table; the candytron-core
+        // builds (fr-024/fr-029) use kPc53ChopV5.
+        return (old(DELTA_NOISE_LCG_MSVC) && old(DELTA_OSC_FREQ_CONST))
+                   ? &hostfpu::kPc53ChopLin : &hostfpu::kPc53ChopV5;
     }
     if (era.hostFpu == HOSTFPU_PC53_CHOP &&
         old(DELTA_RVB_E_FULLPREC) && old(DELTA_NO_RVB_LOWCUT))
@@ -875,6 +880,13 @@ struct V2Instance
       SRfclinfreq  = bits2float(hostfpu::kPc53ChopV5Lin);
       SRfcBoostSin = bits2float(hostfpu::kPc53ChopV5BoostSin);
       SRfcBoostCos = bits2float(hostfpu::kPc53ChopV5BoostCos);
+    }
+    if (SRsamplerate == 44100 && hostTable() == &hostfpu::kPc53ChopLin)
+    {
+      SRfcobasefrq = bits2float(hostfpu::kPc53ChopLinCobase);
+      SRfclinfreq  = bits2float(hostfpu::kPc53ChopLinLin);
+      SRfcBoostSin = bits2float(hostfpu::kPc53ChopLinBoostSin);
+      SRfcBoostCos = bits2float(hostfpu::kPc53ChopLinBoostCos);
     }
     // x87 fsincos at CW 0x007f (PC24 nearest) yields boost sin 0x3caf0f9f; the
     // port's v2_fsin gives ...9e (1 ulp). Traced from kkrieger.bin 0x8081e9 and
@@ -1009,7 +1021,15 @@ struct V2Osc
                                                                               : inst->SRfcobasefrq));
       return;
     }
-    nffrq = inst->SRfclinfreq * calcfreq((pitch + 64.0f) * 0.0078125f);
+    // Old-noise core (fr-022, brullwurfel): `call calcfreq; fstps` with NO
+    // SRfclinfreq multiply on the noise freq (brullwurfel osc chgPitch @0x403bb9,
+    // fr-022 @0x40d6bf; the lin-multiplying reads are only the filter, moddel and
+    // reverb sets). Invisible where lin == 1.0 (PC24 nearest), a 1-ulp-class
+    // difference under a chop host CW (lin = 0x3f7fffff). The xr (kkrieger,
+    // werkkzeug1) path above is a new-noise core and keeps the multiply.
+    nffrq = inst->old(DELTA_NOISE_LCG_MSVC)
+                ? calcfreq((pitch + 64.0f) * 0.0078125f)
+                : inst->SRfclinfreq * calcfreq((pitch + 64.0f) * 0.0078125f);
     // whole freq tail (·fci12, pow2, ·base, fistp) as one x87 sequence with a
     // 24-bit fci12 -- bit-exact with the asm (no 80-bit constant / excess precision).
     // era <v1 (fr08): the 2000 synth multiplies by a baked constant 3185015.0
@@ -4046,12 +4066,13 @@ struct V2Reverb
         }
         if (V2Instance::hostIdx(para->vol, i))     gainin = bits2float(t->rvGainin[i]);
         if (V2Instance::hostIdx(para->highcut, i)) damp   = bits2float(t->rvDamp[i]);
-        // Only PC24_DOWN's lowcut differs from default math (its SRfclinfreq
-        // is 0x3f7fffff, not 1.0, so its entries differ from default math). The
-        // PC53_NEAREST table is bit-identical to the default computation, and
-        // PC53_CHOP's is untraced (zeros; that variant has no low-cut stage),
-        // so neither is applied.
-        if (t == &hostfpu::kPc24Down && V2Instance::hostIdx(para->lowcut, i))
+        // Only PC24_DOWN's and PC53_CHOP_LIN's lowcut differ from default math
+        // (their SRfclinfreq is 0x3f7fffff, not 1.0, so their entries differ from
+        // default math). The PC53_NEAREST table is bit-identical to the default
+        // computation, and PC53_CHOP's is untraced (zeros; that variant has no
+        // low-cut stage), so neither is applied.
+        if ((t == &hostfpu::kPc24Down || t == &hostfpu::kPc53ChopLin) &&
+            V2Instance::hostIdx(para->lowcut, i))
           lowcut = bits2float(t->rvLowcut[i]);
       }
   }

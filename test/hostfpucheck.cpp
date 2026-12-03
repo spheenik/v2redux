@@ -26,6 +26,17 @@ struct Rig {
     if (m != HOSTFPU_DEFAULT) synthSetHostFpu(syn, (int)m);
     s = (V2Synth *)syn;
   }
+  // full Era (override masks + host mode), e.g. eras::brullwurfel
+  Rig(const Era &e, int sr = 44100) : mem(synthGetSize() + 64)
+  {
+    void *syn = (void *)(((uintptr_t)mem.data() + 63) & ~(uintptr_t)63);
+    memset(syn, 0, synthGetSize());
+    static unsigned char patchmap[1024];
+    synthInit(syn, patchmap, sr);
+    synthSetEra(syn, e.base, e.overridden, e.forcedNew);
+    if (e.hostFpu != HOSTFPU_DEFAULT) synthSetHostFpu(syn, (int)e.hostFpu);
+    s = (V2Synth *)syn;
+  }
   // globals: rvb{revtime,highcut,lowcut,vol} md{amount,fb,ll,rl,mrate,mdepth,mphase}
   //          vlowcut vhighcut comp{mode,stereo,autogain,lookahead,thresh,ratio,att,rel,outgain}
   void set(int revtime, int highcut, int lowcut, int vol, int amount, int fb,
@@ -41,11 +52,11 @@ struct Rig {
   }
 };
 
-static void checkTable(const hostfpu::Table &T, int base, HostFpu m, bool lowcut)
+static void checkTable(const hostfpu::Table &T, const Era &e, bool lowcut)
 {
   const int v[] = { 0, 1, 37, 64, 100, 127 };
   for (int a : v) for (int b : { 0, 5, 90, 127 }) {
-    Rig r(base, m);
+    Rig r(e);
     r.set(a, a, b, a, b, a, a, b, 0, a, a, b, a, b);
     V2Synth *s = r.s;
     CHECK(bitsf(s->reverb.gainc[0]) == T.rvGainc0[a] && bitsf(s->reverb.gainc[3]) == T.rvGainc3[a], "gainc %d", a);
@@ -62,6 +73,11 @@ static void checkTable(const hostfpu::Table &T, int base, HostFpu m, bool lowcut
     CHECK(bitsf(r.s->compr.outvol) == T.cpOutvol1[b], "outvol1 %d", b);
     CHECK(bitsf(r.s->compr.attack) == T.cpAttack[b] && bitsf(r.s->compr.release) == T.cpRelease[a], "att/rel");
   }
+}
+
+static void checkTable(const hostfpu::Table &T, int base, HostFpu m, bool lowcut)
+{
+  checkTable(T, Era::v(base).withHostFpu(m), lowcut);
 }
 
 // FNV-1a 64 over the full [threshold][outgain] outvol0 grid as seen through the
@@ -160,10 +176,10 @@ static const Golden kGoldChopV5 = {
   0x3e1837f0u,  // outvol3d.1e3f.autogain1 [0][20]
 };
 
-static void checkGolden(const Golden &g, int base, HostFpu m, bool lowcut)
+static void checkGolden(const Golden &g, const Era &e, bool lowcut)
 {
   // (revtime, highcut, lowcut, vol, amount, fb, mrate, mdepth, autogain, look, thr, att, rel, outgain)
-  { Rig r(base, m);
+  { Rig r(e);
     r.set(50, 70, 60, 90, 90, 100, 110, 120, 0, 30, 40, 60, 50, 70);
     V2Synth *s = r.s;
     CHECK(bitsf(s->reverb.gainc[0]) == g.gainc0_50, "golden gainc0[50]");
@@ -179,15 +195,21 @@ static void checkGolden(const Golden &g, int base, HostFpu m, bool lowcut)
     CHECK(bitsf(s->compr.release) == g.rel_50, "golden release[50]");
     CHECK(s->compr.dblen == g.dblen_30, "golden dblen[30]");
     CHECK(bitsf(s->compr.outvol) == g.ov0_40_70, "golden outvol0[40][70] %08x", bitsf(s->compr.outvol)); }
-  { Rig r(base, m); r.set(100, 70, 60, 90, 90, 100, 110, 120, 0, 30, 100, 60, 50, 20);
+  { Rig r(e); r.set(100, 70, 60, 90, 90, 100, 110, 120, 0, 30, 100, 60, 50, 20);
     CHECK(bitsf(r.s->reverb.gainc[3]) == g.gainc3_100, "golden gainc3[100]");
     CHECK(bitsf(r.s->compr.outvol) == g.ov0_100_20, "golden outvol0[100][20]"); }
-  { Rig r(base, m); r.set(37, 70, 60, 90, 90, 100, 110, 120, 0, 30, 40, 60, 50, 70);
+  { Rig r(e); r.set(37, 70, 60, 90, 90, 100, 110, 120, 0, 30, 40, 60, 50, 70);
     CHECK(bitsf(r.s->reverb.gaina[1]) == g.gaina1_37, "golden gaina1[37]"); }
-  { Rig r(base, m); r.set(50, 70, 60, 90, 90, 100, 110, 120, 1, 30, 40, 60, 50, 70);
+  { Rig r(e); r.set(50, 70, 60, 90, 90, 100, 110, 120, 1, 30, 40, 60, 50, 70);
     CHECK(bitsf(r.s->compr.outvol) == g.ov1_70, "golden outvol1[70]"); }
-  { Rig r(base, m); r.set(50, 70, 60, 90, 90, 100, 110, 120, 1, 30, 100, 60, 50, 20);
+  { Rig r(e); r.set(50, 70, 60, 90, 90, 100, 110, 120, 1, 30, 100, 60, 50, 20);
     CHECK(bitsf(r.s->compr.outvol) == g.ov1_20, "golden outvol1[20]"); }
+}
+
+
+static void checkGolden(const Golden &g, int base, HostFpu m, bool lowcut)
+{
+  checkGolden(g, Era::v(base).withHostFpu(m), lowcut);
 }
 
 // per-channel chorus/comp never use the tables: identical to default math
@@ -212,6 +234,9 @@ static void checkChannelUntouched(int base, HostFpu m)
         bitsf(c.release) == bitsf(d.release), "channel comp differs (mode %d)", (int)m);
 }
 
+// fr-028 brullwurfel musicdisk engine under its host CW 0x1e3f (src/v2eradb.h kBrullwurfel)
+static const Era kBrull = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
+
 int main()
 {
   checkTable(hostfpu::kPc24Down, 5, HOSTFPU_PC24_DOWN, true);
@@ -219,17 +244,23 @@ int main()
   checkTable(hostfpu::kPc53Chop, 1, HOSTFPU_PC53_CHOP, false);
   checkTable(hostfpu::kPc53Nearest, 5, HOSTFPU_PC53_NEAREST, true);
   checkTable(hostfpu::kPc53ChopV5, 5, HOSTFPU_PC53_CHOP, true);
+  checkTable(hostfpu::kPc53ChopLin, kBrull, true);
 
   checkOutvol0Hash("PC24_DOWN", hostfpu::kPc24Down);
   checkOutvol0Hash("PC53_CHOP", hostfpu::kPc53Chop);
   checkOutvol0Hash("PC53_NEAREST", hostfpu::kPc53Nearest);
   checkOutvol0Hash("PC53_CHOP_V5", hostfpu::kPc53ChopV5);
+  checkOutvol0Hash("PC53_CHOP_LIN", hostfpu::kPc53ChopLin);
 
   checkGolden(kGoldDown, 5, HOSTFPU_PC24_DOWN, true);
   checkGolden(kGoldChop, 3, HOSTFPU_PC53_CHOP, false);
   checkGolden(kGoldChop, 1, HOSTFPU_PC53_CHOP, false);
   checkGolden(kGoldPc53Nearest, 5, HOSTFPU_PC53_NEAREST, true);
   checkGolden(kGoldChopV5, 5, HOSTFPU_PC53_CHOP, true);
+  // brullwurfel's own set code traced at CW 0x1e3f: the same table words as
+  // candytron's at the golden probes (the two cores differ in the init constants
+  // and the global moddel's truncation, checked below)
+  checkGolden(kGoldChopV5, kBrull, true);
   checkChannelUntouched(5, HOSTFPU_PC24_DOWN);
   checkChannelUntouched(3, HOSTFPU_PC53_CHOP);
   checkChannelUntouched(5, HOSTFPU_PC53_NEAREST);
@@ -256,6 +287,21 @@ int main()
     CHECK(bitsf(q.s->instance.SRfcobasefrq) == hostfpu::kPc53ChopV5Cobase, "v5 chop cobase");
     CHECK(bitsf(q.s->instance.SRfcBoostSin) == hostfpu::kPc53ChopV5BoostSin, "v5 chop sin");
     CHECK(bitsf(q.s->instance.SRfcBoostCos) == hostfpu::kPc53ChopV5BoostCos, "v5 chop cos"); }
+  // Table selection at host PC53_CHOP: the v5 candytron core (fr-024/fr-029) vs the
+  // early-v5 old-osc core (brullwurfel), keyed on the old NOISE_LCG_MSVC +
+  // OSC_FREQ_CONST rows; each has its own init constants (cobase differs by 2x)
+  { Rig q(kBrull), v5(5, HOSTFPU_PC53_CHOP);
+    CHECK(q.s->instance.hostTable() == &hostfpu::kPc53ChopLin, "brullwurfel era -> ChopLin");
+    CHECK(v5.s->instance.hostTable() == &hostfpu::kPc53ChopV5, "candytron-core v5 -> ChopV5");
+    CHECK(bitsf(q.s->instance.SRfclinfreq) == hostfpu::kPc53ChopLinLin, "lin chop lin");
+    CHECK(bitsf(q.s->instance.SRfcobasefrq) == hostfpu::kPc53ChopLinCobase, "lin chop cobase");
+    CHECK(bitsf(q.s->instance.SRfcBoostSin) == hostfpu::kPc53ChopLinBoostSin, "lin chop sin");
+    CHECK(bitsf(q.s->instance.SRfcBoostCos) == hostfpu::kPc53ChopLinBoostCos, "lin chop cos");
+    CHECK(hostfpu::kPc53ChopLinCobase != hostfpu::kPc53ChopV5Cobase, "ChopLin/V5 cobase must differ");
+    // only one of the two old rows -> not the brullwurfel core
+    CHECK(Rig(Era::v(5).with(DELTA_NOISE_LCG_MSVC, Era::Old).withHostFpu(HOSTFPU_PC53_CHOP))
+              .s->instance.hostTable() == &hostfpu::kPc53ChopV5, "single old row must stay ChopV5");
+  }
   { Rig r(5, HOSTFPU_DEFAULT), q(5, HOSTFPU_PC53_NEAREST);
     CHECK(bitsf(r.s->instance.SRfclinfreq) == 0x3f800000u, "default lin");
     CHECK(bitsf(q.s->instance.SRfclinfreq) == 0x3f800000u, "nearest leaves consts"); }

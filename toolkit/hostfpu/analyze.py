@@ -1,6 +1,6 @@
 import sys, json, collections
 name = sys.argv[1]
-RN = {'fr014':3,'flybye':3,'fr08':3,'fr019':4,'candytron':4,'kkrieger':4,'12dolls':4}[name]
+RN = {'fr014':3,'flybye':3,'fr08':3,'fr019':4,'candytron':4,'brullwurfel':4,'kkrieger':4,'12dolls':4}[name]
 hascomp = name != 'fr08'
 rev_names = (['revtime','highcut','vol'] if RN==3 else ['revtime','highcut','lowcut','vol'])
 pn = rev_names + ['mdamount','mdfb','mdllength','mdrlength','mdmrate','mdmdepth','mdmphase','vlowcut','vhighcut']

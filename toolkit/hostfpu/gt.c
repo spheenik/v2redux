@@ -61,6 +61,9 @@ static u32 rs=0x12345678u; static u32 rnd(void){ rs^=rs<<13; rs^=rs>>17; rs^=rs<
 int main(int argc,char**argv){
   oracle_install_faults();
   oracle_map_image(argv[1], IMG_SIZE);
+#ifdef PRE_WORD_VA
+  *(u32*)(uintptr_t)PRE_WORD_VA = PRE_WORD_VAL;
+#endif
 #ifdef IAT_ALLOC
   *(u32*)(uintptr_t)IAT_ALLOC=(u32)(uintptr_t)&stub_alloc;
   *(u32*)(uintptr_t)IAT_ALLOC2=(u32)(uintptr_t)&stub_ident;
