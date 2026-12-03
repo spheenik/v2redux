@@ -458,39 +458,44 @@ int main(int argc, char **argv)
     // 10. Channel mod source 0 is the channel's a1gain, not a voice velocity,
     //     in the old builds (DELTA_CHANMOD_NO_VOICE_SRC; the asm channel loop runs
     //     on the chan struct, `fld [ebp+4]`). fr-027 patch 1 carries
-    //     `vel * (val 0) -> comp outgain`. Neutralizing that one mod (val 0 -> 64,
-    //     scale 0) must not change the old render (a1gain is 0 there) but must
-    //     change the v6-style render (voice velocity 127 drives outgain to 0).
+    //     `src 0 * (val 0) -> comp outgain`. With a1gain 0 (reverb send 0) the old era
+    //     ignores that mod; with the reverb send raised (a1gain > 0) the same mod
+    //     must change the old render, and the new era (voice velocity) differs from old.
     static const unsigned char pat[13] = { 4, 0, 127, 37, 9, 127, 4, 9, 64, 4, 0, 0, 83 };
-    unsigned char *neutral = (unsigned char *)malloc(f27Len);
-    memcpy(neutral, f27, f27Len);
+    unsigned char *img[4];   // 0 base, 1 mod neutralized, 2 reverb send 64, 3 both
+    for (int k = 0; k < 4; k++) { img[k] = (unsigned char *)malloc(f27Len); memcpy(img[k], f27, f27Len); }
     size_t at = f27Len;
     for (size_t i = 0; i + sizeof pat <= f27Len; i++)
       if (!memcmp(f27 + i, pat, sizeof pat)) { at = i; break; }
-    CHECK(at != f27Len, "fr027 velocity->outgain mod pattern not found");
-    if (at != f27Len) {
-      neutral[at + 11] = 64;
+    CHECK(at != f27Len && at >= 25, "fr027 velocity->outgain mod pattern not found");
+    if (at != f27Len && at >= 25) {
+      CHECK(f27[at - 25] == 0, "fr027 patch 1 reverb send (aux1) is not 0");
+      for (int k = 1; k < 4; k += 2) img[k][at + 11] = 64;   // val 0 -> 64: mod scale 0
+      for (int k = 2; k < 4; k++) img[k][at - 25] = 64;      // aux1 > 0
       const Era oldE = eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST);
       const Era newE = oldE.with(DELTA_CHANMOD_NO_VOICE_SRC, Era::New);
-      float *r[4] = { nullptr, nullptr, nullptr, nullptr };
-      const unsigned char *src[4] = { f27, neutral, f27, neutral };
-      const Era eras4[4] = { oldE, oldE, newE, newE };
-      for (int k = 0; k < 4; k++) {
+      float *r[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+      const int which[6] = { 0, 1, 2, 3, 0, 1 };
+      const Era eras6[6] = { oldE, oldE, oldE, oldE, newE, newE };
+      for (int k = 0; k < 6; k++) {
         Player pk;
-        if (pk.open(src[k], f27Len, eras4[k]) != Result::OK) { CHECK(false, "fr027 open %d failed", k); continue; }
+        if (pk.open(img[which[k]], f27Len, eras6[k]) != Result::OK) { CHECK(false, "fr027 open %d failed", k); continue; }
         r[k] = renderFrames(pk, kFrames);
       }
-      if (r[0] && r[1] && r[2] && r[3]) {
+      bool all = true;
+      for (int k = 0; k < 6; k++) all = all && r[k];
+      if (all) {
         const size_t bytes = sizeof(float) * 2u * kFrames;
-        CHECK(memcmp(r[0], r[1], bytes) == 0, "old chan velocity source is not a1gain (mod changed render)");
+        CHECK(memcmp(r[0], r[1], bytes) == 0, "old chan velocity source is not a1gain (mod changed render at a1gain 0)");
+        CHECK(memcmp(r[2], r[3], bytes) != 0, "old chan velocity source ignores a1gain (mod had no effect at a1gain > 0)");
 #if V2_VER_MIN != V2_VER_MAX   // single-version builds ignore era masks
-        CHECK(memcmp(r[2], r[3], bytes) != 0, "new chan velocity source ignored the voice velocity");
-        CHECK(memcmp(r[0], r[2], bytes) != 0, "old vs new chan velocity source identical");
+        CHECK(memcmp(r[4], r[5], bytes) != 0, "new chan velocity source ignored the voice velocity");
+        CHECK(memcmp(r[0], r[4], bytes) != 0, "old vs new chan velocity source identical");
 #endif
       }
-      for (int k = 0; k < 4; k++) free(r[k]);
+      for (int k = 0; k < 6; k++) free(r[k]);
     }
-    free(neutral);
+    for (int k = 0; k < 4; k++) free(img[k]);
   }
 #endif
 

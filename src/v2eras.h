@@ -180,9 +180,13 @@ struct V2DeltaRow {
 //    RVB_E_FULLPREC (5, PROVEN both sides; the threshold is a proxy): these follow the engine build date, not the
 //    format version. (RVB_E_FULLPREC's old behavior was observed under the
 //    harness default CW PC64, not a demo host; a host mode overrides it.) Old in flybye (v1: MSVC LCG @0x40e7dc, baked 3185015.0
-//    @0x40e5c0, render driver @0x40ff83, syReverbSet @0x40f89e) and in the
-//    early v5 builds fr-022 (LCG @0x40da0a, render driver @0x40f2ae) and
-//    fr-027. LCG and FREQ_CONST are also old in fr014 (v3; sine advances freq<<2
+//    @0x40e5c0, render driver @0x40ff83, syReverbSet @0x40f89e; fdivrp @0x40f8ab) and in the
+//    early v5 builds fr-022 (LCG @0x40da0a, render driver @0x40f2ae, baked
+//    3185015.0 @0x40d668, reverb set fdivrp @0x40ec86) and fr-027 (baked
+//    3185015.0 @0x40d048, reverb set fdivrp @0x40e666). The reverb set in
+//    flybye/fr-022/fr-027 has no SRfclinfreq fmuls (candytron @0x41f27d has
+//    them); only that code shape is proven, the precision part is unobservable
+//    under real hosts. LCG and FREQ_CONST are also old in fr014 (v3; sine advances freq<<2
 //    @0x40e7a4) and fr019 (v4). New in brullwurfel (fr-028, 2002-09) and
 //    candytron (LCG 0xbb38435 @0x41dff5, SRfclinfreq @0x41f27d). Format v5
 //    straddles the flip; flipsAt 5 is the proxy for unknown v5 files, and the
@@ -214,7 +218,8 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // NOISE_LCG/FREQ_CONST (those
                                                      // stay old at v3). v2 gap: no
                                                      // binary, box like its v1 neighbor.
-  /* DELTA_NOISE_LCG_MSVC     */ { 5, EV_PROVEN   }, // old in fr-022/fr-027 (whole-song exact), new in
+  /* DELTA_NOISE_LCG_MSVC     */ { 5, EV_PROVEN   }, // old (baked 3185015.0): fr-022 @0x40d668, fr-027
+                                                     // @0x40d048 (whole-song exact), flybye @0x40e5c0; new in
                                                      // candytron; build-date flip, see threshold notes
   /* DELTA_NATIVE_FSIN        */ { 6, EV_PROVEN   }, // v5 osc/LFO/FM = native
                                                      // fsin (binary @0x41dfc3/
@@ -244,8 +249,11 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
   /* DELTA_KEYSYNC_OSC_ONLY   */ { 6, EV_PROVEN   }, // v5 noteOn: oks!=0 only
                                                      // zeros osc counters, no
                                                      // HARDSYNC path
-  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_PROVEN   }, // old: flybye @0x40f89e (code shape; the
-                                                     // PC24 host mode overrides it); new: candytron
+  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_PROVEN   }, // old by code shape (reverb set without the
+                                                     // SRfclinfreq fmuls): flybye @0x40f8ab, fr-022
+                                                     // @0x40ec86, fr-027 @0x40e666; new: candytron
+                                                     // @0x41f27d. Only the shape is proven; the
+                                                     // precision part is unobservable under real hosts
   /* DELTA_NO_COMP_BOOST      */ { 1, EV_ANCHORED },
   /* DELTA_NO_AUX_BUSSES      */ { 6, EV_PROVEN   }, // v5 osc jtab modes 6/7 =
                                                      // off, no aux bus code
@@ -376,10 +384,10 @@ static_assert(voicePoolSize(1) == 16, "v1 pool is 16 (flybye)");
 static_assert(voicePoolSize(5) == 32, "v5 pool is 32 (fr-022 AND candytron)");
 static_assert(voicePoolSize(6) == 64, "v6 pool is 64 (synth.asm)");
 // channel mod source filter: v3..v5 skip voice-private sources, v6 applies all
-static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 3), "v3 channel mods skip src>=8 (fr014)");
-static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 4), "v4 channel mods skip src>=8 (fr019)");
-static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 5), "v5 channel mods skip src>=8 (candytron/kkrieger)");
-static_assert(!oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 6), "v6 channel mods apply all sources");
+static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 3), "v3 channel mods skip src>=8 (fr014); src 0 = chan a1gain");
+static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 4), "v4 channel mods skip src>=8 (fr019); src 0 = chan a1gain");
+static_assert(oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 5), "v5 channel mods skip src>=8 (candytron/kkrieger); src 0 = chan a1gain");
+static_assert(!oldBehavior(DELTA_CHANMOD_NO_VOICE_SRC, 6), "v6 channel mods apply all sources; src 0 = voice velocity");
 // voice Note mod source: absent through v5 (default), present in v6
 static_assert(oldBehavior(DELTA_NO_MODSRC_NOTE, 5), "v5 default has no Note mod source");
 static_assert(!oldBehavior(DELTA_NO_MODSRC_NOTE, 6), "v6 has the Note mod source");
@@ -705,9 +713,11 @@ inline const char *ronanShapeName(RonanShape s)
 // (both are shown separately; see hostFpuName/ronanShapeName) (compare with
 // Era::operator==, i.e. by effective behavior). Static string, never null.
 //   - Auto -> "auto".
-//   - The first match in this fixed order wins: kkrieger2004, werkkzeug1,
-//     werkkzeug3, "werkkzeug3 (no Ronan)", fr08, flybye, fr014, fr019, candytron,
-//     release2004. fr08/flybye/fr014/fr019/candytron/release2004 are plain
+//   - The first match in this fixed order wins: candytron, kkrieger2004,
+//     werkkzeug1, werkkzeug3, "werkkzeug3 (no Ronan)", fr08, flybye, fr014,
+//     fr019, fr022, release2004 (candytron is first so that in a reduced build,
+//     where the catalog collapses, candytron files still report "candytron").
+//     fr08/flybye/fr014/fr019/candytron/release2004 are plain
 //     Era::v(0/1/3/4/5/6), so Era::v(5) IS eras::candytron (the catalog cannot
 //     tell them apart) and reports "candytron"; Era::v(6) reports "release2004".
 //     A format-v5 file's *default* era is kkrieger2004, not candytron.
@@ -717,6 +727,7 @@ inline const char *eraProfileName(const Era &e)
 {
   if (e.isAuto()) return "auto";
   const Era b = e.withHostFpu(HOSTFPU_DEFAULT).withRonanShape(RONAN_SHAPE_DEFAULT);
+  if (b == eras::candytron) return "candytron";   // first: in a reduced build the catalog collapses onto it
   if (b == eras::kkrieger2004) return "kkrieger2004";
   if (b == eras::werkkzeug1) return "werkkzeug1";
   if (b == eras::werkkzeug3) return "werkkzeug3";
@@ -727,7 +738,6 @@ inline const char *eraProfileName(const Era &e)
   if (b == eras::fr014) return "fr014";
   if (b == eras::fr019) return "fr019";
   if (b == eras::fr022) return "fr022";
-  if (b == eras::candytron) return "candytron";
   if (b == eras::release2004) return "release2004";
   if (e.overridden == 0u && e.base == 2) return "v2 (format baseline)";
   return "custom";

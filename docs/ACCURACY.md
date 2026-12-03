@@ -228,14 +228,13 @@ fr-022 final and fr-027 are v5 files played by the 2000-2001 synth core, so
 `eras::fr022` is `candytron` with `NOISE_LCG_MSVC`, `OSC_FREQ_CONST`,
 `TICK_BEFORE_SET`, `SUBFRAME_RENDER` and `RVB_E_FULLPREC` old (the last is not
 discriminated by the render: the PC24-nearest host mode overrides it, see
-[Host control word](#host-control-word); it is old by code shape at the flybye address
-0x40f89e). The host CW is
+[Host control word](#host-control-word); it is old by code shape: no SRfclinfreq fmuls after the square, at flybye
+0x40f8ab, fr-022 0x40ec86, fr-027 0x40e666; candytron has them at 0x41f27d). The host CW is
 0x007f (PC24 nearest) for both; with it each song renders bit-exact against its
 own engine (`oracle/run_generic.py` on the unpacked demo) up to a denormal tail
 after the last note, the same x87-register effect as [fr019](#fr019-denormal-tail):
 fr-022 from 345.07 s (max 5.8e-40), fr-027 from 438.6 s (max 3.6e-39). The sweep
-allows max|d| <= 1e-38. No other ledger row was needed; the five were not
-ablated one by one. fr-027 also exercised the
+allows max|d| <= 1e-38. No other ledger row was needed. fr-027 also exercised the
 channel-velocity source quirk in the [bug list](#known-asm-bugs-reproduced).
 
 ### Host control word
@@ -339,8 +338,8 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   `fld [ebp+4]` = the channel's `a1gain` (fr-027 0x40eb03, candytron 0x41f739,
   same code in fr-022 and fr-027), not the voice velocity. The v6 asm
   (`storeChanValues`) reads `syWV2.velo`. Era-gated, not a compile switch. It
-  shows only in songs with a velocity to channel-parameter mod (fr-027 ch1:
-  velocity to comp outgain, which with a voice velocity would cut the channel
+  shows only in songs with a velocity to channel-parameter mod (fr-027 patch 1, played by
+  channel index 1 (0-based): velocity to comp outgain, which with a voice velocity would cut the channel
   to 1/16).
 
 ## Known limits
