@@ -450,8 +450,10 @@ int main(int argc, char **argv)
     CHECK(p27.open(f27, f27Len, Era::Auto()) == Result::OK, "fr027 Auto open failed");
     CHECK(p22.era() == eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST), "fr022_final not eras::fr022");
     CHECK(p27.era() == eras::fr022.withHostFpu(HOSTFPU_PC24_NEAREST), "fr027 not eras::fr022");
+#if V2_VER_MIN == 0 && V2_VER_MAX == 6   // reduced builds collapse the catalog
     CHECK(strcmp(eraProfileName(p27.era()), "fr022") == 0, "fr022 profile name");
     CHECK(p27.era() != eras::candytron.withHostFpu(HOSTFPU_PC24_NEAREST), "fr022 == candytron");
+#endif
 
     // 10. Channel mod source 0 is the channel's a1gain, not a voice velocity,
     //     in the old builds (DELTA_CHANMOD_NO_VOICE_SRC; the asm channel loop runs
@@ -481,8 +483,10 @@ int main(int argc, char **argv)
       if (r[0] && r[1] && r[2] && r[3]) {
         const size_t bytes = sizeof(float) * 2u * kFrames;
         CHECK(memcmp(r[0], r[1], bytes) == 0, "old chan velocity source is not a1gain (mod changed render)");
+#if V2_VER_MIN != V2_VER_MAX   // single-version builds ignore era masks
         CHECK(memcmp(r[2], r[3], bytes) != 0, "new chan velocity source ignored the voice velocity");
         CHECK(memcmp(r[0], r[2], bytes) != 0, "old vs new chan velocity source identical");
+#endif
       }
       for (int k = 0; k < 4; k++) free(r[k]);
     }

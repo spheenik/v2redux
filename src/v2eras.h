@@ -244,8 +244,8 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
   /* DELTA_KEYSYNC_OSC_ONLY   */ { 6, EV_PROVEN   }, // v5 noteOn: oks!=0 only
                                                      // zeros osc counters, no
                                                      // HARDSYNC path
-  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_PROVEN   }, // old: flybye @0x40f89e, fr-022/fr-027 (whole-song
-                                                     // exact); new: candytron
+  /* DELTA_RVB_E_FULLPREC     */ { 5, EV_PROVEN   }, // old: flybye @0x40f89e (code shape; the
+                                                     // PC24 host mode overrides it); new: candytron
   /* DELTA_NO_COMP_BOOST      */ { 1, EV_ANCHORED },
   /* DELTA_NO_AUX_BUSSES      */ { 6, EV_PROVEN   }, // v5 osc jtab modes 6/7 =
                                                      // off, no aux bus code

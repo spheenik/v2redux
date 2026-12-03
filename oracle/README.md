@@ -100,7 +100,7 @@ the default of the API the demo initialises. The port stores the same value in
 | c1_flybye, c1_fr014 | 0x1e3f | PC53, chop | explicit `fldcw`; no `CreateDevice`/`Reset` between it and the last `SetGlobals` | moderate-high |
 | c1_fr08 | 0x007f | PC24, nearest | Direct3D 8 default | high |
 | c1_fr019 | 0x007f | PC24, nearest | Direct3D 8 default | moderate |
-| fr-022 final, fr-027 (`run_generic.py`; the sweep passes `--host-cw`) | 0x007f | PC24, nearest | Direct3D 8 default (both import `Direct3DCreate8`; the only `fldcw` sites are in render and ProcessMIDI, fr-022 0x40f280 to 0x40f50d, fr-027 0x40ec60 to 0x40eeed). Whole-song bit-exact at 0x007f; the chop mode 0x1e3f leaves a 1.6e-6 residual in fr-022 | moderate-high |
+| fr-022 final, fr-027 (`run_generic.py`; the sweep passes `--host-cw`) | 0x007f | PC24, nearest | Direct3D 8 default (both import `Direct3DCreate8`; no absolute-address `fldcw` outside the render and ProcessMIDI routines, fr-022 0x40f280 to 0x40f50d, fr-027 0x40ec60 to 0x40eeed). Whole-song bit-exact at 0x007f | moderate-high |
 | 12dolls | 0x027f | PC53, nearest | Win32 CRT default; imports only KERNEL32, DSOUND, USER32 and has no `fldcw` outside render and ProcessMIDI | high |
 | ino (`run_generic.py`; the sweep passes `--host-cw`) | 0x007f | PC24, nearest | Direct3D 9 `CreateDevice` without `FPU_PRESERVE` (ino.bin 0x10035ff to 0x100363d); synth init runs lazily from the audio callback, so the order against `CreateDevice` is not proven | moderate; the render is identical at 0x007f and 0x027f |
 | c3_brullwurfel | not loaded | process default 0x037f | not traced | unknown |
