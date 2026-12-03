@@ -191,8 +191,11 @@ struct V2DeltaRow {
 //    flybye/fr-022/fr-027 has no SRfclinfreq fmuls (candytron @0x41f27d has
 //    them); only that code shape is proven, the precision part is unobservable
 //    under real hosts. LCG and FREQ_CONST are also old in fr014 (v3; sine advances freq<<2
-//    @0x40e7a4) and fr019 (v4). New in brullwurfel (fr-028, 2002-09) and
-//    candytron (LCG 0xbb38435 @0x41dff5, SRfclinfreq @0x41f27d). Format v5
+//    @0x40e7a4) and fr019 (v4). New in candytron (LCG 0xbb38435 @0x41dff5,
+//    SRfclinfreq @0x41f27d). brullwurfel (fr-028, 2002-09) is the transition
+//    build (eras::brullwurfel): osc noise LCG/filter @0x403f02 and the osc phase
+//    advance (shl edx,2 @0x403eb4/0x403f75) are still old; render driver
+//    @0x40588f, reverb set @0x40517e and the LFO S&H LCG are already new. Format v5
 //    straddles the flip; flipsAt 5 is the proxy for unknown v5 files, and the
 //    early-v5 old-core songs (fr022_final, fr027) are named by eras::fr022
 //    (DB entries), both whole-song bit-exact against their own engines.

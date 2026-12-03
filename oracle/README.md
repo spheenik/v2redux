@@ -101,6 +101,7 @@ the default of the API the demo initialises. The port stores the same value in
 | song | CW | mode | provenance | confidence |
 |---|---|---|---|---|
 | kkrieger, candytron | 0x143f | PC24, round down | explicit `fldcw` | high |
+| fr-024, fr-029 | 0x1e3f | PC53, chop | explicit `fldcw`. Whole-song bit-exact with `candytron` + PC53 chop (v5 table) | moderate-high |
 | flybye, fr014 | 0x1e3f | PC53, chop | explicit `fldcw`; no `CreateDevice`/`Reset` between it and the last `SetGlobals` | moderate-high |
 | fr-022 party (v3) | 0x1e3f | PC53, chop | one explicit `fldcw` at 0x40dfb5. Whole-song bit-exact with the `fr014` era | moderate-high |
 | fr08 | 0x007f | PC24, nearest | Direct3D 8 default | high |
@@ -109,7 +110,7 @@ the default of the API the demo initialises. The port stores the same value in
 | fr-022 final, fr-027 | 0x007f | PC24, nearest | Direct3D 8 default (both import `Direct3DCreate8`; no absolute-address `fldcw` outside the render and ProcessMIDI routines, fr-022 0x40f280 to 0x40f50d, fr-027 0x40ec60 to 0x40eeed). Whole-song bit-exact at 0x007f | moderate-high |
 | 12dolls | 0x027f | PC53, nearest | Win32 CRT default; imports only KERNEL32, DSOUND, USER32 and has no `fldcw` outside render and ProcessMIDI | high |
 | ino | 0x007f | PC24, nearest | Direct3D 9 `CreateDevice` without `FPU_PRESERVE` (ino.bin 0x10035ff to 0x100363d); synth init runs lazily from the audio callback, so the order against `CreateDevice` is not proven | moderate; the render is identical at 0x007f and 0x027f |
-| brullwurfel | 0x027f (default) | PC53, nearest | not traced | unknown |
+| brullwurfel | 0x1e3f | PC53, chop | `WinMain` `fldcw` at 0x40270b; a residual vs the oracle remains open, so the hash DB does not map it yet | low |
 | any other (`--host-cw`) | default 0x027f | Win32 CRT default, PC53 nearest | `run_generic.py` without `--host-cw` picks the located `fldcw` or the D3D heuristic, see `--help` | |
 
 `V2_HOST_CW` (hex) overrides any of these, e.g. `V2_HOST_CW=0x037f` for PC64.

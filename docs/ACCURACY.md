@@ -60,7 +60,7 @@ post-song tail where the signal is below 1e-30 and the x87 and port arithmetic d
 the last measurement. The sweep renders each song with a named era (what
 `portrender` takes), except ino, which uses `Era::Auto()`. The hash DB and
 `Auto()` resolution are covered separately by `test/eracheck`, which checks that
-the candytron, kkrieger, 12dolls, pzero, fr-022 and fr-027 songs, and the v3 party songs,
+the candytron, kkrieger, 12dolls, pzero, fr-022, fr-027, fr-024 and fr-029 songs, and the v3 party songs,
 resolve to the expected era and
 host CW and that an unknown song falls back to the version default. It does not
 compare against an oracle.
@@ -77,8 +77,8 @@ compare against an oracle.
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
 | 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
-| fr-024, fr-029 | v5 | `candytron` | n/a | corr 0.99999 / 0.99956, last measured June 2026 | none |
-| brullwurfel (fr-028) | v5 | `candytron` | n/a | residual from a noise-seed difference between builds ([limits](#known-limits)), last measured June 2026 | none |
+| fr-024 (breakpoint 2003), fr-029 (dopplerdefekt) | v5 | `candytron` via `Auto()` | PC53 chop (`fldcw` 0x1e3f) | bit-exact, whole song | sweep, optional (needs `fr024.zip`, `fr029.zip`) |
+| brullwurfel (fr-028) | v5 | `Auto()` still resolves to `candytron`; `brullwurfel` exists | 0x1e3f at the `WinMain` `fldcw` 0x40270b, residual open | transition build explained ([limits](#known-limits)); hash DB not mapped to `brullwurfel` yet, pending the host CW residual | none |
 | fr-022 final (ein.schlag) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 345 s (5.8e-40) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-022_final.zip`) |
 | fr-027 (out of the blue) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 438.6 s (3.6e-39) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-027_final.zip`) |
 | werkkzeug3 hybrids (ELEKTROSPACK, Short Stuff, tristar, fr-048, fr-052) | v6 | `werkkzeug3` | n/a | profile from disassembly of the three hybrid builds and a 180 s oracle comparison | none |
@@ -101,7 +101,8 @@ Catalog (`eras::` in `src/v2eras.h`), one entry per disassembled period binary:
 | profile | what it is |
 | --- | --- |
 | `fr08`, `flybye`, `fr014`, `fr019`, `candytron` | `Era::v(0)`, `v(1)`, `v(3)`, `v(4)`, `v(5)`: the clean cases |
-| `fr022` | `candytron` with the five build-date rows old: a v5 file played by the 2000-2001 core (fr-022 final, fr-027) |
+| `fr022` | `candytron` with the five build-date rows old plus the LFO S&H LCG: a v5 file played by the 2000-2001 core (fr-022 final, fr-027) |
+| `brullwurfel` | `candytron` with the osc noise LCG and the osc phase constant old: the 2002-09 transition build (render driver, reverb set and LFO S&H LCG already new) |
 | `kkrieger2004` | a v5 file played by the 2004 engine: native fsin and fpatan replaced by the polynomials, folded bitcrusher gain, no ch15 CC6 hicut, Note mod source present |
 | `werkkzeug1` | `kkrieger2004` without the Note mod source, rendering at PC64 chop (ino) |
 | `werkkzeug3` | v6 file played by an intermediate engine: pool 32, no Moog, no DC filters, rdtsc seeds, osc-only keysync, SVF without the DC undo |
@@ -155,8 +156,11 @@ Still `EV_ASSUMED`: `NO_RONAN_CHANNEL` at flipsAt 5 and `POLY_16` at 3.
 sides: old in fr-022 final, fr-027 and flybye (the first two by whole-song match,
 `RVB_E_FULLPREC` by code shape only), new in candytron. They are the same
 build-date change (old core through fr-027 and fr-022 final, 2002-07/08; new core
-in brullwurfel, 2002-09). Format v5 straddles it, so flipsAt 5 is only the proxy
-for unnamed v5 files; the two early songs are named in the hash DB (`fr022`).
+in brullwurfel, 2002-09; brullwurfel is the transition build, `eras::brullwurfel`).
+Format v5 straddles it, so flipsAt 5 is only the proxy for unnamed v5 files; the
+two early songs are named in the hash DB (`fr022`). The LFO sample&hold LCG
+(`DELTA_LFO_SH_LCG_MSVC`, flipsAt 5, proven) is a separate row: new in
+brullwurfel (0x404367) and candytron (0x41e455), old in fr-022 (0x40de67).
 
 ## Bug classes
 
@@ -248,7 +252,7 @@ channel-velocity source quirk in the [bug list](#known-asm-bugs-reproduced).
 Set-time code runs under the host's control word, not the synth's PC24 nearest.
 Sensitive values are the reverb gains, mod-delay constants, compressor tables
 and the `synthInit` sample-rate constants. `Era::hostFpu` selects one of
-`PC24_NEAREST`, `PC24_DOWN`, `PC53_CHOP`, `PC53_NEAREST` (default: the port's
+`PC24_NEAREST`, `PC24_DOWN`, `PC53_CHOP`, `PC53_NEAREST` (`PC53_CHOP` has two tables, picked by code variant: no-lin for v1/v3, v5 "lin" for fr-024/fr-029) (default: the port's
 own math, equal to PC24 nearest). The tables in `src/v2hostfpu_tables.h` were
 generated by calling each demo image's own set routines under each control word
 (`toolkit/gen_hostfpu_tables.py`). `test/hostfpucheck` pins a FNV-1a hash of the
@@ -330,6 +334,10 @@ sample.
 
 ### Known ASM bugs reproduced
 
+(Port bug, fixed: the bitcrusher set truncated `crush2` and `crxor`; the asm
+does `fld; fistp` under the ProcessMIDI CW, so they round to nearest, fr-024
+0x40c817/0x40c81d. Under the PC64 chop render modes they still truncate.)
+
 Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
 
 - `BUG_V2_FM_RANGE`: broken sine range reduction in FM oscillators.
@@ -350,10 +358,14 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
 
 ## Known limits
 
-- **brullwurfel (fr-028, 2002-09).** Same modern LCG as candytron but a
-  different per-voice noise seed. A noise-heavy channel (ch1 of the re-exported
-  fr08 song) is decorrelated from the port, which equals candytron to 1 ULP. A
-  seed is not something the v2m can carry, so it is not an era row.
+- **brullwurfel (fr-028, 2002-09).** A transition build, now `eras::brullwurfel`:
+  the osc noise (MSVC LCG and filter @0x403f02 = fr-022 @0x40da08) and the osc
+  phase advance (`shl edx,2` @0x403eb4/0x403f75, `fmul [0x408030]` @0x403be6) are
+  still old; the render driver (0x40588f = candytron 0x41f8c2), the reverb set
+  (`fmul [0x408034]` @0x40517e) and the LFO S&H LCG are new. The hash DB still
+  maps the brullwurfel songs to `candytron`: the host CW (0x1e3f `fldcw` in
+  `WinMain` at 0x40270b) is not yet reproduced and a residual remains, so the
+  mapping waits on that.
 - **Format v2.** No song or binary of that version is known. fr-minus-03
   farbomat, the only lead, is v3 (it sits in the sweep as a v3 song). Behavior at v2 is the proxy of its neighbors,
   and the 16 to 32 voice pool step cannot be pinned further.
