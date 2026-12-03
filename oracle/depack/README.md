@@ -1,8 +1,8 @@
 # oracle/depack
 
 Offline tools that turn a demo executable into a flat image, its embedded
-`.v2m` songs, and the addresses of its V2 synth. The oracle harnesses
-(`../oracle.h`, `../harness/`) are described in [../README.md](../README.md).
+`.v2m` songs, and the addresses of its V2 synth. The oracle
+(`../oracle.h`, `../generic_oracle.c`) is described in [../README.md](../README.md).
 
 ## Modules
 
@@ -62,9 +62,9 @@ results bit for bit, while QEMU/Unicorn rounds those instructions through
 double (measured: `fsin` ~679 ULP, `f2xm1` ~1936, `fpatan` ~837). Unicorn is used
 for unpacking only.
 
-A harness includes `oracle.h`, supplies its image size, init/render VAs and rdtsc
-sites, and drives the in-image player. Build:
-`gcc -m32 -no-pie -O0 harness.c -o harness`.
+`generic_oracle.c` includes `oracle.h` and takes the image size, init/render VAs
+and rdtsc sites on its command line (`run_generic.py` locates them). Build:
+`oracle/build.sh`.
 
 `oracle.h` also reads data out of the running image:
 

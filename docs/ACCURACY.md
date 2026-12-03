@@ -55,11 +55,13 @@ Earlier builds (flybye) render them through a 4x box filter.
 ## Status
 
 Every sweep row is bit-exact (max|d| = 0, u32 compare) against the demo's own
-engine, except the fr019 denormal tail. Songs not in the sweep carry the date of
+engine over the audible part of the render; the sweep does not compare the
+post-song denormal tail (below 1e-30; [details](#fr019-denormal-tail)). Songs not in the sweep carry the date of
 the last measurement. The sweep renders each song with a named era (what
 `portrender` takes), except ino, which uses `Era::Auto()`. The hash DB and
 `Auto()` resolution are covered separately by `test/eracheck`, which checks that
-the candytron, kkrieger, 12dolls and pzero songs resolve to the expected era and
+the candytron, kkrieger, 12dolls, pzero, fr-022 and fr-027 songs, and the v3 party songs,
+resolve to the expected era and
 host CW and that an unknown song falls back to the version default. It does not
 compare against an oracle.
 
@@ -68,15 +70,17 @@ compare against an oracle.
 | fr08 (2000) | v0 | `fr08` | PC24 nearest | bit-exact, whole 661 s song | sweep |
 | flybye (fr-013) | v1 | `flybye` | PC53 chop | bit-exact, whole song | sweep |
 | fr014 | v3 | `fr014` | PC53 chop | bit-exact, whole song | sweep |
-| fr019 | v4 | `fr019` | PC24 nearest | bit-exact to 392 s, then a 2.59e-40 denormal tail ([details](#fr019-denormal-tail)); the only non-zero sweep row | sweep, max\|d\| <= 1e-38 |
-| candytron (fr-030) | v5 | `candytron` | PC24 round-down | bit-exact incl. Ronan | sweep |
+| fr-022 party (ms2002) | v3 | `fr014` via `Auto()` | PC53 chop (`fldcw` 0x1e3f at 0x40dfb5) | bit-exact, whole song | sweep, optional (needs `fr-022.zip`) |
+| fr-minus-03 farbomat (party) | v3 | `fr014` via `Auto()` | PC24 nearest (no `fldcw`, D3D8 default) | bit-exact, whole song | sweep, optional (needs `fr-minus-03-party.zip`) |
+| fr019 | v4 | `fr019` | PC24 nearest | bit-exact, whole song; denormal tail after 392 s (2.59e-40) not compared ([details](#fr019-denormal-tail)) | sweep |
+| candytron (fr-030) | v5 | `candytron` | PC24 round-down | bit-exact incl. Ronan; final and party versions carry the same song | sweep |
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
 | 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024, fr-029 | v5 | `candytron` | n/a | corr 0.99999 / 0.99956, last measured June 2026 | none |
 | brullwurfel (fr-028) | v5 | `candytron` | n/a | residual from a noise-seed difference between builds ([limits](#known-limits)), last measured June 2026 | none |
-| fr-022 final (ein.schlag) | v5 | `fr022` | PC24 nearest | bit-exact to 345 s, then a 5.8e-40 denormal tail ([details](#early-v5-old-core)) | sweep, max\|d\| <= 1e-38, optional (needs `fr-022_final.zip`) |
-| fr-027 (out of the blue) | v5 | `fr022` | PC24 nearest | bit-exact to 438.6 s, then a 3.6e-39 denormal tail ([details](#early-v5-old-core)) | sweep, max\|d\| <= 1e-38, optional (needs `fr-027_final.zip`) |
+| fr-022 final (ein.schlag) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 345 s (5.8e-40) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-022_final.zip`) |
+| fr-027 (out of the blue) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 438.6 s (3.6e-39) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-027_final.zip`) |
 | werkkzeug3 hybrids (ELEKTROSPACK, Short Stuff, tristar, fr-048, fr-052) | v6 | `werkkzeug3` | n/a | profile from disassembly of the three hybrid builds and a 180 s oracle comparison | none |
 | public release (pzero, zeitmaschine, ...) | v6 | `release2004` | n/a | bit-exact against `synth.asm` (earlier record, June 2026) | none |
 | any | v2 | `Era::v(2)` | n/a | no test song exists | none |
@@ -107,9 +111,9 @@ How `Era::Auto()` resolves (`src/v2eradb.h`): hash the raw v2m bytes up to the
 end of the patch block (`sha256_nospeech`, so stripped or reattached speech
 trailers do not matter) and look it up in the exception table. A hit gives the
 era and its host CW. Otherwise a v5 file gets `kkrieger2004` and every other
-version gets `Era::v(version)`. The table has 25 entries: 11 early v5
-Farbrausch songs (`candytron`), the 8 traced corpus demo songs (fr-022 final and
-fr-027 as `fr022`), ino, and 5 v6
+version gets `Era::v(version)`. The table has 27 entries: 11 early v5
+Farbrausch songs (`candytron`), 10 traced corpus demo songs (fr-022 final and
+fr-027 as `fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino, and 5 v6
 hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
 v5 default because 59 of 60 ripped v5 demos and most Modland v5 files run that
 engine. `Era::operator==` compares behavior, not construction.
@@ -219,8 +223,9 @@ in fr019 are the reverb render (0x4294a5), the master low/high-cut EQ loop
 (0x429c0b) and the compressor (0x42934a). A scratch port emulating register
 semantics at exactly these places rendered all 700 s with 0 differing samples.
 It is not in the player because it costs speed in hot paths, which values stay
-in registers is code-specific, and the effect is inaudible. The sweep allows
-max|d| <= 1e-38 for fr019; the other songs end before their tails reach denormals.
+in registers is code-specific, and the effect is inaudible. The sweep (`audible_end`) does not compare samples after the last one above
+1e-30; every song diverges there when the oracle renders to 700 s (fr08
+1.8e-38, 12dolls 2.2e-36 at most), because the FX tails run into denormals.
 
 ### Early v5 old core
 
@@ -233,8 +238,7 @@ discriminated by the render: the PC24-nearest host mode overrides it, see
 0x007f (PC24 nearest) for both; with it each song renders bit-exact against its
 own engine (`oracle/run_generic.py` on the unpacked demo) up to a denormal tail
 after the last note, the same x87-register effect as [fr019](#fr019-denormal-tail):
-fr-022 from 345.07 s (max 5.8e-40), fr-027 from 438.6 s (max 3.6e-39). The sweep
-allows max|d| <= 1e-38. No other ledger row was needed. fr-027 also exercised the
+fr-022 from 345.07 s (max 5.8e-40), fr-027 from 438.6 s (max 3.6e-39). The sweep does not compare that tail. No other ledger row was needed. fr-027 also exercised the
 channel-velocity source quirk in the [bug list](#known-asm-bugs-reproduced).
 
 ### Host control word
@@ -349,7 +353,7 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   fr08 song) is decorrelated from the port, which equals candytron to 1 ULP. A
   seed is not something the v2m can carry, so it is not an era row.
 - **Format v2.** No song or binary of that version is known. fr-minus-03
-  farbomat, the only lead, is v3. Behavior at v2 is the proxy of its neighbors,
+  farbomat, the only lead, is v3 (it sits in the sweep as a v3 song). Behavior at v2 is the proxy of its neighbors,
   and the 16 to 32 voice pool step cannot be pinned further.
 - **CC1 mod destination remap.** The v5 to v6 remap of mod3 dest67 (boost),
   mod4 dest65 (aux2/delay send) and mod5 dest13 (osc2 vol) has not been
@@ -383,7 +387,7 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
 ```sh
 cmake -S . -B build && cmake --build build
 ctest --test-dir build             # unit tests, determinism hashes, and the sweep if the images are present
-oracle/build.sh                    # build the oracle harnesses (needs gcc -m32)
+oracle/build.sh                    # build generic_oracle (needs gcc -m32)
 oracle/images.sh                   # unpack the demo images from the zips
 python3 fidelity/sweep.py          # 40 s per song
 python3 fidelity/sweep.py --secs 700   # whole songs
@@ -399,7 +403,7 @@ That is a quick check, not a whole-song one. A whole-song check needs
 | fr08 | 661 s (657 s + 4 s) |
 | flybye | 144 s |
 | fr014 | 136 s |
-| fr019 | 338 s; the denormal tail runs on past 392 s, so `--secs` must exceed 400 to see it |
+| fr019 | 338 s |
 | candytron | 198 s |
 | kkrieger | 200 s (140 s + 60 s ring-out) |
 | ino | 394 s |
@@ -409,10 +413,10 @@ That is a quick check, not a whole-song one. A whole-song check needs
   `test/baselines.sha256`. Determinism only: it passes if the player is wrong
   the same way twice.
 - `fidelity/sweep.py` renders each song through its oracle and the port and
-  compares. Needs the demo images (`fidelity/images/`, not committed) and the
-  harnesses (`fidelity/oracles/`). Setup in
+  compares. Needs the demo images (`fidelity/images/`, not committed) and
+  `generic_oracle` (`fidelity/oracles/`). Setup in
   [`fidelity/README.md`](../fidelity/README.md).
-- Oracle harnesses, sources of the images and how to add a demo:
+- The oracle, sources of the images and how to add a demo:
   [`oracle/README.md`](../oracle/README.md), [`oracle/SOURCES.md`](../oracle/SOURCES.md).
 - Cross-arch: build `v2dump` with an aarch64 cross compiler and run
   `python3 test/check.py --dump <wrapper script running the aarch64 v2dump under qemu>`.

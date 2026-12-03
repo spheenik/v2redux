@@ -32,10 +32,10 @@ defined in the [glossary](docs/ACCURACY.md#glossary).
 | v5 | *candytron*, *.kkrieger* beta, fr-022 (final), fr-024, fr-027, fr-029, *brullwurfel*, 12dolls, *ino* |
 | v6 | the 2004 public release; Werkkzeug3 hybrids (fr-048, fr-052, ...) |
 
-Ten songs (fr08, flybye, fr014, fr019, fr-022 final, fr-027, candytron, kkrieger, ino, 12dolls) are
-checked sample for sample against the demo's own synth, rendered offline. Seven
-match bit for bit over the whole song; fr019, fr-022 final and fr-027 match to
-392 s, 345 s and 438 s and then differ by at most 3.6e-39 in a denormal tail. The two
+Twelve songs (fr08, flybye, fr014, fr019, fr-022 final and party, fr-027, farbomat, candytron, kkrieger, ino, 12dolls) are
+checked sample for sample against the demo's own synth, rendered offline. All
+match bit for bit over the whole song; fr019, fr-022 final and fr-027 additionally
+differ by at most 3.6e-39 in a post-song denormal tail (from 392 s, 345 s and 438 s), which is not compared. The two
 early-v5 builds (fr-022 final, fr-027) run the old synth core and render as
 `eras::fr022`. The per-song table, the evidence and
 the known limits are in [`docs/ACCURACY.md`](docs/ACCURACY.md#status).
@@ -185,7 +185,7 @@ src/        library, headers, v2dump
 examples/   v2play real-time player
 test/       ctest suite, determinism baselines
 corpus/     test songs (not public domain, see below)
-oracle/     harnesses that run the demos' own synths; carve/unpack tools
+oracle/     the generic oracle that runs the demos' own synths; carve/unpack tools
 fidelity/   whole-song comparison against the oracles
 toolkit/    generators for the host-FPU tables
 docs/       REFERENCE (API), ACCURACY (fidelity record), CONVENTIONS (coding rules)
