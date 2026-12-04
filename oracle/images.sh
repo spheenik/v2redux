@@ -5,11 +5,11 @@
 # usage: oracle/images.sh [outdir]
 #   env ZIPDIR  directory holding the demo zips. Default: your XDG download
 #                directory (`xdg-user-dir DOWNLOAD`, else ~/downloads) if it
-#                exists, else <repo>/oracle/zips/ (gitignored). The four fetchable
+#                exists, else <repo>/oracle/zips/ (gitignored). The six fetchable
 #                zips are also looked up in oracle/zips/. images.sh never creates
 #                anything in $HOME or in the download directory.
-#   env FETCH=1 download the four missing optional third-party zips (spark,
-#                spherical, scottie, to-ma-to.exe) from scene.org into
+#   env FETCH=1 download the six missing optional third-party zips (spark,
+#                spherical, scottie, to-ma-to.exe, applied mediocrity, muddle) from scene.org into
 #                <repo>/oracle/zips/, or into ZIPDIR if you set it explicitly
 #   env IMG_OUT output dir (default <repo>/fidelity/images; arg overrides)
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
@@ -226,7 +226,9 @@ for row in \
     "spark rbs_spark.zip ddaaa5a9faead0ea1e06a20fe15df18721409bc3e22e86d74afaf472364ef486 parties/2010/evoke10/in64/rbs_spark.zip spark.exe 7e14bdbad3bf6d79c1b4f346abc8b247 3bfbfb7b515913b67fe6da62c3536fcb b362dadd8f0c7cde67eb9a634f1c5e92" \
     "spherical wayfinder-spherical.zip 5f258a189ab4973faa9dbb2a46586e5d9fb92191e415503bbcb8c9c310dfc251 parties/2009/breakpoint09/executable_music/newschool/wayfinder-spherical.zip wayfinder-spherical.exe ac94c7021f7a415d88433b6730fbfb4a 043fc67b259db41ecb973d6775084376 8cd9a41a7530d9cba0a666ad3c85fb08" \
     "scottie scottie_by_nonoil_systemk.zip e2a71c8ac0ac9e305494dc371644b2d119a28eb640c10ec9e77cfc62a1dd9a6f parties/2012/revision12/pc_64k_intro/scottie_by_nonoil_systemk.zip scottie_by_nonoil_systemk/scottie.exe 79bcbafc56b16ef2efeb77e006b71133 7fa1d38c8a5acaa77891c60b148d6092 3774bc27a6fbd9b3fe8712c6a499f2d9" \
-    "tomato to-ma-to.exe d3ef7abe060f71a70a929086fdbb0a2413b86c47399a5acb860e304cfc64a2d8 parties/2011/revision11/music_executable_newschool/to-ma-to.exe - a9712661abb7f0bb83c099423d68545b e8ed08c3875332816cc21246e7e21ae0 910f1a508e186b41c3ee2492510df1d6"; do
+    "tomato to-ma-to.exe d3ef7abe060f71a70a929086fdbb0a2413b86c47399a5acb860e304cfc64a2d8 parties/2011/revision11/music_executable_newschool/to-ma-to.exe - a9712661abb7f0bb83c099423d68545b e8ed08c3875332816cc21246e7e21ae0 910f1a508e186b41c3ee2492510df1d6" \
+    "applied kakiarts__applied_mediocrity.zip 102ff0d914de64576debd8635a29686505daf5aba63a31ec14d5dcaaf32e4a1f parties/2009/evoke09/in64/kakiarts__applied_mediocrity.zip AppliedMediocrity.exe 4619140203b60a73b89f555321b90bf0 d1bb7dda9846c913bda68d063910365b 737a106375831d5492811ed5ad4eaf92" \
+    "muddle muddleintheartificialuniverse.zip 09d8b571b2ba4426c2fdee5d3e5fb7c40e9ea8adfdf201f0506d2ec3c04c3fa5 parties/2006/breakpoint06/in64/muddleintheartificialuniverse.zip MuddleInTheArtificialUniverse/MuddleInTheArtificialUniverse.exe 083dd3d42e02c158789bb0d063280fae 465dc957fca4f04b6bb5a9ea4d4a84c0 367a2a672680ee46c6370c7daccfd55c"; do
     set -- $row
     if fetch "$2" "$3" "$4"; then
         mkdir -p "$TMP/$1"

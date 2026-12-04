@@ -53,13 +53,14 @@ CW is passed explicitly per song in `SONGS`.
 | candytron, kkrieger, 12dolls | v5 | named profile |
 | fr-044 | v5 | `kkrieger2004+hostfpu=nearest` |
 | fr-041 debris | v6 | `Auto()`: `release2004` + `RDTSC_SEED` old + PC24 nearest |
-| spark, spherical, scottie, tomato (TO-MA-TO) | v6 | `Auto()`: `release2004` |
+| spark, spherical, scottie, tomato (TO-MA-TO), applied | v6 | `Auto()`: `release2004` |
+| muddle | v6 | `Auto()` (hash DB; Werkkzeug1 core, as ino) |
 | fr-024, fr-029 | v5 | `Auto()`: `candytron` + PC53 chop |
 | brullwurfel b0, b1, b11 | v5 | `Auto()`: `brullwurfel` + PC53 chop (b1 adds the ch15 speech routine) |
 | ino, fr-022 final, fr-027 | v5 | `Auto()` (hash DB) |
 | fr-022 party, farbomat | v3 | `Auto()`: `fr014` + traced host CW |
 
-ino (Quite, Werkkzeug1), spark, spherical, scottie, tomato (third-party public-core productions; `FETCH=1 oracle/images.sh` downloads them), 12dolls, fr-044, fr-041 debris, brullwurfel b0/b1/b11, fr-024, fr-029, fr-022 (final and party), fr-027 and farbomat are optional and skipped when their images
+ino (Quite, Werkkzeug1), spark, spherical, scottie, tomato, applied, muddle (third-party public-core productions; `FETCH=1 oracle/images.sh` downloads them), 12dolls, fr-044, fr-041 debris, brullwurfel b0/b1/b11, fr-024, fr-029, fr-022 (final and party), fr-027 and farbomat are optional and skipped when their images
 are missing. Expected results and the host mode of each song are in the
 [status table](../docs/ACCURACY.md#status); the oracles' control words are in
 [oracle/README.md](../oracle/README.md#host-x87-control-word).

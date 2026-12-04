@@ -2,7 +2,7 @@
 
 The oracles run the original demo binaries, which are third-party code and are
 never committed. `oracle/images.sh` rebuilds the depacked images from the zips
-listed here (default location: your download directory, `xdg-user-dir DOWNLOAD`, else the repo-local gitignored `oracle/zips/`; override with `ZIPDIR`; `FETCH=1` downloads the four optional third-party zips into `oracle/zips/`, or into `ZIPDIR` if set) and
+listed here (default location: your download directory, `xdg-user-dir DOWNLOAD`, else the repo-local gitignored `oracle/zips/`; override with `ZIPDIR`; `FETCH=1` downloads the six optional third-party zips into `oracle/zips/`, or into `ZIPDIR` if set) and
 checks each image's md5.
 
 Origin paths are relative to `ftp://ftp.scene.org/pub/`.
@@ -26,6 +26,8 @@ Origin paths are relative to `ftp://ftp.scene.org/pub/`.
 | `wayfinder-spherical.zip` (optional, `spherical` sweep entry) | 18531 | `5f258a189ab4973faa9dbb2a46586e5d9fb92191e415503bbcb8c9c310dfc251` | `wayfinder-spherical.exe` (md5 `ac94c7021f7a415d88433b6730fbfb4a`) | `parties/2009/breakpoint09/executable_music/newschool/wayfinder-spherical.zip` | `spherical.bin` (+ carved `spherical.v2m`, md5 `8cd9a41a7530d9cba0a666ad3c85fb08`) | `043fc67b259db41ecb973d6775084376` |
 | `scottie_by_nonoil_systemk.zip` (optional, `scottie` sweep entry) | 98868 | `e2a71c8ac0ac9e305494dc371644b2d119a28eb640c10ec9e77cfc62a1dd9a6f` | `scottie_by_nonoil_systemk/scottie.exe` (md5 `79bcbafc56b16ef2efeb77e006b71133`) | `parties/2012/revision12/pc_64k_intro/scottie_by_nonoil_systemk.zip` | `scottie.bin` (+ carved `scottie.v2m`, md5 `3774bc27a6fbd9b3fe8712c6a499f2d9`) | `7fa1d38c8a5acaa77891c60b148d6092` |
 | `to-ma-to.exe` (optional, `tomato` sweep entry; the exe is the download, no zip) | 16896 | `d3ef7abe060f71a70a929086fdbb0a2413b86c47399a5acb860e304cfc64a2d8` | `to-ma-to.exe` (md5 `a9712661abb7f0bb83c099423d68545b`) | `parties/2011/revision11/music_executable_newschool/to-ma-to.exe` | `tomato.bin` (+ carved `tomato.v2m`, md5 `910f1a508e186b41c3ee2492510df1d6`) | `e8ed08c3875332816cc21246e7e21ae0` |
+| `kakiarts__applied_mediocrity.zip` (optional, `applied` sweep entry) | 58358 | `102ff0d914de64576debd8635a29686505daf5aba63a31ec14d5dcaaf32e4a1f` | `AppliedMediocrity.exe` (md5 `4619140203b60a73b89f555321b90bf0`) | `parties/2009/evoke09/in64/kakiarts__applied_mediocrity.zip` | `applied.bin` (+ carved `applied.v2m`, md5 `737a106375831d5492811ed5ad4eaf92`) | `d1bb7dda9846c913bda68d063910365b` |
+| `muddleintheartificialuniverse.zip` (optional, `muddle` sweep entry) | 68178 | `09d8b571b2ba4426c2fdee5d3e5fb7c40e9ea8adfdf201f0506d2ec3c04c3fa5` | `MuddleInTheArtificialUniverse/MuddleInTheArtificialUniverse.exe` (md5 `083dd3d42e02c158789bb0d063280fae`) | `parties/2006/breakpoint06/in64/muddleintheartificialuniverse.zip` | `muddle.bin` (+ carved `muddle.v2m`, md5 `367a2a672680ee46c6370c7daccfd55c`) | `465dc957fca4f04b6bb5a9ea4d4a84c0` |
 
 Productions: fr08 = fr-08 ".the .product" (2000-12); fr013_unoff = fr-013
 flybye (2001-12); fr014 = garbage collection (2001-12); fr019_party =
@@ -40,8 +42,12 @@ ino = Quite "ino" (2010-07, Werkkzeug1, packed PE; the `era unpack` stub run end
 unmapped fetch but the image is valid);
 spark = Rebels (Teo), Evoke 2010 PC 64K 2nd; spherical = wayfinder, Breakpoint 2009 Exe Music
 Newschool 3rd; scottie = Nonoil and System K (music Machia), Revision 2012 PC 64K 6th; TO-MA-TO
-= Plush (music Map + Dgazz), Revision 2011 Exe Music Newschool 14th. All four ship the public V2
+= Plush (music Map + Dgazz), Revision 2011 Exe Music Newschool 14th. The first four ship the public V2
 1.5 core (format v6); they cover S&H LFO, Aux B, Moog, keysync and the global compressor.
+applied = Applied Mediocrity by KakiArts (code KeyJ, music Tristan), Evoke 2009 PC 64K 1st; public
+1.5 core (`release2004`), covers the light CC4 Ronan reset, the fist pow and the ch7 Moog HP.
+muddle = muddle in the artificial universe by Abyss-Connection (music DaFunk), Breakpoint 2006 PC 64K
+11th; Werkkzeug1 core (the same synth as ino), covers Ronan under PC64+chop and the xr64 pan law.
 
 ## Other corpus zips (not used by `oracle/images.sh`)
 

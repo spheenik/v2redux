@@ -121,7 +121,7 @@ SONGS = [
          note="bit-exact; brullwurfel + PC53_CHOP; channel comp RMS+MONO (ch2, ch13)",
          optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
-         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
+         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; eras::dolls12 + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
     # fr-044 patient zero (Simulaatio 2005; kkrunchy_k7, base 0x7d0000): kkrieger2004
     # engine under the D3D9 default CW 0x007f (no host fldcw). The song's master output
@@ -168,6 +168,18 @@ SONGS = [
          v2m="tomato.v2m", v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=165,
          note="bit-exact; global compressor RMS + mono",
          optional=True, skipmsg="fidelity/images/tomato.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
+    # Applied Mediocrity (KakiArts, Evoke 2009; music Tristan): light CC4 Ronan reset,
+    # the fist pow, ch7 Moog HP.
+    dict(name="applied",   img="applied.bin",   hostcw="0x027f",
+         v2m="applied.v2m", v2mdir="images",    era="auto", corr=0.9999, maxd=0, minsecs=198,
+         note="bit-exact; light CC4 Ronan reset, fist pow, ch7 Moog HP",
+         optional=True, skipmsg="fidelity/images/applied.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
+    # muddle in the artificial universe (Abyss-Connection, Breakpoint 2006; music DaFunk):
+    # Werkkzeug1 core: Ronan under PC64+chop (Xr policy), the xr64 pan law.
+    dict(name="muddle",    img="muddle.bin",    hostcw="0x007f",
+         v2m="muddle.v2m", v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=205,
+         note="bit-exact; werkkzeug1 Ronan PC64+chop, xr64 pan law",
+         optional=True, skipmsg="fidelity/images/muddle.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
 ]
 
 
