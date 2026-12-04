@@ -60,7 +60,7 @@ post-song tail where the signal is below 1e-30 and the x87 and port arithmetic d
 the last measurement. The sweep renders each song with a named era (what
 `portrender` takes), except ino, which uses `Era::Auto()`. The hash DB and
 `Auto()` resolution are covered separately by `test/eracheck`, which checks that
-the candytron, kkrieger, 12dolls, fr-044, pzero, fr-022, fr-027, fr-024 and fr-029 songs, and the v3 party songs,
+the candytron, kkrieger, 12dolls, fr-044, fr-041, pzero, fr-022, fr-027, fr-024 and fr-029 songs, and the v3 party songs,
 resolve to the expected era and
 host CW and that an unknown song falls back to the version default. It does not
 compare against an oracle.
@@ -77,9 +77,11 @@ compare against an oracle.
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
 | fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (host `fldcw` 0x103f @0x817330 before Open/Play) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
+| fr-041 debris (Breakpoint 2007) | v6 | `release2004` + `DELTA_RDTSC_SEED` old (via `Auto()`) | PC24 nearest (host `fldcw` 0x103f @0x839dbf before the main-tune Start) | bit-exact vs its own engine, whole 429 s song (checked to 700 s). Covers the Moog filter (lo/hi), the AuxA oscillator and aux A send/receive; the Aux B bus is still unverified by any real song | sweep, optional (needs `fr-041_debris.zip`) |
 | 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024 (breakpoint 2003), fr-029 (dopplerdefekt) | v5 | `candytron` via `Auto()` | PC53 chop (`fldcw` 0x1e3f) | bit-exact, whole song | sweep, optional (needs `fr024.zip`, `fr029.zip`) |
 | brullwurfel (fr-028), songs b0, b2 to b7, b9, b11 | v5 | `brullwurfel` via `Auto()` (ch15 Ronan routing off) | PC53 chop (`fldcw` 0x1e3f at 0x40270b) | bit-exact, whole songs (max abs diff 0; b2 1.2e-41, denormal scale); transition build ([limits](#known-limits)) | sweep (b0), optional (needs `fr-028.zip`) |
+| brullwurfel b11 (fr-021 unreleased) | v5 | `brullwurfel` via `Auto()` | PC53 chop | bit-exact over a 1500 s window (song 253 s; the FX tail stays audible); the only real song with channel comp RMS + MONO (ch2, ch13) | sweep (`brullwurfel_b11`, optional) |
 | brullwurfel b1 (fr08 main) | v5 | `brullwurfel` + `RONAN_SHAPE_BRULLWURFEL` via `Auto()` | PC53 chop | bit-exact vs the disk with its ch15 flag set, 700 s (max abs diff 1.6e-35, denormal tail from 692 s); the disk's own ch15 speech routine (phoneme sequencer + formant cascade @0x405701) | sweep (`brullwurfel_b1`, optional) |
 | brullwurfel b8, b10 (fr-022 final, fr-027 re-exports) | v5 | `fr022` via `Auto()` | PC24 nearest | those demos' own engine; the disk engine renders them bit-exact only with the `brullwurfel` era | none |
 | fr-022 final (ein.schlag) | v5 | `fr022` | PC24 nearest | bit-exact; denormal tail after 345 s (5.8e-40) not compared ([details](#early-v5-old-core)) | sweep, optional (needs `fr-022_final.zip`) |

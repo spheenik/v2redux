@@ -42,9 +42,9 @@ the synth entry points of any V2 binary itself; nothing is hand-written per demo
     ZIPDIR=/path/to/zips oracle/images.sh [outdir]
 
 `images.sh` unpacks fr08, flybye, fr014, fr019, candytron, brullwurfel, 12dolls,
-fr-022 (final and party), fr-027, farbomat, fr-044 and ino with `depack/era unpack`, and kkrieger with `depack/kkr_unpack.py`
+fr-022 (final and party), fr-027, farbomat, fr-044, fr-041 and ino with `depack/era unpack`, and kkrieger with `depack/kkr_unpack.py`
 (kkrieger-beta's kkrunchy_k7 needs its import loop stubbed; image base
-0x7c0000, fr-044 0x7d0000 (its stub run yields a coherent image through `era unpack`), all others 0x400000). Everything after kkrieger is optional: a
+0x7c0000, fr-044 0x7d0000 (its stub run yields a coherent image through `era unpack`), fr-041 0x790000 (same; the unpack takes ~100 s), all others 0x400000). Everything after kkrieger is optional: a
 missing zip is skipped with a warning. The two v3 party demos (fr-022 party, farbomat)
 are also checked for the exe md5 and for the carved song being the corpus file. ino also yields `ino.v2m`, the song
 shipped beside the exe. Each image is md5-checked against the value in
@@ -110,8 +110,9 @@ the default of the API the demo initialises. The port stores the same value in
 | fr-022 final, fr-027 | 0x007f | PC24, nearest | Direct3D 8 default (both import `Direct3DCreate8`; no absolute-address `fldcw` outside the render and ProcessMIDI routines, fr-022 0x40f280 to 0x40f50d, fr-027 0x40ec60 to 0x40eeed). Whole-song bit-exact at 0x007f | moderate-high |
 | 12dolls | 0x027f | PC53, nearest | Win32 CRT default; imports only KERNEL32, DSOUND, USER32 and has no `fldcw` outside render and ProcessMIDI | high |
 | fr-044 | 0x007f | PC24, nearest | the player-start handler 0x816fb3 runs `fldcw` 0x103f (PC24 nearest, same as 0x007f) at 0x817330, and again at 0x8165ec (in 0x8165c3, via 0x816aac), before `Open` 0x803565 / `Play` 0x8034a0 (calls at 0x8173e4/0x8173f0) reach `synthInit` 0x80511c and `SetGlobals` 0x8057a5; the 0x143f `fldcw` at 0x80ff66 is a save/restore inside a 3D routine. Whole 300 s song bit-exact incl. the NaN mask at 0x007f; under 0x143f a finite post-song tail differs from 270 s (~3e-33) | high |
+| fr-041 debris | 0x103f | PC24, nearest | `fldcw` 0x103f at 0x839dbf before the main-tune Start at 0x839eb4 (precalc 0x83889b); render 0x807ad4, ProcessMIDI 0x807ecb, SetGlobals 0x808196. Whole 429 s song bit-exact at 0x103f and 0x007f; PC53 nearest CWs give ~1.2e-7 | high |
 | ino | 0x007f | PC24, nearest | Direct3D 9 `CreateDevice` without `FPU_PRESERVE` (ino.bin 0x10035ff to 0x100363d); synth init runs lazily from the audio callback, so the order against `CreateDevice` is not proven | moderate; the render is identical at 0x007f and 0x027f |
-| brullwurfel | 0x1e3f | PC53, chop | `WinMain` `fldcw` at 0x40270b. Disk songs b0, b2 to b7, b9 bit-exact at 0x1e3f with `brullwurfel` + PC53 chop (per-song flag clear, as the oracle runs them; b8, b10 only with that era, the hash DB keeps them on `fr022`; b1 has the flag set (`--patch 0x55ee70:01`) and is bit-exact with `RONAN_SHAPE_BRULLWURFEL`, its own ch15 speech routine) | high |
+| brullwurfel | 0x1e3f | PC53, chop | `WinMain` `fldcw` at 0x40270b. Disk songs b0, b2 to b7, b9, b11 bit-exact at 0x1e3f with `brullwurfel` + PC53 chop (per-song flag clear, as the oracle runs them; b8, b10 only with that era, the hash DB keeps them on `fr022`; b1 has the flag set (`--patch 0x55ee70:01`) and is bit-exact with `RONAN_SHAPE_BRULLWURFEL`, its own ch15 speech routine) | high |
 | any other (`--host-cw`) | default 0x027f | Win32 CRT default, PC53 nearest | `run_generic.py` without `--host-cw` picks the located `fldcw` or the D3D heuristic, see `--help` | |
 
 `V2_HOST_CW` (hex) overrides any of these, e.g. `V2_HOST_CW=0x037f` for PC64.

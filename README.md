@@ -30,9 +30,9 @@ defined in the [glossary](docs/ACCURACY.md#glossary).
 | v3 | fr-014, fr-022 (party), *farbomat* |
 | v4 | fr-019 |
 | v5 | *candytron*, *.kkrieger* beta, fr-022 (final), fr-024, fr-027, fr-029, *brullwurfel*, 12dolls, fr-044, *ino* |
-| v6 | the 2004 public release; Werkkzeug3 hybrids (fr-048, fr-052, ...) |
+| v6 | the 2004 public release; fr-041 debris; Werkkzeug3 hybrids (fr-048, fr-052, ...) |
 
-Thirteen songs (fr08, flybye, fr014, fr019, fr-022 final and party, fr-027, farbomat, candytron, kkrieger, ino, 12dolls, fr-044) are
+Fifteen songs (fr08, flybye, fr014, fr019, fr-022 final and party, fr-027, farbomat, candytron, kkrieger, ino, 12dolls, fr-044, fr-041 debris, brullwurfel b11) are
 checked sample for sample against the demo's own synth, rendered offline. All
 match bit for bit over the whole song; fr019, fr-022 final and fr-027 additionally
 differ in a post-song tail (from 392 s, 345 s and 438 s) where the signal is
