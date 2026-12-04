@@ -67,7 +67,9 @@ normal end of the packer stub.
 
 `run_generic.py` fills in every address, `--lyrics` and the ch15 NOP patch from
 the image; `--dry-run` prints what it found and the resulting `generic_oracle`
-command. The sweep passes `--host-cw` explicitly for every song.
+command. The lyrics locator skips the zero/nop/int3 padding between functions
+before taking the function start (spark's `synthSetLyrics` once landed 15 bytes
+early, inside the padding, and the oracle segfaulted). The sweep passes `--host-cw` explicitly for every song.
 
 **Security:** `generic_oracle` and `run_generic.py` jump into auto-located native
 32-bit x86 code of any `.exe` you give them, with your privileges. Run them on
