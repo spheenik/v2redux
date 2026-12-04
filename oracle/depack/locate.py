@@ -165,7 +165,7 @@ def _find_synth_lyrics(cs, data, base, exp):
 
     scan_off = first_ret_va - base
     scan_end = min(len(data), scan_off + 0x500)
-    # Split into functions at each ret. Inter-function padding (int3 in some
+    # Split into functions at each ret or int3. Inter-function padding (int3 in some
     # builds, zero bytes or nops in others) is skipped at the byte level before
     # each function: disassembling zero padding would swallow the first bytes of
     # the real function (spark: start landed 15 bytes early).
@@ -176,6 +176,8 @@ def _find_synth_lyrics(cs, data, base, exp):
             pos += 1
         cur = []
         for ins in cs.disasm(data[pos:scan_end], base + pos):
+            if ins.mnemonic == "int3":   # also ends a function (excluded, then skipped as padding)
+                break
             cur.append(ins)
             if ins.mnemonic == "ret":
                 break
