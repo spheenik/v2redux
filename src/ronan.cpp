@@ -151,23 +151,68 @@ using namespace v2redux;
 	// Rounding (N24/D24/N53) and code SHAPE are independent. Shape is a property
 	// of the Ronan BUILD (Era::ronanShape), not of the CW, and holds at every
 	// call site of that build (init, tick, CC4):
-	//   REG=true  (RONAN_SHAPE_DEFAULT: candytron, kkrieger) keeps register
+	//   ShReg     (RONAN_SHAPE_DEFAULT: candytron, kkrieger) keeps register
 	//     values across stores (lerp -> fmul pitch, 1-b2 / -rr in ResDef::set)
 	//     and multiplies db2lin by the FLOAT 1/6 (0x3e2aaaab);
-	//   REG=false (RONAN_SHAPE_12DOLLS) re-reads the stored floats there and
+	//   ShSto     (RONAN_SHAPE_12DOLLS) re-reads the stored floats there and
 	//     multiplies by the DOUBLE 1/6 (disassembled: ResDef::set @0x401a1b,
 	//     db2lin @0x401aa6, one SetFrame @0x401b3b for init/tick/CC4).
 	// (SetSR's fmul -0.5 is not a shape trait: multiplying by -0.5 is exact at
 	// any precision, so it reads the same whether or not the quotient was stored.)
 	// Under PC24 the store/register distinction vanishes (R == St); only the
 	// 1/6 constant differs there.
-	// literals (0x3e2aaaab as double; 1/6 rounded to nearest): no run-time divide under RZ
-	static inline double inv6(bool reg) { return reg ? 0.1666666716337204 : 0.16666666666666666; }
+	// ---- render policies and code shapes ---------------------------------------
+	// A policy P is the arithmetic the Ronan code runs under; every routine that
+	// does arithmetic is templated on it, so a new x87 mode is one more policy
+	// (+ shape), not a copy of the routines. P provides
+	//   T          the type of a value held in a register between stores
+	//   R(v)       rounding of an arithmetic result (fadd/fsub/fmul/fdiv)
+	//   St(v)      the store to a float (fst/fstp dword)
+	//   D(v)       the store to a double and reload (fstp qword; pow/exp args)
+	//   Pi()       the constant pi (init-time code)
+	//   Log2e()    fldl2e
+	//   Cos(v)     fcos, unrounded
+	//   Pow2(v)    2^v: the pow(2,.) tail, unrounded (db2lin, resonator exp)
+	//   Exp(v)     e^(v*ln2) result as exp() hands it back (ResDef::set's r)
+	//   Pow(a,b)   a^b (the phoneme-transition curve); a==0 -> 0
+	//   Ftoi(v)    float -> int conversion (fistp: round or chop)
+	//   RankFar(d) the |rank difference| > 8 test selecting the second target
+	// N24/D24/N53 work on double and share the DblOps defaults.
+	// Shape is the code shape of the Ronan BUILD, independent of the policy:
+	//   lerpReg  the frequency lerp stays in the register into the pitch fmul
+	//            (else it is stored to a float first)
+	//   setReg   ResDef::set's 1-b2 / -rr use the register values (else the
+	//            stored b / c are re-read)
+	//   Inv6()   the multiplier of db2lin: float 0x3e2aaaab or the double 1/6
+	// (literals: no run-time divide under RZ)
+	struct ShReg { static const bool lerpReg=true,  setReg=true;  static double Inv6() { return 0.1666666716337204; } };
+	struct ShSto { static const bool lerpReg=false, setReg=false; static double Inv6() { return 0.16666666666666666; } };
 
-	struct N24 { static double R(double v) { return (double)(sF32)v; }
+	static const double kLog2e = 1.4426950408889634074;
+
+	template<class Self> struct DblOps
+	{
+		typedef double T;
+		static double D(double v) { return v; }
+		static double Log2e() { return kLog2e; }
+		static double Cos(double v) { return vm::cosCore(v); }
+		// the asm's 2^x tail (pow(2,x) / exp): fprem split, f2xm1, faddp (rounded
+		// to the CW precision), fscale (exact)
+		static double Pow2(double t)
+		{
+			double ti=trunc(t);
+			return ldexp(Self::R(vm::exp2Core(t-ti)),(int)ti);
+		}
+		static double Exp(double t) { return Pow2(t); }
+		static double Pow(double a, double b) { return sFPow(a,b); }
+		static sInt Ftoi(double v) { return sFtol((sF32)v); }
+		static bool RankFar(double d) { return fabsf((sF32)d)>8.0f; }
+	};
+
+	struct N24 : DblOps<N24> { static double R(double v) { return (double)(sF32)v; }
 	             static sF32 St(double v) { return (sF32)v; }
 	             static double Pi() { return (double)PI; } };
-	struct D24 {
+	struct D24 : DblOps<D24> {
 		static double R(double v) { return (double)St(v); }
 		static sF32 St(double v)
 		{
@@ -177,19 +222,9 @@ using namespace v2redux;
 		}
 		static double Pi() { return 3.141592502593994; /* pi chopped to float, 0x40490fda; literal */ }
 	};
-	struct N53 { static double R(double v) { return v; }
+	struct N53 : DblOps<N53> { static double R(double v) { return v; }
 	             static sF32 St(double v) { return (sF32)v; }
 	             static double Pi() { return 3.14159265358979323846; } };
-
-	static const double kLog2e = 1.4426950408889634074;
-
-	// the asm's 2^x tail (pow(2,x) / exp): fprem split, f2xm1, faddp (rounded
-	// to the CW precision), fscale (exact)
-	template<class P> static double exp2P(double t)
-	{
-		double ti=trunc(t);
-		return ldexp(P::R(vm::exp2Core(t-ti)),(int)ti);
-	}
 
 	// filter type 1: 2-pole resonator (coefficient set needs the per-instance
 	// samplerate constants -- passed in, the original read file-scope `g`).
@@ -199,23 +234,24 @@ using namespace v2redux;
 	{
 		sF32 a,b,c;  // coefficients
 
-		template<class P,bool REG>
+		template<class P,class S>
 		void set(sF32 f, sF32 bw, sF32 gain, sF32 fcminuspi_sr, sF32 fc2pi_sr)
 		{
-			double x=P::R((double)fcminuspi_sr*(double)bw);
-			double r=exp2P<P>(P::R(x*kLog2e));
-			double rr=P::R(r*r);
+			typedef typename P::T T;
+			T x=P::D(P::R((T)fcminuspi_sr*(T)bw));
+			T r=P::Exp(P::R(x*P::Log2e()));
+			T rr=P::R(r*r);
 			c=P::St(-rr);
-			double y=P::R((double)fc2pi_sr*(double)f);
-			double bb=P::R(vm::cosCore(y)*r);
-			double b2=bb*2.0;            // fadd st,st: exact in the register
+			T y=P::R((T)fc2pi_sr*(T)f);
+			T bb=P::R(P::Cos(y)*r);
+			T b2=bb*(T)2.0;              // fadd st,st: exact in the register
 			b=P::St(b2);                 // fst dword [eax+4]
 			// candytron @0x41421b: 1 - b2 - (-rr) on the REGISTER values (not the
 			// stored floats); 12dolls @0x401a73 re-reads the stored b / c.
 			// Identical under PC24 (R == store rounding).
-			double t1=P::R(1.0-(REG?b2:(double)b));
-			double t2=P::R(t1-(REG?-rr:(double)c));
-			a=P::St(P::R(t2*(double)gain));
+			T t1=P::R((T)1.0-(S::setReg?b2:(T)b));
+			T t2=P::R(t1-(S::setReg?-rr:(T)c));
+			a=P::St(P::R(t2*(T)gain));
 		}
 	};
 
@@ -226,12 +262,14 @@ using namespace v2redux;
 
 		inline void setdef(ResDef &a_def) { def=&a_def; }
 
-		sF32 tick(sF32 in)
+		// returns the register value (unrounded under a PC64 policy); p1 is the store
+		template<class P> typename P::T tick(sF32 in)
 		{
+			typedef typename P::T T;
 			// asm @0x414231: (c*p2 + b*p1) + a*in
-			sF32 x=def->c*p2+def->b*p1+def->a*in;
+			T x=P::R(P::R(P::R((T)def->c*(T)p2)+P::R((T)def->b*(T)p1))+P::R((T)def->a*(T)in));
 			p2=p1;
-			p1=x;
+			p1=P::St(x);
 			return x;
 		}
 	};
@@ -239,8 +277,8 @@ using namespace v2redux;
 	// asm @0x414258: ((b-a)*x)+a, every op rounded
 	// flerpR = the value left in st0 on return (the caller keeps using the
 	// register: db2lin's fsub 70, the frequency's fmul pitch); flerpP = fstp float
-	template<class P> static double flerpR(sF32 a,sF32 b,sF32 x)
-	{ return P::R(P::R(P::R((double)b-(double)a)*(double)x)+(double)a); }
+	template<class P> static typename P::T flerpR(sF32 a,sF32 b,sF32 x)
+	{ typedef typename P::T T; return P::R(P::R(P::R((T)b-(T)a)*(T)x)+(T)a); }
 	template<class P> static sF32 flerpP(sF32 a,sF32 b,sF32 x)
 	{ return P::St(flerpR<P>(a,b,x)); }
 	static const sF32 f4=3200;
@@ -259,6 +297,12 @@ using namespace v2redux;
 		sF32 a_frication;
 		sF32 a_bypass;
 	};
+
+	// the arithmetic of the render-time code (tick, CC4 reset, process): the
+	// policy it runs under. Only the PC24-nearest policy exists so far; a mode
+	// with its own policy (+ shape) is one more value here and one more case in
+	// syWRonan::tick/framesOffRender/process.
+	enum RonanRender { RONAN_RENDER_N24 = 0 };
 
 	struct syWRonan : syVRonan
 	{
@@ -309,6 +353,7 @@ using namespace v2redux;
 		sInt started; // set at the first tick/ctl: init-time state is then frozen
 		sInt shape;   // RonanShape: the Ronan BUILD's code shape (Era::ronanShape)
 		sInt lightreset; // CC4 text-select does the light reset (!DELTA_RONAN_MEMSET_RESET)
+		sInt rendermode; // RonanRender: the arithmetic of the render-time code
 
 		template<class P> void setSR(sInt sr)
 		{
@@ -320,59 +365,54 @@ using namespace v2redux;
 			fc2pi_sr=P::St(q);                       // fst dword [0x6a9f08]
 			fcminuspi_sr=P::St(P::R(q*-0.5));        // fmul on the REGISTER, not the stored float
 		}
-		template<class P,bool REG> void framesOff()
+		template<class P,class S> void framesOff()
 		{
-			SetFrameS<P,REG>(phonemes[18],phonemes[18],0,*this); // off
-			SetFrameS<P,REG>(phonemes[18],phonemes[18],0,newframe); // off
+			SetFrameS<P,S>(phonemes[18],phonemes[18],0,*this); // off
+			SetFrameS<P,S>(phonemes[18],phonemes[18],0,newframe); // off
 		}
 		// (re)run the init-time arithmetic under the host's CW, in the binary's
 		// order: SetSR, the "off" frames reset() leaves, d_peq1. The off frames
 		// are built by the init reset() while the pitch global is still 0 (it is
 		// set to 1 only afterwards @0x414564), so they are rebuilt with pitch=0;
 		// once Ronan is live (started) they are NOT touched: only the constants.
-		template<class P,bool REG> void initP()
+		template<class P,class S> void initP()
 		{
 			setSR<P>((sInt)samplerate);
 			if (!started)
 			{
 				sF32 sv=pitch; pitch=0;
-				framesOff<P,REG>();
+				framesOff<P,S>();
 				pitch=sv;
 			}
-			d_peq1.template set<P,REG>(12000,4000,2.0f,fcminuspi_sr,fc2pi_sr);
+			d_peq1.template set<P,S>(12000,4000,2.0f,fcminuspi_sr,fc2pi_sr);
 		}
 		// Rounding from the host CW (init only); shape from the build, orthogonal.
 		// HOSTFPU_PC53_CHOP (fr014/flybye) is NOT modelled for Ronan: no corpus
 		// demo runs Ronan's init under PC53 chop, so it (like DEFAULT and
 		// PC24_NEAREST, which ARE exact) takes the N24 path -- an approximation
 		// for CHOP only.
-		template<bool REG> void initHostS()
+		template<class S> void initHostS()
 		{
-			if (hostfpu==HOSTFPU_PC24_DOWN) initP<D24,REG>();
-			else if (hostfpu==HOSTFPU_PC53_NEAREST) initP<N53,REG>();
-			else initP<N24,REG>();
+			if (hostfpu==HOSTFPU_PC24_DOWN) initP<D24,S>();
+			else if (hostfpu==HOSTFPU_PC53_NEAREST) initP<N53,S>();
+			else initP<N24,S>();
 		}
 		void initHost()
 		{
-			if (shape==RONAN_SHAPE_12DOLLS) initHostS<false>(); else initHostS<true>();
-		}
-		// render-time SetFrame (tick / CC4): N24 rounding, the build's shape
-		void SetFrameN24(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
-		{
-			if (shape==RONAN_SHAPE_12DOLLS) SetFrameS<N24,false>(p1s,p2s,x,dest);
-			else SetFrameS<N24,true>(p1s,p2s,x,dest);
+			if (shape==RONAN_SHAPE_12DOLLS) initHostS<ShSto>(); else initHostS<ShReg>();
 		}
 
 		// asm @0x41426b: 2^(((lerp)-70)*(float)(1/6)) -- a multiply by the
 		// float constant 0x3e2aaaab, not a divide by 6
-		template<class P,bool REG> sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
+		template<class P,class S> sF32 db2lin(sF32 db1, sF32 db2, sF32 x)
 		{
-			double e=P::R(P::R(flerpR<P>(db1,db2,x)-70.0)*inv6(REG));
-			return P::St(exp2P<P>(e));
+			typedef typename P::T T;
+			T e=P::R(P::R(flerpR<P>(db1,db2,x)-(T)70.0)*(T)S::Inv6());
+			return P::St(P::Pow2(P::D(e)));
 		}
 
 		// P = the CW the caller runs under (N24 at render time, the host CW at init)
-		template<class P,bool REG>
+		template<class P,class S>
 		void SetFrameS(const Phoneme &p1s, const Phoneme &p2s, const sF32 x, syVRonan &dest)
 		{
 			// (the original keeps p1/p2 + the pointer tables static; locals here --
@@ -391,19 +431,21 @@ using namespace v2redux;
 			p2=p2s;
 
 			for (sInt i=0; i<7; i++)
-				dest.rdef[i].template set<P,REG>(P::St(P::R((REG?flerpR<P>(*p1f[i],*p2f[i],x):(double)flerpP<P>(*p1f[i],*p2f[i],x))*(double)pitch)),
+				dest.rdef[i].template set<P,S>(P::St(P::R((S::lerpReg?flerpR<P>(*p1f[i],*p2f[i],x):(typename P::T)flerpP<P>(*p1f[i],*p2f[i],x))*(typename P::T)pitch)),
 				                 flerpP<P>(*p1b[i],*p2b[i],x),
-				                 db2lin<P,REG>(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
+				                 db2lin<P,S>(*p1a[i],*p2a[i],x),fcminuspi_sr,fc2pi_sr);
 
-			dest.a_voicing=db2lin<P,REG>(p1.a_voicing,p2.a_voicing,x);
-			dest.a_aspiration=db2lin<P,REG>(p1.a_aspiration,p2.a_aspiration,x);
-			dest.a_frication=db2lin<P,REG>(p1.a_frication,p2.a_frication,x);
-			dest.a_bypass=db2lin<P,REG>(p1.a_bypass,p2.a_bypass,x);
+			dest.a_voicing=db2lin<P,S>(p1.a_voicing,p2.a_voicing,x);
+			dest.a_aspiration=db2lin<P,S>(p1.a_aspiration,p2.a_aspiration,x);
+			dest.a_frication=db2lin<P,S>(p1.a_frication,p2.a_frication,x);
+			dest.a_bypass=db2lin<P,S>(p1.a_bypass,p2.a_bypass,x);
 		}
 
 		#define NOISEGAIN 0.25f
-		sF32 noise()
+		// returns the register value (nout is the store)
+		template<class P> typename P::T noise()
 		{
+			typedef typename P::T T;
 			union { sU32 i; sF32 f; } val;
 
 			// random...
@@ -413,8 +455,174 @@ using namespace v2redux;
 			val.i=(nseed>>9)|0x40000000;
 
 			// slight low pass filter...
-			nout=(val.f-3.0f)+0.75f*nout;
-			return nout*NOISEGAIN;
+			T n=P::R(P::R((T)val.f-(T)3.0f)+P::R((T)0.75f*(T)nout));
+			nout=P::St(n);
+			return P::R(n*(T)NOISEGAIN);
+		}
+
+		// one phoneme-sequencer frame (the render-time tick): P the arithmetic of
+		// the render mode, S the build's code shape
+		template<class P,class S> void tickFrame()
+		{
+			if (wait4off || wait4on) return;
+
+			if (!ptr) return;
+
+			if (framecount<=0)
+			{
+				framecount=framerate;
+				// let current phoneme expire
+				if (scounter<=0)
+				{
+					// set to next phoneme
+					spos++;
+					if (spos >=4 || syls[cursyl].ptab[spos]==-1)
+					{
+						// go to next syllable
+
+						if ((ptr==0) || (ptr[0]==0)) // empty text: silence!
+						{
+							durfactor=1;
+							framecount=1;
+							cursyl=NSYLS-1;
+							spos=0;
+							ptr=baseptr;
+						}
+						else if (*ptr=='!') // wait for noteon
+						{
+							framecount=0;
+							scounter=0;
+							wait4on=1;
+							ptr++;
+							return;
+						}
+						else if (*ptr=='_') // noteoff
+						{
+							framecount=0;
+							scounter=0;
+							wait4off=1;
+							ptr++;
+							return;
+						}
+
+						if (*ptr && *ptr!='!' && *ptr!='_')
+						{
+							durfactor=0;
+							while (*ptr>='0' && *ptr<='9') durfactor=10*durfactor+(*ptr++ - '0');
+							if (!durfactor) durfactor=1;
+
+							sInt fs,len=1,len2;
+							for (fs=0; fs<(sInt)NSYLS-1; fs++)
+							{
+								const syldef &s=syls[fs];
+								if ((len2=mystrnicmp1(s.syl,ptr)))
+								{
+									len=len2;
+									break;
+								}
+							}
+							cursyl=fs;
+							spos=0;
+							ptr+=len;
+						}
+					}
+
+					curp1=curp2;
+					curp2=syls[cursyl].ptab[spos];
+					scounter=P::Ftoi(P::R((typename P::T)phonemes[curp2].duration*(typename P::T)durfactor));
+					if (!scounter) scounter=1;
+					invdur=1.0f/((sF32)scounter*framerate);
+				}
+				scounter--;
+			}
+
+			framecount--;
+			typedef typename P::T T;
+			const Phoneme &p1=phonemes[curp1];
+			const Phoneme &p2=phonemes[curp2];
+			T x0=P::R(P::R((T)(scounter*framerate+framecount))*(T)invdur);
+			T y=P::R((T)p1.rank/(T)p2.rank);
+			sF32 x=P::St(P::Pow(P::D(x0),P::D(y)));
+			SetFrameS<P,S>(p2,P::RankFar(P::R((T)p2.rank-(T)p1.rank))?p2:p1,x,newframe);
+		}
+
+		// the render-time "off" frames (the memset CC4 reset) at the current pitch
+		void framesOffRender()
+		{
+			if (shape==RONAN_SHAPE_12DOLLS) framesOff<N24,ShSto>(); else framesOff<N24,ShReg>();
+		}
+
+		// the render-time dispatch point: a new x87 mode (RonanRender) adds one
+		// case here, in framesOffRender and in process
+		void tick()
+		{
+			if (shape==RONAN_SHAPE_12DOLLS) tickFrame<N24,ShSto>(); else tickFrame<N24,ShReg>();
+		}
+
+		// the vocal tract over len samples (mono in buf[2*i], written to both
+		// channels): P the arithmetic of the render mode. Values the asm keeps in
+		// x87 registers are T; every m32 store is P::St.
+		template<class P> void processP(sF32 *buf, sU32 len)
+		{
+			typedef typename P::T T;
+			syVRonan deltaframe; // per-call scratch (the original keeps it static)
+
+			// prepare interpolation
+			{
+				sF32 *src1=(sF32*)this;
+				sF32 *src2=(sF32*)&newframe;
+				sF32 *dest=(sF32*)&deltaframe;
+				T mul=P::R((T)1.0f/(T)len);
+				for (sU32 i=0; i<(sizeof(syVRonan)/sizeof(sF32)); i++)
+					dest[i]=P::St(P::R(P::R((T)src2[i]-(T)src1[i])*mul));
+			}
+
+			for (sU32 i=0; i<len; i++)
+			{
+				// interpolate all values
+				{
+					sF32 *src=(sF32*)&deltaframe;
+					sF32 *dest=(sF32*)this;
+					for (sU32 j=0; j<(sizeof(syVRonan)/sizeof(sF32)); j++)
+						dest[j]=P::St(P::R((T)dest[j]+(T)src[j]));
+				}
+
+				sF32 in=buf[2*i];
+
+				// add aspiration noise
+				T nz=P::R(noise<P>()*(T)a_aspiration);
+				in=P::St(P::R(P::R((T)in*(T)a_voicing)+nz));
+
+				// process complete input signal with f1/nasal filters
+				sF32 o0=P::St(res[0].template tick<P>(in));
+				sF32 out=P::St(P::R(res[1].template tick<P>(in)+(T)o0));
+
+				// differentiate input signal, add frication noise
+				sF32 lin=in;
+				T nz2=P::R(noise<P>()*(T)a_frication);
+				in=P::St(P::R(P::R(nz2+(T)in)-(T)lastin2));
+				lastin2=lin;
+
+				// process diff/fric input signal with f2..f6 and bypass (phase inverted)
+				for (sInt r=2; r<7; r++)
+					out=P::St(P::R(res[r].template tick<P>(in)-(T)out));
+
+				T o1=P::R(P::R(P::R((T)in*(T)a_bypass)-(T)out)-(T)hpb1);
+
+				// high pass filter
+				hpb1=P::St(P::R(P::R((T)0.012f*o1)+(T)hpb1));
+				T o2=P::R(o1-(T)hpb2);
+				sF32 o2f=P::St(o2);
+				hpb2=P::St(P::R(P::R((T)0.012f*o2)+(T)hpb2));
+
+				// EQ
+				buf[2*i]=buf[2*i+1]=P::St(P::R(peq1.template tick<P>(o2f)-(T)o2f));
+			}
+		}
+
+		void process(sF32 *buf, sU32 len)
+		{
+			processP<N24>(buf,len);
 		}
 
 		// full=true: the init reset and the memset builds' CC4 text-select (see
@@ -429,7 +637,7 @@ using namespace v2redux;
 				// scounter, cursyl, durfactor, invdur and the filter state are
 				// left as they are: a wait4on set by a leading "!" before the CC4
 				// survives it, so the first note-on only clears that stale flag.
-				framesOff<N24,true>();
+				framesOff<N24,ShReg>();
 				curp1=curp2=18;
 				spos=4;
 				return;
@@ -449,19 +657,19 @@ using namespace v2redux;
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
 			sU32 sv_sr=samplerate; sF32 sv_fcm=fcminuspi_sr, sv_fc2=fc2pi_sr;
-			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape, sv_lr=lightreset;
+			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape, sv_lr=lightreset, sv_rm=rendermode;
 
 			memset((void*)this, 0, sizeof(*this));
 
 			for (sInt i=0; i<64; i++) texts[i]=sv_texts[i];
 			pitch=sv_pitch; framerate=sv_framerate;
-			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh; lightreset=sv_lr;
+			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh; lightreset=sv_lr; rendermode=sv_rm;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
 			// a CC4 text-select resets under N24 with the current pitch; the init
 			// reset's frames are rebuilt by initHost() (host CW, pitch 0)
-			if (shape==RONAN_SHAPE_12DOLLS) framesOff<N24,false>(); else framesOff<N24,true>();
+			framesOffRender();
 			curp1=curp2=18;
 			spos=4;
 		}
@@ -536,84 +744,7 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 extern "C" void __stdcall ronanCBTick(syWRonan *wsptr)
 {
 	wsptr->started=1;
-	if (wsptr->wait4off || wsptr->wait4on) return;
-
-	if (!wsptr->ptr) return;
-
-	if (wsptr->framecount<=0)
-	{
-		wsptr->framecount=wsptr->framerate;
-		// let current phoneme expire
-		if (wsptr->scounter<=0)
-		{
-			// set to next phoneme
-			wsptr->spos++;
-			if (wsptr->spos >=4 || syls[wsptr->cursyl].ptab[wsptr->spos]==-1)
-			{
-				// go to next syllable
-
-				if ((wsptr->ptr==0) || (wsptr->ptr[0]==0)) // empty text: silence!
-				{
-					wsptr->durfactor=1;
-					wsptr->framecount=1;
-					wsptr->cursyl=NSYLS-1;
-					wsptr->spos=0;
-					wsptr->ptr=wsptr->baseptr;
-				}
-				else if (*wsptr->ptr=='!') // wait for noteon
-				{
-					wsptr->framecount=0;
-					wsptr->scounter=0;
-					wsptr->wait4on=1;
-					wsptr->ptr++;
-					return;
-				}
-				else if (*wsptr->ptr=='_') // noteoff
-				{
-					wsptr->framecount=0;
-					wsptr->scounter=0;
-					wsptr->wait4off=1;
-					wsptr->ptr++;
-					return;
-				}
-
-				if (*wsptr->ptr && *wsptr->ptr!='!' && *wsptr->ptr!='_')
-				{
-					wsptr->durfactor=0;
-					while (*wsptr->ptr>='0' && *wsptr->ptr<='9') wsptr->durfactor=10*wsptr->durfactor+(*wsptr->ptr++ - '0');
-					if (!wsptr->durfactor) wsptr->durfactor=1;
-
-					sInt fs,len=1,len2;
-					for (fs=0; fs<(sInt)NSYLS-1; fs++)
-					{
-						const syldef &s=syls[fs];
-						if ((len2=mystrnicmp1(s.syl,wsptr->ptr)))
-						{
-							len=len2;
-							break;
-						}
-					}
-					wsptr->cursyl=fs;
-					wsptr->spos=0;
-					wsptr->ptr+=len;
-				}
-			}
-
-			wsptr->curp1=wsptr->curp2;
-			wsptr->curp2=syls[wsptr->cursyl].ptab[wsptr->spos];
-			wsptr->scounter=sFtol(phonemes[wsptr->curp2].duration*wsptr->durfactor);
-			if (!wsptr->scounter) wsptr->scounter=1;
-			wsptr->invdur=1.0f/((sF32)wsptr->scounter*wsptr->framerate);
-		}
-		wsptr->scounter--;
-	}
-
-	wsptr->framecount--;
-	sF32 x=(sF32)(wsptr->scounter*wsptr->framerate+wsptr->framecount)*wsptr->invdur;
-	const Phoneme &p1=phonemes[wsptr->curp1];
-	const Phoneme &p2=phonemes[wsptr->curp2];
-	x=(sF32)sFPow(x,(sF32)p1.rank/(sF32)p2.rank);
-	wsptr->SetFrameN24(p2,(fabsf(p2.rank-p1.rank)>8.0f)?p2:p1,x,wsptr->newframe);
+	wsptr->tick();
 }
 
 extern "C" void __stdcall ronanCBNoteOn(syWRonan *wsptr)
@@ -656,56 +787,7 @@ extern "C" void __stdcall ronanCBSetCtl(syWRonan *wsptr,sU32 ctl, sU32 val)
 
 extern "C" void __stdcall ronanCBProcess(syWRonan *wsptr,sF32 *buf, sU32 len)
 {
-	syVRonan deltaframe; // per-call scratch (the original keeps it static)
-
-	// prepare interpolation
-	{
-		sF32 *src1=(sF32*)wsptr;
-		sF32 *src2=(sF32*)&wsptr->newframe;
-		sF32 *dest=(sF32*)&deltaframe;
-		sF32 mul  =1.0f/(sF32)len;
-		for (sU32 i=0; i<(sizeof(syVRonan)/sizeof(sF32)); i++)
-			dest[i]=(src2[i]-src1[i])*mul;
-	}
-
-	for (sU32 i=0; i<len; i++)
-	{
-		// interpolate all values
-		{
-			sF32 *src=(sF32*)&deltaframe;
-			sF32 *dest=(sF32*)wsptr;
-			for (sU32 j=0; j<(sizeof(syVRonan)/sizeof(sF32)); j++)
-				dest[j]+=src[j];
-		}
-
-		sF32 in=buf[2*i];
-
-		// add aspiration noise
-		in=in*wsptr->a_voicing+wsptr->noise()*wsptr->a_aspiration;
-
-		// process complete input signal with f1/nasal filters
-		sF32 out=wsptr->res[0].tick(in)+wsptr->res[1].tick(in);
-
-		// differentiate input signal, add frication noise
-		sF32 lin=in;
-		in=(wsptr->noise()*wsptr->a_frication)+in-wsptr->lastin2;
-		wsptr->lastin2=lin;
-
-		// process diff/fric input signal with f2..f6 and bypass (phase inverted)
-		for (sInt r=2; r<7; r++)
-			out=wsptr->res[r].tick(in)-out;
-
-		out=in*wsptr->a_bypass-out;
-
-		// high pass filter
-		wsptr->hpb1+=0.012f*(out=out-wsptr->hpb1);
-		wsptr->hpb2+=0.012f*(out=out-wsptr->hpb2);
-
-		// EQ
-		out=wsptr->peq1.tick(out)-out;
-
-		buf[2*i]=buf[2*i+1]=out;
-	}
+	wsptr->process(buf,len);
 }
 
 // the engine's speech blob is 64KB ("that should be enough" --synth.asm);
