@@ -155,12 +155,13 @@ using namespace v2redux;
 	// fyl2x; fist (round to nearest under the PC24-nearest render CW); fisub
 	// (the fraction, rounded at PC24); f2xm1; fld1; faddp (PC24); 2^ti built
 	// directly. Only meaningful under the N24 render policy. The fist rounds to
-	// nearest whatever the host's rounding mode (RneScope).
+	// nearest whatever the host's rounding mode (RneScope covers the whole
+	// function, the b*log2 multiply included).
 	static sF64 sFPowFist(sF64 a, sF64 b)
 	{
 		if (!(a > 0.0)) return 0.0;
-		double t = b * vm::log2Core((float)a);
 		vm::RneScope rne;
+		double t = b * vm::log2Core((float)a);
 		double ti = nearbyint(t);
 		double fr = (double)(sF32)(t - ti);
 		return ldexp((double)(sF32)vm::exp2Core(fr), (int)ti);
@@ -171,7 +172,8 @@ using namespace v2redux;
 	// precision: R() after every fadd/fsub/fmul/fdiv, St() on a store to a
 	// float. Transcendentals (fcos, f2xm1, fprem, fscale) are not rounded,
 	// except that the 1+f2xm1 faddp is. Render/ProcessMIDI run PC24 nearest
-	// (N24); the init-time code (SetSR, ronanCBInit's d_peq1 and "off" frames)
+	// (N24; PC64+chop = Xr for eras::werkkzeug1, whose ProcessMIDI sets the same
+	// CW 0x0f3f as render, so the CC4 reset and CC5 pow run under Xr too); the init-time code (SetSR, ronanCBInit's d_peq1 and "off" frames)
 	// inherits the demo host's CW: candytron/kkrieger = 0x143f = PC24 round-
 	// DOWN (D24), 12dolls = 0x027f = PC53 nearest (N53).
 	// Rounding (N24/D24/N53/Xr) and code SHAPE are independent. Shape is a property
@@ -362,9 +364,10 @@ using namespace v2redux;
 		sF32 a_bypass;
 	};
 
-	// the arithmetic of the render-time code (tick, CC4 reset, process): the
-	// policy it runs under (set per instance by ronanCBSetRenderMode). A mode with
-	// its own policy (+ shape) is one more value here and one more case in
+	// the arithmetic of the render-time code (tick, CC4 reset's "off" frames, CC5
+	// pitch, process; CC4/CC5 arrive via ProcessMIDI, whose CW equals render's,
+	// ino: both 0x0f3f): the policy it runs under (set per instance by
+	// ronanCBSetRenderMode). A mode with its own policy (+ shape) is one more value here and one more case in
 	// syWRonan::withRender.
 	//   RONAN_RENDER_N24  PC24 nearest (every era but werkkzeug1)
 	//   RONAN_RENDER_XR   PC64 + chop (eras::werkkzeug1): the Xr policy, ShXr shape
@@ -783,8 +786,8 @@ extern "C" void __stdcall ronanCBSetShape(syWRonan *wsptr,sInt shape)
 	wsptr->initHost();
 }
 
-// the arithmetic of the render-time code (tick, CC4 reset, process): nonzero =
-// PC64+chop (Xr policy, eras::werkkzeug1 at xr64() time), 0 = PC24 nearest.
+// the arithmetic of the render-time code (tick, CC4 reset's "off" frames, CC5
+// pitch, process; ProcessMIDI and render share the CW): nonzero = PC64+chop (Xr policy, eras::werkkzeug1 at xr64() time), 0 = PC24 nearest.
 // Pure per-instance flag; the init-time code is unaffected.
 extern "C" void __stdcall ronanCBSetRenderMode(syWRonan *wsptr,sInt xr)
 {

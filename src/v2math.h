@@ -60,7 +60,7 @@ inline thread_local bool g_rz = false;
 // GCC/Clang, LDBL_MANT_DIG==64) -- the compiler emits the same fadd/fmul under
 // the same CW, bit-exact -- and double elsewhere (MSVC x64, ARM, or
 // -DV2_FORCE_XR_DOUBLE: an approximation of the 64-bit mantissa; measured on
-// ino over 405 s: max|d| 4.3e-7, 0.35% of the finite samples differ). The xr code paths do arithmetic in xr
+// ino over 405 s: max|d| 4.3e-7, 0.34% of the finite samples differ). The xr code paths do arithmetic in xr
 // and cast to float only where the asm stores m32 (fstp dword): the cast is a
 // chop under RZ, like the store.
 #if (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(__x86_64__)) && LDBL_MANT_DIG == 64 && !defined(V2_FORCE_XR_DOUBLE)

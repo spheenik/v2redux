@@ -333,7 +333,7 @@ render CWs of PC64 nearest, PC24 chop and PC24 nearest each differ by 0.36 to
 give (the two oracles differ by 4.3e-7). Register-carried intermediates use the
 type `vm::xr`: `long double` on x86 GCC and Clang (bit-exact), `double` on MSVC,
 ARM and with `-DV2_FORCE_XR_DOUBLE`. The double fallback measured on ino over
-405 s: max|d| 4.32e-7, 0.35% of samples differ. `fprem` is replaced by `fmodl`
+405 s: max|d| 4.32e-7, 0.34% of samples differ. `fprem` is replaced by `fmodl`
 (exact, equal to `fprem`).
 
 Validity gate: the `*_xr` paths hardcode what was proven on ino. A request for
