@@ -94,9 +94,10 @@ enum V2Delta {
                            // hcfreq = sqr((val+1)/128). Present at v0 (fr08
                            // ProcessControlChange @0x40bded) and v5 (candytron
                            // ".FAKE 2 : Lowcut!"); removed in the 2004 asm.
-  DELTA_RDTSC_SEED,        // osc-noise and LFO-S&H seed from rdtsc (0 under the
-                           // pinned-rdtsc convention); 2004: fixed seed table
-                           // {0xdeadbeef,0xbaadf00d,0xd3adc0de}. Old at v0 (fr08
+  DELTA_RDTSC_SEED,        // osc-noise seed from rdtsc (0 under the pinned-rdtsc
+                           // convention); 2004: fixed seed table {0xdeadbeef,
+                           // 0xbaadf00d,0xd3adc0de}. NOT the LFO S&H seed: that
+                           // is rdtsc (-> 0) in every era, v6 included. Old at v0 (fr08
                            // syOscInit/syLFOInit) and v5 (candytron syOscInit
                            // @0x41dc99). Independent of DELTA_NOISE_LCG_MSVC.
   DELTA_NO_FM_OSC,         // osc mode 5 (FM sine) absent: the 2000 oscjtab

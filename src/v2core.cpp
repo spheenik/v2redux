@@ -648,42 +648,6 @@ static void checkRange(const StereoSample *src, sInt nsamples)
 // V2 Instance
 // --------------------------------------------------------------------------
 
-// Deterministic libc-rand replacement for the modern LFO S&H seed path. The
-// original code calls rand() ("not really, but close enough...") -- host's
-// libc, breaking cross-host determinism. This replicates glibc's TYPE_3
-// additive generator at its default seed, so renders stay bit-identical to
-// the original oracles on glibc hosts AND identical on every other platform.
-struct V2Rand {
-  // ring of the last 31 values of the additive recurrence r[i]=r[i-31]+r[i-3]
-  // (mod 2^32); outputs are (uint32)r[i] >> 1 starting at i=344 (glibc seeds
-  // r[0..33] then discards 310 outputs). Verified against the glibc sequence:
-  // seed 1 -> 1804289383, 846930886, 1681692777, ...
-  sU32 ring[31];
-  sInt head;
-  void init(sU32 seed)
-  {
-    if (seed == 0) seed = 1;                  // glibc: srand(0) == srand(1)
-    sU32 r[344];
-    r[0] = seed;
-    for (sInt i = 1; i < 31; i++) {
-      sS64 v = (sS64)16807 * (sS32)r[i-1] % 2147483647;
-      if (v < 0) v += 2147483647;             // glibc's signed mod trick
-      r[i] = (sU32)v;
-    }
-    for (sInt i = 31; i < 34; i++)  r[i] = r[i-31];
-    for (sInt i = 34; i < 344; i++) r[i] = r[i-31] + r[i-3];
-    for (sInt j = 0; j < 31; j++) ring[j] = r[313 + j];
-    head = 0;
-  }
-  sU32 next()
-  {
-    sU32 v = ring[head] + ring[(head + 28) % 31]; // r[i-31] + r[i-3]
-    ring[head] = v;
-    head = (head + 1) % 31;
-    return v >> 1;
-  }
-};
-
 // Player-provided seed variation (synthSetSeed; replaces the historical rdtsc
 // non-determinism with an explicit knob). 0 (default) = the deterministic
 // reference: the asm's fixed table for modern, all-zero for eraV0 (the C1
@@ -952,9 +916,7 @@ struct V2Instance
   sInt SRcFrameSize;
   sF32 SRfciframe;
 
-  // determinism: the libc-rand replacement stream + the player
-  // seed knob (0 = deterministic reference)
-  V2Rand rng;
+  // determinism: the player seed knob (0 = deterministic reference)
   sU64 userSeed;
 
   // interactive channel mute (display/playback knob, NOT part of the determinism
@@ -2450,14 +2412,15 @@ struct V2LFO
   {
     cntr = last = 0;
     inst = instance;
-    // pre-v6 (fr08 AND candytron v5): LFO S&H seed is rdtsc (== 0 under the
-    // pinned-rdtsc convention). v6 switched to the libc-rand sequence.
-    // (Re-seeded by the era setter for the synth-init-time voices, as
-    // srcVersion isn't set yet at first init.)
-    if (instance->old(DELTA_RDTSC_SEED)) { nseed = 0u; return; }
-    // Deterministic replacement for the original's libc rand(); V2Rand
-    // replicates that sequence portably.
-    nseed = seedMix(instance->userSeed, instance->rng.next(), 1);
+    // The LFO S&H seed is rdtsc in EVERY shipped engine, v6 included: the public
+    // synth.asm syLFOInit (rdtsc -> nseed) and the 1.5 release binaries (e.g.
+    // spark.exe 0x402794). Only the C++ port source says `rand(); // not
+    // really, but close enough`, and no shipped build runs that line. Pinned
+    // rdtsc == 0 is the oracle convention (oracle_pin_rdtsc), so all eras seed 0
+    // (userSeed != 0 = player variation, see seedMix). With the old libc-rand
+    // seed every v6 song using an S&H LFO diverged from the E01 engine on that
+    // channel from the first note (spark ch12, downdraft ch8, ...).
+    nseed = seedMix(instance->userSeed, 0u, 1);
   }
 
   void set(const syVLFO *para)
@@ -4818,7 +4781,6 @@ struct V2Synth
     // synthSetSourceVersion / synthSetEra AFTER synthInit (mirrors the
     // synthSetGlobals call order in the player).
     instance.era = Era::v(V2Instance::SRCVER_MODERN);
-    instance.rng.init(1);     // glibc-compatible deterministic stream
     instance.userSeed = 0;    // player seed knob (synthSetSeed)
 
     // set sampling rate

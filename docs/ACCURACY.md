@@ -376,6 +376,10 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   shows only in songs with a velocity to channel-parameter mod (fr-027 patch 1, played by
   channel index 1 (0-based): velocity to comp outgain, which with a voice velocity would cut the channel
   to 1/16).
+- LFO S&H seed (port bug, fixed): v6 seeded the LFO S&H `nseed` from a `rand()`
+  emulation (the C++ source's `rand(); // not really`). Every shipped engine uses
+  rdtsc there (public `synth.asm` `syLFOInit`; spark.exe 0x402794), so the port
+  now seeds 0 (the pinned-rdtsc convention) in all eras, `setSeed` for variation.
 
 ## Known limits
 
