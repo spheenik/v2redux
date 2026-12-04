@@ -3158,9 +3158,22 @@ struct V2Voice
     keysync = (sInt)para->oscsync;
 
     // equal power panning
-    sF32 p = para->panning / 128.0f;
-    lvol = sqrtf(1.0f - p);
-    rvol = sqrtf(p);
+    // At PC64+chop render time the asm (werkkzeug1/ino syV2Set 0x1007790-0x10077a0:
+    // fld [esi]; fmul [1/128]; fld st0; fld1; fsubrp; fsqrt; fstp lvol; fsqrt; fstp rvol)
+    // keeps p and both roots in x87 registers. Found via muddle's ch5 (LFO2-to-panning
+    // modulation at render time).
+    if (inst->xr64())
+    {
+      xr p = (xr)para->panning * (xr)0.0078125f;
+      lvol = (sF32)vm::xrSqrt((xr)1 - p);
+      rvol = (sF32)vm::xrSqrt(p);
+    }
+    else
+    {
+      sF32 p = para->panning / 128.0f;
+      lvol = sqrtf(1.0f - p);
+      rvol = sqrtf(p);
+    }
 
     // filter balance for parallel
     sF32 x = (para->fltbal - 64.0f) / 64.0f;

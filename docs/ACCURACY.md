@@ -313,7 +313,7 @@ Converted `xr` routines are the ones ino exercises: sine, FM and noise
 oscillators, pulse OSM (UP, DOWN, UP_DOWN, DOWN_UP), envelopes, LFO, mod
 matrices, voice mix, VCF LOW/BAND/HIGH/ALL, overdrive and clip, channel
 compressor (PEAK stereo, RMS stereo), boost EQ, reverb, global compressor and
-global cut filters. Written but unproven: tri/saw OSM, pulse UP_DOWN_UP and
+global cut filters, and the voice pan law (`syV2Set` at render time, via modulated panning). Written but unproven: tri/saw OSM, pulse UP_DOWN_UP and
 DOWN_UP_DOWN, VCF notch, compressor RMS mono, bitcrusher. Not converted, still
 PC24 chop under `PC64_CHOP`: Moog filter modes, aux oscillators, distortion
 decimator and filter-mode renders.
