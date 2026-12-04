@@ -100,7 +100,7 @@ if(V2_BUILD_TESTS)
   # songs. loadcheck is build-only: it needs a *converted* file, and the
   # converted corpus was removed by design (the player renders originals).
   set(V2M_DIR ${CMAKE_CURRENT_SOURCE_DIR}/corpus)
-  foreach(t twoinstance loadcheck forcecheck eracheck songend scopecheck)
+  foreach(t twoinstance loadcheck forcecheck eracheck songend scopecheck seedcheck)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test/${t}.cpp)
       add_executable(${t} test/${t}.cpp)
       target_link_libraries(${t} PRIVATE v2redux v2_flags)
@@ -120,6 +120,9 @@ if(V2_BUILD_TESTS)
   if(TARGET twoinstance)
     add_test(NAME twoinstance COMMAND twoinstance
       ${V2M_DIR}/pzero_new.v2m ${V2M_DIR}/v2_zeitmaschine_new.v2m)
+  endif()
+  if(TARGET seedcheck)
+    add_test(NAME seedcheck COMMAND seedcheck ${V2M_DIR}/embedded/fr019.v2m)
   endif()
   if(TARGET songend)
     add_test(NAME songend COMMAND songend

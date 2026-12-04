@@ -2408,7 +2408,10 @@ struct V2LFO
   sU32 last;    // last counter value (for s&h transition)
   V2Instance *inst;
 
-  void init(V2Instance *instance)
+  // Seed index of voice v's LFO l: kept clear of the osc noise indices (0..NOSC-1)
+  static sInt seedIdx(sInt v, sInt l) { return 16 + v * 4 + l; } // l < NLFO (2) <= 4
+
+  void init(V2Instance *instance, sInt v, sInt l)
   {
     cntr = last = 0;
     inst = instance;
@@ -2420,7 +2423,7 @@ struct V2LFO
     // (userSeed != 0 = player variation, see seedMix). With the old libc-rand
     // seed every v6 song using an S&H LFO diverged from the E01 engine on that
     // channel from the first note (spark ch12, downdraft ch8, ...).
-    nseed = seedMix(instance->userSeed, 0u, 1);
+    nseed = seedMix(instance->userSeed, 0u, seedIdx(v, l));
   }
 
   void set(const syVLFO *para)
@@ -2998,7 +3001,7 @@ struct V2Voice
 
   V2Instance *inst;
 
-  void init(V2Instance *instance)
+  void init(V2Instance *instance, sInt v)
   {
     for (sInt i=0; i < syVV2::NOSC; i++)
       osc[i].init(instance, i);
@@ -3007,7 +3010,7 @@ struct V2Voice
     for (sInt i=0; i < syVV2::NENV; i++)
       env[i].init(instance);
     for (sInt i=0; i < syVV2::NLFO; i++)
-      lfo[i].init(instance);
+      lfo[i].init(instance, v, i);
     dist.init(instance);
     dcf.init(instance);
     inst = instance;
@@ -4795,7 +4798,7 @@ struct V2Synth
     for (sInt i=0; i < POLY; i++)
     {
       chanmap[i] = -1;
-      voicesw[i].init(&instance);
+      voicesw[i].init(&instance, i);
     }
 
     // init channels
@@ -5104,7 +5107,7 @@ struct V2Synth
               if (chanmap[i] != chan)
                 continue;
 
-              voicesw[i].init(&instance);
+              voicesw[i].init(&instance, i);
               chanmap[i] = -1;
             }
           }
@@ -5849,7 +5852,6 @@ static void synthApplyEra(V2Synth *syn)
     for (sInt v=0; v < V2Synth::POLY; v++)
     {
       for (sInt o=0; o < syVV2::NOSC; o++) syn->voicesw[v].osc[o].nseed = 0u;
-      for (sInt l=0; l < syVV2::NLFO; l++) syn->voicesw[v].lfo[l].nseed = 0u;
     }
 }
 
@@ -5913,7 +5915,13 @@ void __stdcall synthSetEra(void *pthis, int base,
 // Call after synthInit, before rendering.
 void __stdcall synthSetSeed(void *pthis, unsigned long long seed)
 {
-  ((V2Synth *)pthis)->instance.userSeed = (sU64)seed;
+  V2Synth *syn = (V2Synth *)pthis;
+  syn->instance.userSeed = (sU64)seed;
+  // LFO S&H seeds are set at voice init (before this call), so re-seed them
+  // now; with seed 0 seedMix returns 0 = the init value, so this is a no-op.
+  for (sInt v=0; v < V2Synth::POLY; v++)
+    for (sInt l=0; l < syVV2::NLFO; l++)
+      syn->voicesw[v].lfo[l].nseed = seedMix(syn->instance.userSeed, 0u, V2LFO::seedIdx(v, l));
 }
 
 void __stdcall synthSetChanMute(void *pthis, unsigned int muteMask)
