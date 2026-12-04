@@ -138,12 +138,14 @@ int main(int argc, char **argv)
     CHECK(E >= L, "%s: ended before the loop point", name.c_str());
     CHECK(E <= L + cap, "%s: ends %llu frames after the loop point (cap %llu)", name.c_str(),
           (unsigned long long)(E - L), (unsigned long long)cap);
-    float endPk = peakOf(o1, E > 4410 ? E - 4410 : 0, E);
-    CHECK(endPk < 0.01f, "%s: last 100 ms peak %.5f (>= -40 dBFS): hard cut", name.c_str(), endPk);
-
     // precise end, frame by frame: isPlaying() is true right before endFrame,
     // false at endFrame and stays false (the loop does not stop at the first false)
     bool capped = E > L + cap - 100; // ran into the cap (hung notes / long tail)
+    // A capped song ends on the linear fade, checked exactly below; its last 100 ms
+    // are ref * <= 0.05, so a loud never-decaying tail (brullwurfel b11, ~0.2) sits
+    // just above -40 dBFS there without any hard cut.
+    float endPk = peakOf(o1, E > 4410 ? E - 4410 : 0, E);
+    CHECK(capped || endPk < 0.01f, "%s: last 100 ms peak %.5f (>= -40 dBFS): hard cut", name.c_str(), endPk);
     Player t3;
     CHECK(t3.open(d.data(), d.size()) == v2redux::Result::OK, "%s: open t3", name.c_str());
     t3.setSongEnd(Player::SongEnd::AfterTail, CAP);
