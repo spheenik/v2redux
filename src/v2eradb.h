@@ -3,10 +3,13 @@
 //
 // Format version alone under-resolves two real-world build families:
 //   1. Format v5: 59/60 ripped v5 demos and 263/274 Modland v5 files run on
-//      the 2004+ fastsin/fastatan engine (`eras::kkrieger2004`), while only a
+//      the 2004+ fastsin/fastatan engine, while only a
 //      small set of 2002-2003 pre-kkrieger Farbrausch releases (fr-030
 //      Candytron, fr-028 Brullwurfel, fr-024/027/029, etc.) use the native
-//      fsin/fpatan `eras::candytron` engine.
+//      fsin/fpatan `eras::candytron` engine. Unknown v5 files default to
+//      `eras::v5public` (that engine with the fist Ronan pow of the public
+//      VSTi and third-party tools); the fprem pow (`eras::kkrieger2004`) is
+//      reserved for the internal builds with DB entries (kkrieger beta, ...).
 //   2. Format v6: standard public releases use `eras::release2004`, while 5
 //      known Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff
 //      tracks ship the pre-Moog, pre-DCF, POLY=32 `eras::werkkzeug3` hybrid
@@ -16,7 +19,7 @@
 //   1. Hash raw v2m bytes `[0 .. nospeechSize)` (up to the end of the patch
 //      block, invariant to stripped/reattached speech trailers) with SHA-256
 //      and look up `kEraExceptions[]`.
-//   2. Otherwise: format v5 defaults to `eras::kkrieger2004`; all other
+//   2. Otherwise: format v5 defaults to `eras::v5public`; all other
 //      versions resolve to `Era::v(detectedVersion)`.
 
 #ifndef V2ERADB_H_
@@ -132,7 +135,7 @@ inline constexpr EraException kEraExceptions[] = {
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN), "kkrieger (2004 beta)" },
   // 12 dolls for a december moon (Breakpoint 2005): CW 0x027f (Win32 default, PC53 nearest)
   { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
-    eras::dolls12.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
+    eras::v5public.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
     "12 dolls for a december moon" },
   // fr-044 patient zero (Simulaatio 2005, music Melwyn + LB; kkrunchy_k7): the
   // kkrieger 2004 engine. The host sets CW 0x103f (PC24 nearest, same as 0x007f) itself:
@@ -213,7 +216,7 @@ inline Era resolveAutoEra(int detectedVersion, const void *rawV2m, size_t nospee
       return matched;
   }
   if (detectedVersion == 5)
-    return eras::kkrieger2004;
+    return eras::v5public;
   return Era::v(detectedVersion);
 }
 

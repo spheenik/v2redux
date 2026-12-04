@@ -64,7 +64,7 @@ picks the era:
    built-in table (`src/v2eradb.h`) of known demo songs. A match gives that
    demo's era and its recorded host FPU mode.
 2. Without a match, the era is the default for the format version. v5 files get
-   `eras::kkrieger2004`, v6 files `eras::release2004`, the rest `Era::v(n)`.
+   `eras::v5public`, v6 files `eras::release2004`, the rest `Era::v(n)`.
 3. A caller can pass an era explicitly: `p.open(data, len, eras::werkkzeug1)`.
    The catalog is in `src/v2eras.h`.
 

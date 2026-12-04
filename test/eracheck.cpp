@@ -200,11 +200,11 @@ int main(int argc, char **argv)
   // 7. v5 fallback: a v5 file that is NOT in the table resolves to
   //    eras::kkrieger2004 with default host math (kkrieger.v2m above hits its
   //    own table entry, so it does not exercise this path). Also verify
-  //    12dolls.v2m resolves to eras::dolls12 + HOSTFPU_PC53_NEAREST.
+  //    12dolls.v2m resolves to eras::v5public + HOSTFPU_PC53_NEAREST.
   {
     const char *nonMatch = "not-a-known-v2m-song";
-    CHECK(detail::resolveAutoEra(5, nonMatch, strlen(nonMatch)) == eras::kkrieger2004,
-          "non-matching v5 fallback != kkrieger2004 (default host math)");
+    CHECK(detail::resolveAutoEra(5, nonMatch, strlen(nonMatch)) == eras::v5public,
+          "non-matching v5 fallback != v5public (default host math)");
 
     {
       size_t d12Len = 0;
@@ -213,17 +213,17 @@ int main(int argc, char **argv)
       if (d12) {
         Player p12;
         CHECK(p12.open(d12, d12Len, Era::Auto()) == Result::OK, "12dolls Auto open failed");
-        CHECK(p12.era() == eras::dolls12.withHostFpu(HOSTFPU_PC53_NEAREST)
+        CHECK(p12.era() == eras::v5public.withHostFpu(HOSTFPU_PC53_NEAREST)
                                         .withRonanShape(RONAN_SHAPE_12DOLLS),
-              "12dolls Auto did not resolve to eras::dolls12 + PC53_NEAREST + 12DOLLS Ronan shape");
+              "12dolls Auto did not resolve to eras::v5public + PC53_NEAREST + 12DOLLS Ronan shape");
         CHECK(!p12.era().old(DELTA_RONAN_POW_FIST) && eras::kkrieger2004.old(DELTA_RONAN_POW_FIST),
               "12dolls has the fist Ronan pow, kkrieger2004 the fprem pow");
         CHECK(p12.era().ronanShape == RONAN_SHAPE_12DOLLS, "12dolls Ronan shape not resolved");
-        CHECK(strcmp(eraProfileName(p12.era()), "12dolls") == 0,
-              "12dolls profile name '%s'", eraProfileName(p12.era()));
+        CHECK(strcmp(eraProfileName(p12.era()), "v5public") == 0,
+              "12dolls (v5public) profile name '%s'", eraProfileName(p12.era()));
         CHECK(strcmp(hostFpuName(p12.era().hostFpu), "unknown") != 0, "PC53_NEAREST has no name");
         // the shape is a distinct era property (naming / equality)
-        CHECK(p12.era() != eras::dolls12.withHostFpu(HOSTFPU_PC53_NEAREST),
+        CHECK(p12.era() != eras::v5public.withHostFpu(HOSTFPU_PC53_NEAREST),
               "Ronan shape ignored by Era equality");
         CHECK(Era::Auto().ronanShape == RONAN_SHAPE_DEFAULT, "Auto shape != default");
         CHECK(eras::candytron.withRonanShape(RONAN_SHAPE_12DOLLS).withHostFpu(HOSTFPU_PC24_DOWN).ronanShape

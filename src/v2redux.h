@@ -61,7 +61,7 @@ enum class EraSource {
   Explicit,       // the caller passed a non-Auto Era (or a version 0..6)
   Table,          // Era::Auto() hit the sha256_nospeech exception table
   VersionDefault, // Era::Auto() fell back to the format-version default
-                  // (v5 -> eras::kkrieger2004, otherwise Era::v(version))
+                  // (v5 -> eras::v5public, otherwise Era::v(version))
 };
 
 // Display-only per-channel stereo scope callback (see setChannelScopeCallback).
@@ -90,7 +90,7 @@ public:
   //   Era::Auto()  (default) -- look the song up in the sha256_nospeech table
   //                (v2eradb.h); on a hit use that demo's era, host x87 mode
   //                (Era::hostFpu) and Ronan shape (Era::ronanShape). Otherwise
-  //                v5 -> eras::kkrieger2004, other versions -> Era::v(version).
+  //                v5 -> eras::v5public, other versions -> Era::v(version).
   //                A non-default hostFpu or ronanShape on the Auto era wins over
   //                the table's (RONAN_SHAPE_12DOLLS on brullwurfel b1 drops its
   //                speech routine). To disable the table for a song, pass an

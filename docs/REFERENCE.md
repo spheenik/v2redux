@@ -88,7 +88,7 @@ control and changes the output. The monitors below do not.
    (`sha256_nospeech`) and looks the hash up in the table in `src/v2eradb.h`.
    A hit gives the demo's era, its host CW (`hostFpu`) and, for 12dolls and brullwurfel b1, its
    Ronan shape (b1: the disk's own ch15 speech routine).
-3. No hit: v5 files get `eras::kkrieger2004`, every other version `Era::v(n)`.
+3. No hit: v5 files get `eras::v5public`, every other version `Era::v(n)`.
 
 On an Auto era, a non-default `hostFpu` or `ronanShape` set by the caller wins
 over the table; asking `RONAN_SHAPE_12DOLLS` on brullwurfel b1 therefore drops its
@@ -106,7 +106,7 @@ era equals (ignoring `hostFpu`), else `"custom"`. `hostFpuName()` and
 ### Catalog
 
 The `eras::` profiles are `fr08`, `flybye`, `fr014`, `fr019`, `fr022`, `brullwurfel`, `candytron`,
-`kkrieger2004`, `werkkzeug1`, `werkkzeug3` and `release2004`. Each is
+`kkrieger2004`, `v5public`, `werkkzeug1`, `werkkzeug3` and `release2004`. Each is
 `constexpr`, so every behavior gate folds at compile time. What each one models
 is in [ACCURACY.md](ACCURACY.md#era-model); each behavior is a row in the delta
 ledger in `src/v2eras.h`.

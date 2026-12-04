@@ -724,10 +724,13 @@ namespace eras {
   inline constexpr Era werkkzeug1 =
       kkrieger2004.with(DELTA_NO_MODSRC_NOTE, Era::Old).withRenderFpu(RENDERFPU_PC64_CHOP);
 
-  // 12 dolls for a december moon (2005): the kkrieger 2004 engine with the fist
-  // Ronan pow (file 0x20ce; kkrieger2004 has the fprem pow). Host CW and Ronan
-  // shape are DB-entry properties (v2eradb.h).
-  inline constexpr Era dolls12 = kkrieger2004.with(DELTA_RONAN_POW_FIST, Era::New);
+  // Default for a format-v5 file with no DB entry: the kkrieger 2004 engine with
+  // the fist Ronan pow, as in the public tools (VSTi 1.0/1.5) and the third-party
+  // v5 Ronan binaries scanned (12dolls file 0x20ce, hn2009y, ...). The fprem pow
+  // (kkrieger2004) only exists in Farbrausch's internal 2003-04 builds (candytron,
+  // kkrieger beta) and ino, which have DB entries or their own eras. Host CW and
+  // Ronan shape are DB-entry properties (v2eradb.h; 12dolls uses this profile).
+  inline constexpr Era v5public = kkrieger2004.with(DELTA_RONAN_POW_FIST, Era::New);
 
   // Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff (2005-2008):
   // a format-v6 file rendered by an intermediate v6 hybrid engine (pre-Moog,
@@ -803,13 +806,13 @@ inline const char *ronanShapeName(RonanShape s)
 // Era::operator==, i.e. by effective behavior). Static string, never null.
 //   - Auto -> "auto".
 //   - The first match in this fixed order wins: candytron, kkrieger2004,
-//     dolls12 ("12dolls"), werkkzeug1, werkkzeug3, "werkkzeug3 (no Ronan)", fr08,
+//     v5public, werkkzeug1, werkkzeug3, "werkkzeug3 (no Ronan)", fr08,
 //     flybye, fr014, fr019, fr022, brullwurfel, release2004 (candytron is first so that in a reduced build,
 //     where the catalog collapses, candytron files still report "candytron").
 //     fr08/flybye/fr014/fr019/candytron/release2004 are plain
 //     Era::v(0/1/3/4/5/6), so Era::v(5) IS eras::candytron (the catalog cannot
 //     tell them apart) and reports "candytron"; Era::v(6) reports "release2004".
-//     A format-v5 file's *default* era is kkrieger2004, not candytron.
+//     A format-v5 file's *default* era is v5public, not candytron.
 //   - A plain Era::v(2) (no profile exists for it) -> "v2 (format baseline)".
 //   - Anything else (extra .with() overrides) -> "custom".
 inline const char *eraProfileName(const Era &e)
@@ -818,7 +821,7 @@ inline const char *eraProfileName(const Era &e)
   const Era b = e.withHostFpu(HOSTFPU_DEFAULT).withRonanShape(RONAN_SHAPE_DEFAULT);
   if (b == eras::candytron) return "candytron";   // first: in a reduced build the catalog collapses onto it
   if (b == eras::kkrieger2004) return "kkrieger2004";
-  if (b == eras::dolls12) return "12dolls";
+  if (b == eras::v5public) return "v5public";
   if (b == eras::werkkzeug1) return "werkkzeug1";
   if (b == eras::werkkzeug3) return "werkkzeug3";
   if (b == eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old))

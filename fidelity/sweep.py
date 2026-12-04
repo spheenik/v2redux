@@ -121,7 +121,7 @@ SONGS = [
          note="bit-exact; brullwurfel + PC53_CHOP; channel comp RMS+MONO (ch2, ch13)",
          optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
-         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; eras::dolls12 + PC53_NEAREST (0x027f)",
+         v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; eras::v5public + PC53_NEAREST (0x027f)",
          optional=True, skipmsg="zip dlz-dlls.zip not present; see oracle/SOURCES.md"),
     # fr-044 patient zero (Simulaatio 2005; kkrunchy_k7, base 0x7d0000): kkrieger2004
     # engine under the D3D9 default CW 0x007f (no host fldcw). The song's master output

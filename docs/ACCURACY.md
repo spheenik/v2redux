@@ -81,7 +81,7 @@ compare against an oracle.
 | fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (host `fldcw` 0x103f @0x817330 before Open/Play) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
 | fr-041 debris (Breakpoint 2007) | v6 | `release2004` + `DELTA_RDTSC_SEED` old (via `Auto()`) | PC24 nearest (host `fldcw` 0x103f @0x839dbf before the main-tune Start) | bit-exact vs its own engine, whole 429.4 s song plus tail (sweep renders 435 s). Covers the Moog filter (lo/hi), the AuxA oscillator and aux A send/receive; Aux B is covered by spherical (next row: AuxB osc, aux B sends and aux B receive) | sweep, optional (needs `fr-041_debris.zip`) |
 | spark, spherical, scottie, TO-MA-TO (third-party 64k intros and exe music, 2009 to 2012) | v6 | `release2004` via `Auto()` | spark, spherical PC53 nearest (0x027f); scottie, TO-MA-TO PC24 nearest (0x007f) | bit-exact over the whole song (+10 s tail). The public V2 1.5 core is verified on these four third-party productions: LFO sample&hold (spark), Aux B osc (spherical), Moog filter (spherical, scottie), keysync full (spark, spherical, scottie), global compressor RMS + mono (TO-MA-TO) | sweep, optional (`FETCH=1 oracle/images.sh`; [oracle/SOURCES.md](../oracle/SOURCES.md)) |
-| 12dolls (Dalezy, 2005) | v5 | `dolls12` (`kkrieger2004` with the fist Ronan pow), Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
+| 12dolls (Dalezy, 2005) | v5 | `v5public` (`kkrieger2004` with the fist Ronan pow), Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024 (breakpoint 2003), fr-029 (dopplerdefekt) | v5 | `candytron` via `Auto()` | PC53 chop (`fldcw` 0x1e3f) | bit-exact, whole song | sweep, optional (needs `fr024.zip`, `fr029.zip`) |
 | brullwurfel (fr-028), songs b0, b2 to b7, b9 | v5 | `brullwurfel` via `Auto()` (ch15 Ronan routing off) | PC53 chop (`fldcw` 0x1e3f at 0x40270b) | bit-exact, whole songs (max abs diff 0; b2 1.2e-41, denormal scale); transition build ([limits](#known-limits)) | sweep (b0), optional (needs `fr-028.zip`) |
 | brullwurfel b11 (fr-021 unreleased) | v5 | `brullwurfel` via `Auto()` | PC53 chop | bit-exact over a 1500 s window (song 253 s; the FX tail stays audible); the only real song with channel comp RMS + MONO (ch2, ch13) | sweep (`brullwurfel_b11`, optional) |
@@ -113,22 +113,22 @@ Catalog (`eras::` in `src/v2eras.h`), one entry per disassembled period binary:
 | `brullwurfel` | `candytron` with the osc noise LCG and the osc phase constant old: the 2002-09 transition build (render driver, reverb set and LFO S&H LCG already new) |
 | `kkrieger2004` | a v5 file played by the 2004 engine: native fsin and fpatan replaced by the polynomials, folded bitcrusher gain, no ch15 CC6 hicut, Note mod source present |
 | `werkkzeug1` | `kkrieger2004` without the Note mod source, rendering at PC64 chop (ino) |
-| `dolls12` | `kkrieger2004` with the fist Ronan pow (`DELTA_RONAN_POW_FIST` new); 12dolls only |
+| `v5public` | `kkrieger2004` with the fist Ronan pow (`DELTA_RONAN_POW_FIST` new): the default for a v5 file with no table entry (public VSTi 1.0/1.5 and third-party v5 tools); 12dolls uses it |
 | `werkkzeug3` | v6 file played by an intermediate engine: pool 32, no Moog, no DC filters, rdtsc seeds, osc-only keysync, SVF without the DC undo |
 | `release2004` | `Era::v(6)`, the public `synth.asm` |
 
 How `Era::Auto()` resolves (`src/v2eradb.h`): hash the raw v2m bytes up to the
 end of the patch block (`sha256_nospeech`, so stripped or reattached speech
 trailers do not matter) and look it up in the exception table. A hit gives the
-era and its host CW. Otherwise a v5 file gets `kkrieger2004` and every other
+era and its host CW. Otherwise a v5 file gets `v5public` and every other
 version gets `Era::v(version)`. The table has 35 entries: 5 early v5
 Farbrausch songs (`candytron`), 10 songs of the brullwurfel musicdisk
 (`brullwurfel`), 12 traced corpus demo songs (fr-022 final and fr-027 as
 `fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino and muddle
 (`werkkzeug1`), applied mediocrity (`release2004`),
-and 5 v6 hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
+and 5 v6 hybrid songs (`werkkzeug3`, two of them without Ronan). `v5public` is the
 v5 default because 59 of 60 ripped v5 demos and most Modland v5 files run that
-engine. `Era::operator==` compares behavior, not construction.
+engine, and the public VSTi and third-party v5 Ronan binaries use the fist pow. `Era::operator==` compares behavior, not construction.
 
 Evidence per row is in the comments of `src/v2eras.h`. Rows backed by addresses
 in a period binary or by a render comparison against one:
@@ -183,8 +183,8 @@ in a period binary or by a render comparison against one:
   bit-exact), byte-identical in 12dolls (file 0x20ce), VSTi 1.0/1.5, spark,
   spherical, scottie, tomato and ~42 other binaries, and the Werkkzeug3 hybrids
   (so `eras::werkkzeug3` gets it new from v6). The v5 builds straddle:
-  `kkrieger2004` (the v5 `Auto()` default) stays old, the 12dolls DB entry
-  overrides it new. The fist pow only exists under the N24 render policy; the
+  `kkrieger2004` stays old (kkrieger beta, fr-044 and the other internal builds
+  in the table), while `v5public`, the v5 `Auto()` default, takes it new. The fist pow only exists under the N24 render policy; the
   Werkkzeug1 (Xr) policy keeps fprem.
 
 Still `EV_ASSUMED`: `NO_RONAN_CHANNEL` at flipsAt 5 and `POLY_16` at 3.
@@ -474,7 +474,7 @@ Compile-time switches in `src/v2core.cpp`, default 1 = faithful to the demos:
   failure on another CPU points here first.
 - **Unconverted PC64 routines.** See [Render-time chop](#render-time-chop).
 - **Reduced builds.** Single-version builds ignore era masks, so a v5-only build
-  gives `kkrieger2004`, `12dolls` and plain v5 the same Note source behavior.
+  gives `kkrieger2004`, `v5public` and plain v5 the same Note source behavior.
 - **Cross-arch.** The corpus renders bit-identical on x86_64 and aarch64
   (cross-built `v2dump` under qemu-user, `test/check.py --dump`), checked in
   June 2026 on 14 songs. qemu uses the host glibc, so this shows the player's own
