@@ -448,7 +448,9 @@ static_assert(DELTA_COUNT <= 64, "Era override masks are 64-bit");
 //                           DELTA_RVB_E_FULLPREC were New (global reverb only),
 //                           and (b) the boost-EQ sin constant (fsincos at this
 //                           CW gives 0x3caf0f9f; the port's v2_fsin ...9e;
-//                           44100 Hz only). (b) was traced from kkrieger.bin /
+//                           44100 Hz only; v5-family code only -- the v6
+//                           release2004 build, fr-041 debris at CW 0x103f, is
+//                           exact without it). (b) was traced from kkrieger.bin /
 //                           ino.bin run at CW 0x007f; neither fr08 (no boost
 //                           channel: V2Boost::set never called) nor fr019
 //                           (boost 24/30/39/51/84/96/99, bit-identical output

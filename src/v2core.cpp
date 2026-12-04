@@ -1073,8 +1073,11 @@ struct V2Instance
     }
     // x87 fsincos at CW 0x007f (PC24 nearest) yields boost sin 0x3caf0f9f; the
     // port's v2_fsin gives ...9e (1 ulp). Traced from kkrieger.bin 0x8081e9 and
-    // ino.bin 0x1006b21 run at CW 0x007f.
-    if (SRsamplerate == 44100 && era.hostFpu == HOSTFPU_PC24_NEAREST)
+    // ino.bin 0x1006b21 run at CW 0x007f. Domain: v5-family code only (no 2^-18
+    // dcoffset). The v6 release2004 build (fr-041 debris, CW 0x103f) computes
+    // 0x3caf0f9e itself and is exact with the plain constant.
+    if (SRsamplerate == 44100 && era.hostFpu == HOSTFPU_PC24_NEAREST &&
+        old(DELTA_NO_DCOFFSET))
       SRfcBoostSin = bits2float(0x3caf0f9fu);
   }
 
