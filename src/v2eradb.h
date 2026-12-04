@@ -39,7 +39,7 @@ inline constexpr Era kWerkkzeug3NoRonan =
 
 inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
 
-// Verified sha256_nospeech exception table (33 entries):
+// Verified sha256_nospeech exception table (34 entries):
 //   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
 //        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
 //   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
@@ -49,6 +49,7 @@ inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_C
 //        fr019, kkrieger, 12dolls, fr-044, fr-041 debris
 //   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
+//   -  1 v6 song on a host with a non-default x87 CW (applied mediocrity)
 inline constexpr EraException kEraExceptions[] = {
   // --- v5 pre-2004 native-fsin/fpatan (eras::candytron) --------------------
   // V2/KB/fr-030 candytron - josie (final).v2m / demo #3319 / corpus candytron
@@ -169,6 +170,15 @@ inline constexpr EraException kEraExceptions[] = {
   { "f27703f59238bf4051e230bdfda1de5dcb37e42f414ae5e68e38c2bad33675d5", kWerkkzeug3NoRonan, "fr-052 platinum (Werkkzeug3 hybrid, no Ronan)" },
   // V2/Melwyn/fr-048 precision.v2m / demo #82694 (1a0732f9b106, Ronan OFF)
   { "b616826cd4144f47da6f38798a4b51ca3afe8e0d75520054f52720149130fe01", kWerkkzeug3NoRonan, "fr-048 precision (Werkkzeug3 hybrid, no Ronan)" },
+
+  // --- v6 release2004 core, non-default host CW ----------------------------
+  // kakiarts "applied mediocrity" (OpenGL host). The host never calls fldcw
+  // around setup (only render/ProcessMIDI do, @0x41aa5b/0x41ae6f), so the
+  // Win32 default CW 0x027f applies (PC53 nearest). Confidence moderate: a GL
+  // ICD could change it. Ronan runs the public 1.5 core's LIGHT CC4 reset
+  // (@0x418229), which eras::release2004 carries.
+  { "2c38106b8b8b158b5e0b4bf9a536626180e0e1fa0c5429e8735907d27e8708d7",
+    eras::release2004.withHostFpu(HOSTFPU_PC53_NEAREST), "kakiarts - applied mediocrity" },
 };
 
 inline bool lookupEraByDigest(const uint8_t digest[32], Era &out,

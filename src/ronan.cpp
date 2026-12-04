@@ -15,10 +15,13 @@
 //  - guarded by V2_RONAN (default on, v2redux.h) instead of RONAN
 //
 // STATUS: WORKING (2026-06-06). The earlier "audibly off" voice was a single
-// porting bug: reset() (called by a CC4 text-select mid-song) must zero the
+// porting bug: reset() (called by a CC4 text-select mid-song) must, in the memset
+// builds (candytron, kkrieger, 12dolls, ino, Werkkzeug3, VSTi 1.0), zero the
 // whole sequencer/DSP state like the original memset(workspace,0) -- it was only
 // resetting curp/spos, leaving wait4on stuck, so the phoneme sequencer lagged
 // the candytron binary by one syllable for the entire song. Fixed (see reset()).
+// The public V2 1.5 core (release2004, VSTi 1.5, applied mediocrity) has a LIGHT
+// CC4 reset instead (era row DELTA_RONAN_MEMSET_RESET): reset(false).
 // Verified vs the candytron speech oracle (the generic oracle's ch15 solo + synthSetLyrics):
 // ch15 speech solo corr 0.99966 (rms 0.0016), whole-song josie corr 0.99916
 // (rms 0.0090 = the music-bed eps floor). V2_RONAN defaults to 1 (speech songs
@@ -305,6 +308,7 @@ using namespace v2redux;
 		sInt hostfpu;
 		sInt started; // set at the first tick/ctl: init-time state is then frozen
 		sInt shape;   // RonanShape: the Ronan BUILD's code shape (Era::ronanShape)
+		sInt lightreset; // CC4 text-select does the light reset (!DELTA_RONAN_MEMSET_RESET)
 
 		template<class P> void setSR(sInt sr)
 		{
@@ -413,11 +417,28 @@ using namespace v2redux;
 			return nout*NOISEGAIN;
 		}
 
-		void reset()
+		// full=true: the init reset and the memset builds' CC4 text-select (see
+		// DELTA_RONAN_MEMSET_RESET). full=false: the public V2 1.5 light reset.
+		void reset(bool full)
 		{
-			// The original reset() does memset(workspace,0): it zeroes ALL sequencer
+			if (!full)
+			{
+				// Light reset (applied mediocrity @0x418229): the res[] defs are
+				// never zeroed, so only the "off" frames are rebuilt (at the
+				// CURRENT pitch) and curp/spos set. wait4on/wait4off, framecount,
+				// scounter, cursyl, durfactor, invdur and the filter state are
+				// left as they are: a wait4on set by a leading "!" before the CC4
+				// survives it, so the first note-on only clears that stale flag.
+				framesOff<N24,true>();
+				curp1=curp2=18;
+				spos=4;
+				return;
+			}
+
+			// The memset reset (candytron/kkrieger/12dolls/ino/werkkzeug3/VSTi 1.0:
+			// candytron `rep stosd` 0x5b dwords @0x1445d) zeroes ALL sequencer
 			// + DSP state (wait4on/wait4off, framecount/scounter/spos, the filter
-			// delay lines, baseptr/ptr, ...). The memset is required: a CC4
+			// delay lines, baseptr/ptr, ...). A CC4
 			// text-select calls reset() mid-song and must clear wait4on, else the
 			// phoneme sequencer stays stalled and the speech lags by a syllable.
 			// In the original, texts/pitch/framerate/the samplerate block/d_peq1
@@ -428,13 +449,13 @@ using namespace v2redux;
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
 			sU32 sv_sr=samplerate; sF32 sv_fcm=fcminuspi_sr, sv_fc2=fc2pi_sr;
-			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape;
+			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape, sv_lr=lightreset;
 
 			memset((void*)this, 0, sizeof(*this));
 
 			for (sInt i=0; i<64; i++) texts[i]=sv_texts[i];
 			pitch=sv_pitch; framerate=sv_framerate;
-			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh;
+			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh; lightreset=sv_lr;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
@@ -461,6 +482,13 @@ extern "C" void __stdcall ronanCBSetShape(syWRonan *wsptr,sInt shape)
 {
 	wsptr->shape=shape;
 	wsptr->initHost();
+}
+
+// CC4 text-select reset flavor: nonzero = the light reset (DELTA_RONAN_MEMSET_RESET
+// new), 0 = the memset reset. Pure flag; the init reset is always the full one.
+extern "C" void __stdcall ronanCBSetLightReset(syWRonan *wsptr,sInt light)
+{
+	wsptr->lightreset=light;
 }
 
 // the demo host's x87 mode (HostFpu) for the init-time arithmetic; re-runs it.
@@ -490,7 +518,7 @@ extern "C" void __stdcall ronanCBInit(syWRonan *wsptr)
 	// second init would see the stale pitch (1.0) when it builds the off frames;
 	// the port always builds them with pitch 0 (first-init behaviour).
 	wsptr->started=0;
-	wsptr->reset();
+	wsptr->reset(true); // init always zeroes the state first
 
 	wsptr->framerate=3;
 	wsptr->pitch=1.0f;
@@ -609,7 +637,7 @@ extern "C" void __stdcall ronanCBSetCtl(syWRonan *wsptr,sU32 ctl, sU32 val)
 	case 4:
 		if (val<63)
 		{
-			wsptr->reset();
+			wsptr->reset(!wsptr->lightreset);
 
 			if (wsptr->texts[val])
 				wsptr->ptr=wsptr->baseptr=wsptr->texts[val];

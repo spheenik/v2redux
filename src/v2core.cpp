@@ -4666,6 +4666,7 @@ extern "C"
   void __stdcall ronanCBSetSR(syWRonan *pthis, sInt samplerate);
   void __stdcall ronanCBSetHostFpu(syWRonan *pthis, sInt mode);
   void __stdcall ronanCBSetShape(syWRonan *pthis, sInt shape);
+  void __stdcall ronanCBSetLightReset(syWRonan *pthis, sInt light);
 }
 
 #else
@@ -4679,6 +4680,7 @@ static inline void ronanCBProcess(syWRonan *, sF32 *, sU32) {}
 static inline void ronanCBSetSR(syWRonan *, sInt) {}
 static inline void ronanCBSetHostFpu(syWRonan *, sInt) {}
 static inline void ronanCBSetShape(syWRonan *, sInt) {}
+static inline void ronanCBSetLightReset(syWRonan *, sInt) {}
 
 extern "C" void __stdcall synthSetLyrics(void *, const char **) {}
 
@@ -4830,6 +4832,7 @@ struct V2Synth
     reverb.init(&instance);
     delay.init(&instance, maindelbuf[0], maindelbuf[1], COUNTOF(maindelbuf[0]));
     ronanCBInit(&ronan);
+    ronanCBSetLightReset(&ronan, !instance.old(DELTA_RONAN_MEMSET_RESET));
     instance.bwSpeech.init();
     compr.init(&instance);
     dcf.init(&instance);
@@ -5850,6 +5853,7 @@ static void synthApplyEra(V2Synth *syn)
 {
   V2Instance &inst = syn->instance;
   inst.applyHostFpuConsts(); // era (hostFpu = DEFAULT here) -> default constants
+  ronanCBSetLightReset(&syn->ronan, !inst.old(DELTA_RONAN_MEMSET_RESET));
   // ROOT delta: the year-2000 synth ran the control
   // rate at a 256-sample frame (driver resets the frame counter to 0x100), vs
   // 128 in 2004. This single change is the root of the envelope decay/release

@@ -157,6 +157,20 @@ in a period binary or by a render comparison against one:
   through Ronan, and its ch15 music is silenced if the port does. Fixed by
   this row; candytron and kkrieger need the routing for speech.
 
+- `DELTA_RONAN_MEMSET_RESET` (flipsAt 6, proven). A CC4 text-select on ch15
+  resets the Ronan sequencer. Old (memset: every sequencer/DSP field zeroed):
+  candytron (`rep stosd` of 0x5b dwords @0x1445d), kkrieger, 12dolls, ino,
+  Werkkzeug3 hybrids (pinned in `eras::werkkzeug3`), VSTi 1.0. New (light
+  reset): the public V2 1.5 core, e.g. applied mediocrity @0x418229. It
+  re-points `res[]`, rebuilds the "off" frames at the current pitch (@0x41807f),
+  sets curp1=curp2=18 and spos=4, and leaves wait4on/wait4off, framecount,
+  scounter, cursyl, durfactor, invdur and the filter state alone. In applied
+  mediocrity a leading "!" sets wait4on before the CC4 at tick 1; the CC4 does
+  not clear it, so the first note-on only clears it and speech starts with the
+  second note. The state is zeroed once at synthInit and init runs the reset
+  once. Applied mediocrity has a hash DB entry (`release2004` + `PC53_NEAREST`,
+  host CW 0x027f, moderate confidence: no host `fldcw` outside render/ProcessMIDI).
+
 Still `EV_ASSUMED`: `NO_RONAN_CHANNEL` at flipsAt 5 and `POLY_16` at 3.
 `NOISE_LCG_MSVC`, `OSC_FREQ_CONST`, `TICK_BEFORE_SET`, `SUBFRAME_RENDER` and
 `RVB_E_FULLPREC` (see [Host control word](#host-control-word)) are proven on both

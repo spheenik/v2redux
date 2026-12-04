@@ -57,6 +57,7 @@ static const DeltaName kDeltaNames[] = {
   { "SVF_NO_DCO_UNDO",      DELTA_SVF_NO_DCO_UNDO },
   { "NO_MODSRC_NOTE",       DELTA_NO_MODSRC_NOTE },
   { "LFO_SH_LCG_MSVC",      DELTA_LFO_SH_LCG_MSVC },
+  { "RONAN_MEMSET_RESET",   DELTA_RONAN_MEMSET_RESET },
 };
 
 static bool findDelta(const char *s, V2Delta &out)

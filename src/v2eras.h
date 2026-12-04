@@ -146,6 +146,15 @@ enum V2Delta {
                            // low-16 extraction. Split from NOISE_LCG_MSVC: the
                            // brullwurfel build has the old LCG in the osc noise
                            // but the 2004 one in the LFO S&H.
+  DELTA_RONAN_MEMSET_RESET, // Ronan's CC4 text-select reset zeroes the whole
+                           // sequencer/DSP state (memset). Old: candytron `rep
+                           // stosd` 0x5b dwords @0x1445d, kkrieger, 12dolls, ino,
+                           // Werkkzeug3 hybrids, VSTi 1.0. New: the LIGHT reset
+                           // of the public V2 1.5 core (applied mediocrity
+                           // @0x418229): res[] defs re-pointed, "off" frames
+                           // rebuilt at the current pitch, curp1=curp2=18,
+                           // spos=4; wait4on/wait4off, framecount, scounter,
+                           // cursyl, durfactor, invdur and filter state stay.
 
   DELTA_COUNT
 };
@@ -318,6 +327,16 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // forces New, werkkzeug1 Old.
   /* DELTA_LFO_SH_LCG_MSVC    */ { 5, EV_PROVEN   }, // old (MSVC LCG imul 0x343fd): flybye, fr-022 @0x40de67,
                                                      // fr-027; new: brullwurfel @0x404367, candytron @0x41e455
+  /* DELTA_RONAN_MEMSET_RESET */ { 6, EV_PROVEN   }, // old (CC4 memsets the Ronan state):
+                                                     // candytron `rep stosd` 0x5b
+                                                     // dwords @0x1445d, kkrieger,
+                                                     // 12dolls, ino, Werkkzeug3 (pinned
+                                                     // in eras::werkkzeug3); new
+                                                     // (light reset): applied mediocrity
+                                                     // @0x418229 (+0x41807f off frames,
+                                                     // curp=0x12, spos=4 @0x418274..80),
+                                                     // VSTi 1.5, spark/spherical/scottie/
+                                                     // tomato
 };
 
 // Does the OLD (pre-flip) behavior apply at this behavior version?
@@ -711,7 +730,8 @@ namespace eras {
                                       .with(DELTA_NO_MASTER_DCF,    Era::Old)
                                       .with(DELTA_RDTSC_SEED,       Era::Old)
                                       .with(DELTA_KEYSYNC_OSC_ONLY, Era::Old)
-                                      .with(DELTA_SVF_NO_DCO_UNDO,  Era::Old);
+                                      .with(DELTA_SVF_NO_DCO_UNDO,  Era::Old)
+                                      .with(DELTA_RONAN_MEMSET_RESET, Era::Old);
 
   inline constexpr Era release2004 = Era::v(6); // 2004 synth.asm
 }
@@ -849,6 +869,10 @@ static_assert(!eras::werkkzeug3.old(DELTA_NO_DCOFFSET), "werkkzeug3 injects fcdc
 static_assert(!eras::werkkzeug3.old(DELTA_NO_AUX_BUSSES), "werkkzeug3 has v6 aux busses");
 static_assert(!eras::werkkzeug3.old(DELTA_CHANMOD_NO_VOICE_SRC), "werkkzeug3 applies all chan mod srcs");
 static_assert(!eras::werkkzeug3.old(DELTA_NO_RONAN_CHANNEL), "werkkzeug3 enables Ronan by default");
+static_assert(eras::werkkzeug3.old(DELTA_RONAN_MEMSET_RESET), "werkkzeug3 Ronan CC4 memsets");
+static_assert(!eras::release2004.old(DELTA_RONAN_MEMSET_RESET), "release2004 Ronan CC4 is the light reset");
+static_assert(eras::candytron.old(DELTA_RONAN_MEMSET_RESET) && eras::kkrieger2004.old(DELTA_RONAN_MEMSET_RESET),
+              "v5 Ronan CC4 memsets");
 static_assert(!eras::release2004.old(DELTA_SVF_NO_DCO_UNDO), "release2004 SVF undoes fcdcoffset");
 static_assert(Era::v(6).with(DELTA_NO_MOOG, Era::New) == Era::v(6), "Era::operator== checks effective behavior");
 static_assert(eras::werkkzeug3 != eras::release2004, "werkkzeug3 differs behaviorally from release2004");
