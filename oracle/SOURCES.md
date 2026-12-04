@@ -2,7 +2,7 @@
 
 The oracles run the original demo binaries, which are third-party code and are
 never committed. `oracle/images.sh` rebuilds the depacked images from the zips
-listed here (default location: your download directory, `xdg-user-dir DOWNLOAD`; override with `ZIPDIR`) and
+listed here (default location: your download directory, `xdg-user-dir DOWNLOAD`, else the repo-local gitignored `oracle/zips/`; override with `ZIPDIR`; `FETCH=1` downloads the four optional third-party zips into `oracle/zips/`, or into `ZIPDIR` if set) and
 checks each image's md5.
 
 Origin paths are relative to `ftp://ftp.scene.org/pub/`.

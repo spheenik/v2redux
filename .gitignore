@@ -16,3 +16,4 @@ test/forcecheck
 *.wav
 __pycache__/
 *.pyc
+oracle/zips/

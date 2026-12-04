@@ -3,9 +3,14 @@
 # zips, using only oracle/depack (static Unicorn emulation of the packer stub;
 # no Wine). Needs python3 + unicorn + capstone, `unzip` and `md5sum`.
 # usage: oracle/images.sh [outdir]
-#   env ZIPDIR  directory holding the demo zips (default: your download directory,
-#                `xdg-user-dir DOWNLOAD`, else ~/Downloads)
-#   env FETCH=1 download the missing third-party optional zips (spark etc.) from scene.org
+#   env ZIPDIR  directory holding the demo zips. Default: your XDG download
+#                directory (`xdg-user-dir DOWNLOAD`, else ~/downloads) if it
+#                exists, else <repo>/oracle/zips/ (gitignored). The four fetchable
+#                zips are also looked up in oracle/zips/. images.sh never creates
+#                anything in $HOME or in the download directory.
+#   env FETCH=1 download the four missing optional third-party zips (spark,
+#                spherical, scottie, to-ma-to.exe) from scene.org into
+#                <repo>/oracle/zips/, or into ZIPDIR if you set it explicitly
 #   env IMG_OUT output dir (default <repo>/fidelity/images; arg overrides)
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
 # code and are never committed. Every produced image is md5-checked against the
@@ -15,7 +20,17 @@
 # produced last and are optional (as are fr-022 final, fr-027, fr-022 party and farbomat).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-ZIPDIR=${ZIPDIR:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")}
+# Zips are looked up in ZIPDIR; unless set explicitly that is the XDG download
+# directory when it exists, else the repo-local, gitignored oracle/zips/.
+# FETCH=1 only ever writes to an explicit ZIPDIR or oracle/zips/.
+LOCALZIPS=$HERE/zips
+if [ -n "${ZIPDIR:-}" ]; then
+    FETCHDIR=$ZIPDIR
+else
+    ZIPDIR=$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/downloads")
+    [ -d "$ZIPDIR" ] || ZIPDIR=$LOCALZIPS
+    FETCHDIR=$LOCALZIPS
+fi
 OUT=${1:-${IMG_OUT:-$HERE/../fidelity/images}}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -190,19 +205,23 @@ fi
 # optional: third-party 1.5-core productions (regression coverage for features
 # that only they exercise; oracle/SOURCES.md has the provenance). Each yields
 # <name>.bin plus the carved song <name>.v2m (third-party, untracked). FETCH=1
-# downloads a missing zip from scene.org (sha256-pinned) into ZIPDIR.
+# downloads a missing zip from scene.org (sha256-pinned) into oracle/zips/ (or an
+# explicit ZIPDIR); the found/fetched file's path is left in ZF.
 fetch() {   # zip sha256 scene.org-path
-    [ -f "$ZIPDIR/$1" ] && return 0
+    ZF=$ZIPDIR/$1
+    [ -f "$ZF" ] && return 0
+    ZF=$FETCHDIR/$1
+    [ -f "$ZF" ] && return 0
     [ "${FETCH:-0}" = 1 ] || return 1
-    mkdir -p "$ZIPDIR"
-    curl -sfL -m 180 -o "$ZIPDIR/$1" "https://files.scene.org/get/$3" || { rm -f "$ZIPDIR/$1"; return 1; }
-    got=$(sha256sum "$ZIPDIR/$1" | cut -d' ' -f1)
+    mkdir -p "$FETCHDIR"
+    curl -sfL -m 180 -o "$ZF" "https://files.scene.org/get/$3" || { rm -f "$ZF"; return 1; }
+    got=$(sha256sum "$ZF" | cut -d' ' -f1)
     if [ "$got" != "$2" ]; then
-        rm -f "$ZIPDIR/$1"; echo "images.sh: SHA256 MISMATCH for downloaded $1: got $got" >&2; exit 1
+        rm -f "$ZF"; echo "images.sh: SHA256 MISMATCH for downloaded $1: got $got" >&2; exit 1
     fi
 }
 # name zip zip-sha256 scene.org-path exe-in-zip exe-md5 image-md5 carved-md5
-# (a zip of "-" means the exe itself is the download, ZIPDIR/<exe>)
+# (a zip of "-" means the exe itself is the download)
 for row in \
     "spark rbs_spark.zip ddaaa5a9faead0ea1e06a20fe15df18721409bc3e22e86d74afaf472364ef486 parties/2010/evoke10/in64/rbs_spark.zip spark.exe 7e14bdbad3bf6d79c1b4f346abc8b247 3bfbfb7b515913b67fe6da62c3536fcb b362dadd8f0c7cde67eb9a634f1c5e92" \
     "spherical wayfinder-spherical.zip 5f258a189ab4973faa9dbb2a46586e5d9fb92191e415503bbcb8c9c310dfc251 parties/2009/breakpoint09/executable_music/newschool/wayfinder-spherical.zip wayfinder-spherical.exe ac94c7021f7a415d88433b6730fbfb4a 043fc67b259db41ecb973d6775084376 8cd9a41a7530d9cba0a666ad3c85fb08" \
@@ -211,7 +230,7 @@ for row in \
     set -- $row
     if fetch "$2" "$3" "$4"; then
         mkdir -p "$TMP/$1"
-        if [ "$5" = - ]; then exe="$ZIPDIR/$2"; else unzip -oq "$ZIPDIR/$2" "$5" -d "$TMP/$1"; exe="$TMP/$1/$5"; fi
+        if [ "$5" = - ]; then exe="$ZF"; else unzip -oq "$ZF" "$5" -d "$TMP/$1"; exe="$TMP/$1/$5"; fi
         got=$(md5sum "$exe" | cut -d' ' -f1)
         if [ "$got" != "$6" ]; then echo "images.sh: MD5 MISMATCH for $1 exe: got $got, expected $6" >&2; exit 1; fi
         python3 -I "$HERE/depack/era" unpack "$exe" "$OUT/$1.bin"
@@ -221,7 +240,7 @@ for row in \
         if [ "$got" != "$8" ]; then echo "images.sh: MD5 MISMATCH for carved $1.v2m: got $got, expected $8" >&2; exit 1; fi
         echo "ok  $1.v2m (carved)  $got"
     else
-        echo "images.sh: WARNING: $ZIPDIR/$2 missing, skipping $1.bin (optional; FETCH=1 downloads it; see oracle/SOURCES.md)" >&2
+        echo "images.sh: WARNING: $2 not found in $ZIPDIR or $FETCHDIR, skipping $1.bin (optional; FETCH=1 downloads it; see oracle/SOURCES.md)" >&2
     fi
 done
 echo "images in $OUT:"; (cd "$OUT" && md5sum *.bin *.v2m 2>/dev/null)

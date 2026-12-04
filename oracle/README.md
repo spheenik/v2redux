@@ -38,8 +38,9 @@ the synth entry points of any V2 binary itself; nothing is hand-written per demo
 
 ## Get the images
 
-    oracle/images.sh                       # zips from your download dir (xdg-user-dir DOWNLOAD) -> fidelity/images/*.bin
+    oracle/images.sh                       # zips from your download dir (xdg-user-dir DOWNLOAD, else oracle/zips/) -> fidelity/images/*.bin
     ZIPDIR=/path/to/zips oracle/images.sh [outdir]
+    FETCH=1 oracle/images.sh               # also download spark, spherical, scottie, to-ma-to.exe into oracle/zips/ (gitignored)
 
 `images.sh` unpacks fr08, flybye, fr014, fr019, candytron, brullwurfel, 12dolls,
 fr-022 (final and party), fr-027, farbomat, fr-044, fr-041 and ino with `depack/era unpack`, and kkrieger with `depack/kkr_unpack.py`
