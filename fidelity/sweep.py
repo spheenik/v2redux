@@ -142,6 +142,30 @@ SONGS = [
          v2m="debris_fr041.v2m", era="auto",    corr=0.9999, maxd=0, minsecs=435,
          note="bit-exact; release2004 + RDTSC_SEED old + PC24_NEAREST (fldcw 0x103f @0x839dbf)",
          optional=True, skipmsg="fidelity/images/fr041.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # Third-party 1.5-core productions (regression coverage for features that only
+    # they exercise). Image + carved song come from oracle/images.sh (FETCH=1
+    # downloads the zips; provenance in oracle/SOURCES.md); no third-party song is
+    # committed. Era from the hash DB (auto); host CW traced per exe.
+    # spark (Rebels, Evoke 2010): LFO sample&hold (the rdtsc-seeded S&H, pinned 0).
+    dict(name="spark",     img="spark.bin",     hostcw="0x027f",
+         v2m="spark.v2m",  v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=230,
+         note="bit-exact; LFO S&H (rdtsc seed 0), keysync",
+         optional=True, skipmsg="fidelity/images/spark.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
+    # spherical (wayfinder, Breakpoint 2009): Aux B osc, Moog filter, keysync full.
+    dict(name="spherical", img="spherical.bin", hostcw="0x027f",
+         v2m="spherical.v2m", v2mdir="images",  era="auto", corr=0.9999, maxd=0, minsecs=250,
+         note="bit-exact; Aux B + Moog + keysync full",
+         optional=True, skipmsg="fidelity/images/spherical.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
+    # scottie (Nonoil & System K, Revision 2012): Moog filter, keysync full.
+    dict(name="scottie",   img="scottie.bin",   hostcw="0x007f",
+         v2m="scottie.v2m", v2mdir="images",    era="auto", corr=0.9999, maxd=0, minsecs=215,
+         note="bit-exact; Moog + keysync full",
+         optional=True, skipmsg="fidelity/images/scottie.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
+    # TO-MA-TO (Map + Dgazz, Revision 2011): global compressor (RMS + mono).
+    dict(name="tomato",    img="tomato.bin",    hostcw="0x007f",
+         v2m="tomato.v2m", v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=165,
+         note="bit-exact; global compressor RMS + mono",
+         optional=True, skipmsg="fidelity/images/tomato.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
 ]
 
 

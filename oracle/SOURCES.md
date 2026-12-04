@@ -22,6 +22,10 @@ Origin paths are relative to `ftp://ftp.scene.org/pub/`.
 | `fr-044_patient_zero.zip` (optional, fr044 sweep entry) | 65480 | `96f23211cd199c43b2ca4fe09fb6f429c7bff55fd404b9586a68b8437ddb0748` | `fr-044_patient_zero.exe` (md5 `c924b0767a7a32a6347de4cd0776af20`) | `parties/2005/simulaatio05/in64/` | `fr044.bin` | `16b36aa764852d946b48487fb7dfaa02` |
 | `fr-041_debris.zip` (optional, fr041 sweep entry) | 183462 | `7cb0ffda6588166ed857bb18cba6329892563e55c63278848969751095cb7eed` | `fr-041_debris.exe` (md5 `ddb0c88e087f0f55d506a1ecccac8df2`) | scene.org `parties/2007/breakpoint07/demo/fr-041_debris.zip` | `fr041.bin` | `8ee21ddce5f728af476bd66f2c759525` |
 | `quite_ino_afterparty.zip` (optional, ino sweep entry) | 886096 | `93efd03ba4b10851bdbf798bc5661541a0d79f925740725a1275bd09124c8370` | `ino_party_16x9.exe` (md5 `f9c4daa6a955f37c15c2d55e91ee5b86`), song `preston_-_ino.v2m` (sha256 `7279feddd14598c3a75212873760d3fa193ed88e9d614ad625eb3de735cabf64`, md5 `f6d6021a4846aef93442c4c087ce7f75` = modland `ino.v2m`; checked by images.sh) | `https://ftp.untergrund.net/users/ized/prods/quite_ino_afterparty.zip` (untergrund.net, not scene.org) | `ino.bin` (+ `ino.v2m`) | `d3112c881df89ad483be58d63df65785` |
+| `rbs_spark.zip` (optional, `spark` sweep entry) | 66582 | `ddaaa5a9faead0ea1e06a20fe15df18721409bc3e22e86d74afaf472364ef486` | `spark.exe` (md5 `7e14bdbad3bf6d79c1b4f346abc8b247`) | `parties/2010/evoke10/in64/rbs_spark.zip` | `spark.bin` (+ carved `spark.v2m`, md5 `b362dadd8f0c7cde67eb9a634f1c5e92`) | `3bfbfb7b515913b67fe6da62c3536fcb` |
+| `wayfinder-spherical.zip` (optional, `spherical` sweep entry) | 18531 | `5f258a189ab4973faa9dbb2a46586e5d9fb92191e415503bbcb8c9c310dfc251` | `wayfinder-spherical.exe` (md5 `ac94c7021f7a415d88433b6730fbfb4a`) | `parties/2009/breakpoint09/executable_music/newschool/wayfinder-spherical.zip` | `spherical.bin` (+ carved `spherical.v2m`, md5 `8cd9a41a7530d9cba0a666ad3c85fb08`) | `043fc67b259db41ecb973d6775084376` |
+| `scottie_by_nonoil_systemk.zip` (optional, `scottie` sweep entry) | 98868 | `e2a71c8ac0ac9e305494dc371644b2d119a28eb640c10ec9e77cfc62a1dd9a6f` | `scottie_by_nonoil_systemk/scottie.exe` (md5 `79bcbafc56b16ef2efeb77e006b71133`) | `parties/2012/revision12/pc_64k_intro/scottie_by_nonoil_systemk.zip` | `scottie.bin` (+ carved `scottie.v2m`, md5 `3774bc27a6fbd9b3fe8712c6a499f2d9`) | `7fa1d38c8a5acaa77891c60b148d6092` |
+| `to-ma-to.exe` (optional, `tomato` sweep entry; the exe is the download, no zip) | 16896 | `d3ef7abe060f71a70a929086fdbb0a2413b86c47399a5acb860e304cfc64a2d8` | `to-ma-to.exe` (md5 `a9712661abb7f0bb83c099423d68545b`) | `parties/2011/revision11/music_executable_newschool/to-ma-to.exe` | `tomato.bin` (+ carved `tomato.v2m`, md5 `910f1a508e186b41c3ee2492510df1d6`) | `e8ed08c3875332816cc21246e7e21ae0` |
 
 Productions: fr08 = fr-08 ".the .product" (2000-12); fr013_unoff = fr-013
 flybye (2001-12); fr014 = garbage collection (2001-12); fr019_party =
@@ -33,7 +37,11 @@ fr-028 = brullwurfel musicdisk (2002-09);
 fr-044 = patient zero (2005-06, Simulaatio 2005 in64, music Melwyn + LB; kkrunchy_k7, image base 0x7d0000);
 fr-041 = debris (2007-04, Breakpoint 2007; kkrunchy_k7, image base 0x790000; soundtrack ronny, synth kb; `era unpack` takes ~100 s);
 ino = Quite "ino" (2010-07, Werkkzeug1, packed PE; the `era unpack` stub run ends on an
-unmapped fetch but the image is valid).
+unmapped fetch but the image is valid);
+spark = Rebels (Teo), Evoke 2010 PC 64K 2nd; spherical = wayfinder, Breakpoint 2009 Exe Music
+Newschool 3rd; scottie = Nonoil and System K (music Machia), Revision 2012 PC 64K 6th; TO-MA-TO
+= Plush (music Map + Dgazz), Revision 2011 Exe Music Newschool 14th. All four ship the public V2
+1.5 core (format v6); they cover S&H LFO, Aux B, Moog, keysync and the global compressor.
 
 ## Other corpus zips (not used by `oracle/images.sh`)
 
