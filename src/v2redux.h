@@ -162,8 +162,11 @@ public:
   // near-silent tail), are replaced by 0.0f; AfterTail counts them as silence.
   void render(float *stereoInterleaved, uint32_t frames);
 
-  // Replaces the original's rdtsc seeding of noise, S&H and distortion.
-  // Default 0. Takes effect at the next play().
+  // Replaces the original's rdtsc seeding of oscillator noise and LFO
+  // sample-and-hold. Default 0 (deterministic reference). Takes effect at the
+  // next play(). Nonzero re-seeds every voice's S&H LFO; oscillator noise is
+  // re-seeded only at a full-keysync note-on (and all-sound-off), other noise
+  // oscillators keep the reference seed. The distortion has no seed.
   void setSeed(uint64_t seed);
 
   // ---- interactive control + display monitors (NOT part of the determinism

@@ -26,8 +26,13 @@ while (p.isPlaying())
 - `render()` writes silence if nothing is open or `play()` has not been called.
   It is chunk-size invariant (any split of N frames gives the same bits) and
   never allocates. Non-finite samples are replaced by `0.0f`.
-- `setSeed(seed)` replaces the original's `rdtsc` seeding of the noise,
-  sample-and-hold and distortion. Default 0. Takes effect at the next `play()`.
+- `setSeed(seed)` replaces the original's `rdtsc` seeding of the oscillator
+  noise and the LFO sample-and-hold. Default 0 (the deterministic reference).
+  Takes effect at the next `play()`. A nonzero seed re-seeds the S&H LFO of
+  every voice (each voice and LFO gets its own stream). Oscillator noise takes
+  the seed only where the oscillator is re-initialised: a full-keysync note-on
+  (and the all-sound-off controller); other noise oscillators keep the
+  reference seed. The distortion has no seed.
 - `lengthMs()` is the loop point: the time of the last sequence event. It is
   computed by `open()`, so it is a cheap read; 0 if nothing is open. It does not
   include the ring-out after the loop point.

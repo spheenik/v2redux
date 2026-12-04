@@ -136,8 +136,9 @@ SONGS = [
     # synth with the old rdtsc seeding (hash DB: release2004 + DELTA_RDTSC_SEED old +
     # PC24_NEAREST), host `fldcw` 0x103f @0x839dbf before the main-tune Start. The
     # song is 429.4 s (+2 s tail); minsecs covers all of it. Covers the Moog filter
-    # (lo/hi), AuxA osc and aux A send/receive; Aux B is not exercised by any real
-    # song. Image from fr-041_debris.zip via oracle/images.sh (the unpack takes ~100 s).
+    # (lo/hi), AuxA osc and aux A send/receive; Aux B (osc, send, receive) is
+    # covered by spherical, not by this song.
+    # Image from fr-041_debris.zip via oracle/images.sh (the unpack takes ~100 s).
     dict(name="fr041",     img="fr041.bin",     hostcw="0x103f",
          v2m="debris_fr041.v2m", era="auto",    corr=0.9999, maxd=0, minsecs=435,
          note="bit-exact; release2004 + RDTSC_SEED old + PC24_NEAREST (fldcw 0x103f @0x839dbf)",
@@ -151,7 +152,8 @@ SONGS = [
          v2m="spark.v2m",  v2mdir="images",     era="auto", corr=0.9999, maxd=0, minsecs=230,
          note="bit-exact; LFO S&H (rdtsc seed 0), keysync",
          optional=True, skipmsg="fidelity/images/spark.bin not present; run oracle/images.sh (FETCH=1; oracle/SOURCES.md)"),
-    # spherical (wayfinder, Breakpoint 2009): Aux B osc, Moog filter, keysync full.
+    # spherical (wayfinder, Breakpoint 2009): Aux B osc (ch14 pgm15), aux B sends (ch2,
+    # ch3, ch8) and aux B receive (ch14), Moog filter, keysync full.
     dict(name="spherical", img="spherical.bin", hostcw="0x027f",
          v2m="spherical.v2m", v2mdir="images",  era="auto", corr=0.9999, maxd=0, minsecs=250,
          note="bit-exact; Aux B + Moog + keysync full",
