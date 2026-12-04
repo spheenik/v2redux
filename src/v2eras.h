@@ -803,8 +803,8 @@ inline const char *ronanShapeName(RonanShape s)
 // Era::operator==, i.e. by effective behavior). Static string, never null.
 //   - Auto -> "auto".
 //   - The first match in this fixed order wins: candytron, kkrieger2004,
-//     werkkzeug1, werkkzeug3, "werkkzeug3 (no Ronan)", fr08, flybye, fr014,
-//     fr019, fr022, release2004 (candytron is first so that in a reduced build,
+//     dolls12 ("12dolls"), werkkzeug1, werkkzeug3, "werkkzeug3 (no Ronan)", fr08,
+//     flybye, fr014, fr019, fr022, brullwurfel, release2004 (candytron is first so that in a reduced build,
 //     where the catalog collapses, candytron files still report "candytron").
 //     fr08/flybye/fr014/fr019/candytron/release2004 are plain
 //     Era::v(0/1/3/4/5/6), so Era::v(5) IS eras::candytron (the catalog cannot

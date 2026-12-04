@@ -45,7 +45,7 @@
 #include "v2core.h"  // portable type aliases (sF32, sU32, ...)
 #include "v2math.h"
 
-#include <math.h>    // fabsf only (exact); no approximating libm calls
+#include <math.h>    // fabsf, trunc, nearbyint, ldexp, nextafterf: exact; no approximating libm calls
 #include <string.h>  // memset (reset())
 
 namespace Ronan
@@ -154,11 +154,13 @@ using namespace v2redux;
 	// 0x417f06..0x417f71, byte-identical in 12dolls, VSTi 1.0/1.5, spark, ...):
 	// fyl2x; fist (round to nearest under the PC24-nearest render CW); fisub
 	// (the fraction, rounded at PC24); f2xm1; fld1; faddp (PC24); 2^ti built
-	// directly. Only meaningful under the N24 render policy.
+	// directly. Only meaningful under the N24 render policy. The fist rounds to
+	// nearest whatever the host's rounding mode (RneScope).
 	static sF64 sFPowFist(sF64 a, sF64 b)
 	{
 		if (!(a > 0.0)) return 0.0;
 		double t = b * vm::log2Core((float)a);
+		vm::RneScope rne;
 		double ti = nearbyint(t);
 		double fr = (double)(sF32)(t - ti);
 		return ldexp((double)(sF32)vm::exp2Core(fr), (int)ti);
@@ -172,9 +174,11 @@ using namespace v2redux;
 	// (N24); the init-time code (SetSR, ronanCBInit's d_peq1 and "off" frames)
 	// inherits the demo host's CW: candytron/kkrieger = 0x143f = PC24 round-
 	// DOWN (D24), 12dolls = 0x027f = PC53 nearest (N53).
-	// Rounding (N24/D24/N53) and code SHAPE are independent. Shape is a property
+	// Rounding (N24/D24/N53/Xr) and code SHAPE are independent. Shape is a property
 	// of the Ronan BUILD (Era::ronanShape), not of the CW, and holds at every
-	// call site of that build (init, tick, CC4):
+	// call site of that build (init, tick, CC4). The one coupling: render mode Xr
+	// (eras::werkkzeug1 only) implies shape ShXr, whatever ronanShape says; the
+	// other modes pick ShReg/ShSto from ronanShape:
 	//   ShReg     (RONAN_SHAPE_DEFAULT: candytron, kkrieger) keeps register
 	//     values across stores (lerp -> fmul pitch, 1-b2 / -rr in ResDef::set)
 	//     and multiplies db2lin by the FLOAT 1/6 (0x3e2aaaab);
@@ -185,6 +189,7 @@ using namespace v2redux;
 	// any precision, so it reads the same whether or not the quotient was stored.)
 	// Under PC24 the store/register distinction vanishes (R == St); only the
 	// 1/6 constant differs there.
+	//
 	// ---- render policies and code shapes ---------------------------------------
 	// A policy P is the arithmetic the Ronan code runs under; every routine that
 	// does arithmetic is templated on it, so a new x87 mode is one more policy
@@ -199,8 +204,8 @@ using namespace v2redux;
 	//   Pow2(v)    2^v: the pow(2,.) tail, unrounded (db2lin, resonator exp)
 	//   Exp(v)     e^(v*ln2) result as exp() hands it back (ResDef::set's r)
 	//   Pow(a,b)   a^b (the phoneme-transition curve); a==0 -> 0
-//   PowFist    the same in the fist build (DELTA_RONAN_POW_FIST new); only N24
-//              has one, the others alias Pow
+	//   PowFist    the same in the fist build (DELTA_RONAN_POW_FIST new); only N24
+	//              has one, the others alias Pow
 	//   Ftoi(v)    float -> int conversion (fistp: round or chop)
 	//   RankFar(d) the |rank difference| > 8 test selecting the second target
 	// N24/D24/N53 work on double and share the DblOps defaults; Xr works on the
@@ -277,7 +282,8 @@ using namespace v2redux;
 		static T Exp(T v) { return (T)(sF32)vm::xrPow2(v); }
 		// pow @0x100278b: fyl2x feeding the pow2 tail; base==0 -> 0 (ftst/je)
 		static T Pow(T a, T b) { return a==(T)0 ? a : vm::xrPow2(vm::xrFyl2x(b,a)); }
-		// the Werkkzeug1 build has only the fprem pow
+		// aliases Pow on purpose: the fist build never runs under PC64+chop (its
+		// pow is the PC24-nearest one), and Werkkzeug1 (ino, muddle) is the fprem pow
 		static T PowFist(T a, T b) { return Pow(a,b); }
 		// fistp under chop: truncation
 		static sInt Ftoi(T v) { return vm::xrFistp(v); }
@@ -359,7 +365,7 @@ using namespace v2redux;
 	// the arithmetic of the render-time code (tick, CC4 reset, process): the
 	// policy it runs under (set per instance by ronanCBSetRenderMode). A mode with
 	// its own policy (+ shape) is one more value here and one more case in
-	// syWRonan::tick/framesOffRender/process.
+	// syWRonan::withRender.
 	//   RONAN_RENDER_N24  PC24 nearest (every era but werkkzeug1)
 	//   RONAN_RENDER_XR   PC64 + chop (eras::werkkzeug1): the Xr policy, ShXr shape
 	enum RonanRender { RONAN_RENDER_N24 = 0, RONAN_RENDER_XR = 1 };
@@ -603,23 +609,45 @@ using namespace v2redux;
 			const Phoneme &p2=phonemes[curp2];
 			T x0=P::R(P::R((T)(scounter*framerate+framecount))*(T)invdur);
 			T y=P::R((T)p1.rank/(T)p2.rank);
-			sF32 x=P::St(fistpow?P::PowFist(P::D(x0),P::D(y)):P::Pow(P::D(x0),P::D(y)));
+			sF32 x=P::St(pow<P>(P::D(x0),P::D(y)));
 			SetFrameS<P,S>(p2,P::RankFar(P::R((T)p2.rank-(T)p1.rank))?p2:p1,x,newframe);
+		}
+
+		// the phoneme-transition / CC5 pow of the build, under policy P
+		template<class P> typename P::T pow(typename P::T a, typename P::T b) const
+		{
+			return fistpow ? P::PowFist(a,b) : P::Pow(a,b);
+		}
+
+		// THE render-time dispatch point: calls f(P(),S()) with the policy and
+		// shape of the render mode and build. A new x87 mode (RonanRender) adds
+		// one case here.
+		template<class F> void withRender(F f)
+		{
+			if (rendermode==RONAN_RENDER_XR) f(Xr(),ShXr());
+			else if (shape==RONAN_SHAPE_12DOLLS) f(N24(),ShSto());
+			else f(N24(),ShReg());
 		}
 
 		// the render-time "off" frames (the memset CC4 reset) at the current pitch
 		void framesOffRender()
 		{
-			if (rendermode==RONAN_RENDER_XR) framesOff<Xr,ShXr>();
-			else if (shape==RONAN_SHAPE_12DOLLS) framesOff<N24,ShSto>(); else framesOff<N24,ShReg>();
+			withRender([this](auto p, auto s){ framesOff<decltype(p),decltype(s)>(); });
 		}
 
-		// the render-time dispatch point: a new x87 mode (RonanRender) adds one
-		// case here, in framesOffRender and in process
 		void tick()
 		{
-			if (rendermode==RONAN_RENDER_XR) tickFrame<Xr,ShXr>();
-			else if (shape==RONAN_SHAPE_12DOLLS) tickFrame<N24,ShSto>(); else tickFrame<N24,ShReg>();
+			withRender([this](auto p, auto s){ tickFrame<decltype(p),decltype(s)>(); });
+		}
+
+		// CC5: pitch = 2^((val-64)/128), the same pow as the phoneme transition
+		// (applied mediocrity call @0x418675)
+		void setPitchCtl(sU32 val)
+		{
+			withRender([this,val](auto p, auto){
+				typedef decltype(p) P; typedef typename P::T T;
+				pitch=P::St(pow<P>((T)2.0f,(T)((val-64.0f)/128.0f)));
+			});
 		}
 
 		// the vocal tract over len samples (mono in buf[2*i], written to both
@@ -685,8 +713,7 @@ using namespace v2redux;
 
 		void process(sF32 *buf, sU32 len)
 		{
-			if (rendermode==RONAN_RENDER_XR) processP<Xr>(buf,len);
-			else processP<N24>(buf,len);
+			withRender([&](auto p, auto){ processP<decltype(p)>(buf,len); });
 		}
 
 		// full=true: the init reset and the memset builds' CC4 text-select (see
@@ -701,7 +728,7 @@ using namespace v2redux;
 				// scounter, cursyl, durfactor, invdur and the filter state are
 				// left as they are: a wait4on set by a leading "!" before the CC4
 				// survives it, so the first note-on only clears that stale flag.
-				framesOff<N24,ShReg>();
+				framesOffRender();
 				curp1=curp2=18;
 				spos=4;
 				return;
@@ -731,7 +758,7 @@ using namespace v2redux;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
-			// a CC4 text-select resets under N24 with the current pitch; the init
+			// a CC4 text-select resets under the render policy with the current pitch; the init
 			// reset's frames are rebuilt by initHost() (host CW, pitch 0)
 			framesOffRender();
 			curp1=curp2=18;
@@ -858,8 +885,7 @@ extern "C" void __stdcall ronanCBSetCtl(syWRonan *wsptr,sU32 ctl, sU32 val)
 			wsptr->framerate=val-63;
 		break;
 	case 5:
-		// the same pow routine as the phoneme transition (applied mediocrity call @0x418675)
-		wsptr->pitch=(sF32)(wsptr->fistpow?sFPowFist(2.0f,(val-64.0f)/128.0f):sFPow(2.0f,(val-64.0f)/128.0f));
+		wsptr->setPitchCtl(val);
 		break;
 
 	}

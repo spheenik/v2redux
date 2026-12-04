@@ -4741,6 +4741,7 @@ struct V2Synth
   // voice-allocation tap (V2_STEAL env): mirror the oracle's [binS] tap so the
   // portable's chanmap alloc/free/steal events can be diffed against candytron.
   sU32 dbgsmpl;
+#ifndef NDEBUG
   void pollSteal(const char *tag)
   {
     static int on = -1;
@@ -4754,6 +4755,9 @@ struct V2Synth
       prev[v]=chanmap[v];
     }
   }
+#else
+  void pollSteal(const char *) {}
+#endif
 
   V2ChanInfo chans[CHANS];
   syVV2 voicesv[POLY];
@@ -4790,6 +4794,15 @@ struct V2Synth
   V2Instance instance;
 
   syWRonan ronan;
+
+  // Ronan's three per-instance era settings: the CC4 reset flavor, the pow build
+  // and the render-time arithmetic. Call after the era (or its renderFpu) is set.
+  void syncRonan()
+  {
+    ronanCBSetLightReset(&ronan, !instance.old(DELTA_RONAN_MEMSET_RESET));
+    ronanCBSetFistPow(&ronan, !instance.old(DELTA_RONAN_POW_FIST));
+    ronanCBSetRenderMode(&ronan, instance.xr64());
+  }
 
   void init(const void *patchmap, sInt samplerate)
   {
@@ -4836,8 +4849,7 @@ struct V2Synth
     reverb.init(&instance);
     delay.init(&instance, maindelbuf[0], maindelbuf[1], COUNTOF(maindelbuf[0]));
     ronanCBInit(&ronan);
-    ronanCBSetLightReset(&ronan, !instance.old(DELTA_RONAN_MEMSET_RESET));
-    ronanCBSetFistPow(&ronan, !instance.old(DELTA_RONAN_POW_FIST));
+    syncRonan();
     instance.bwSpeech.init();
     compr.init(&instance);
     dcf.init(&instance);
@@ -5850,14 +5862,6 @@ void __stdcall synthSetGlobals(void *pthis, const void *ptr)
 }
 
 
-// Ronan's render-time arithmetic follows the instance's render mode: PC64+chop
-// (the xr paths) for werkkzeug1, PC24 nearest otherwise. Call whenever the era
-// or its renderFpu changes.
-static void synthSyncRonanRender(V2Synth *syn)
-{
-  ronanCBSetRenderMode(&syn->ronan, syn->instance.xr64());
-}
-
 // Apply the side effects of a just-set era (the inst.era field is already
 // updated). Shared by synthSetSourceVersion and synthSetEra. Call after
 // synthInit (which sets the modern 128-sample frame); we recompute the
@@ -5866,9 +5870,7 @@ static void synthApplyEra(V2Synth *syn)
 {
   V2Instance &inst = syn->instance;
   inst.applyHostFpuConsts(); // era (hostFpu = DEFAULT here) -> default constants
-  ronanCBSetLightReset(&syn->ronan, !inst.old(DELTA_RONAN_MEMSET_RESET));
-  ronanCBSetFistPow(&syn->ronan, !inst.old(DELTA_RONAN_POW_FIST));
-  synthSyncRonanRender(syn);
+  syn->syncRonan();
   // ROOT delta: the year-2000 synth ran the control
   // rate at a 256-sample frame (driver resets the frame counter to 0x100), vs
   // 128 in 2004. This single change is the root of the envelope decay/release
@@ -5913,7 +5915,7 @@ void __stdcall synthSetRenderFpu(void *pthis, int mode)
 {
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.era.renderFpu = (RenderFpu)mode;
-  synthSyncRonanRender(syn);
+  syn->syncRonan();
 }
 
 // Ronan build code shape (Era::ronanShape); call after synthSetEra. Also carries

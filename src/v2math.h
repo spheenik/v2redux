@@ -246,12 +246,12 @@ inline double exp2Core(double r)
   return ldexp(m, (kk >> 5) - 1);          // exact scale
 }
 
-// log2(x) for finite float x > 0, absolute error ~2^-55
-inline double log2Core(float xf)
+// log2(x) for finite double x > 0, absolute error ~2^-55
+inline double log2CoreD(double x)
 {
   RneScope rne_;
   int ex;
-  double m = frexp((double)xf, &ex);       // m in [0.5, 1)
+  double m = frexp(x, &ex);       // m in [0.5, 1)
   m *= 2.0;
   ex -= 1;                                 // m in [1, 2)
   int j = (int)lrint((m - 1.0) * 32.0);    // 0..32
@@ -265,6 +265,8 @@ inline double log2Core(float xf)
              s2 * 0.14285714285714285)));  // 2*atanh(s)/ln2
   return (double)ex + (kLog2Tab[j][0] + (p + kLog2Tab[j][1]));
 }
+// the same for a finite float x > 0
+inline double log2Core(float xf) { return log2CoreD((double)xf); }
 
 inline double sinPoly(double t)            // |t| <= pi/4
 {
@@ -471,7 +473,7 @@ inline xr xrFyl2x(xr y, xr x)
   asm volatile("fyl2x" : "+t"(r) : "u"(y) : "st(1)");
   return r;
 #else
-  return y * (xr)log2Core((float)x);
+  return y * (xr)log2CoreD((double)x);
 #endif
 }
 

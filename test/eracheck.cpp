@@ -200,7 +200,7 @@ int main(int argc, char **argv)
   // 7. v5 fallback: a v5 file that is NOT in the table resolves to
   //    eras::kkrieger2004 with default host math (kkrieger.v2m above hits its
   //    own table entry, so it does not exercise this path). Also verify
-  //    12dolls.v2m resolves to eras::kkrieger2004 + HOSTFPU_PC53_NEAREST.
+  //    12dolls.v2m resolves to eras::dolls12 + HOSTFPU_PC53_NEAREST.
   {
     const char *nonMatch = "not-a-known-v2m-song";
     CHECK(detail::resolveAutoEra(5, nonMatch, strlen(nonMatch)) == eras::kkrieger2004,
@@ -313,7 +313,7 @@ int main(int argc, char **argv)
       char h64[65];
       CHECK(hashRender(c, eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_DOWN), h64), "7d %s PC64 open", c.name);
       CHECK(strcmp(h64, c.h64) == 0, "7d %s PC64_CHOP hash %s != %s (pinned on AMD Zen 5; the xr path "
-            "runs host f2xm1/fscale/fprem/fpatan whose last bit is not architecturally pinned across "
+            "runs host f2xm1/fscale/fprem/fpatan/fcos/fyl2x whose last bit is not architecturally pinned across "
             "vendors -- unverified on Intel, see docs/ACCURACY.md#known-limits)", c.name, h64, c.h64);
       CHECK(strcmp(h64, h24) != 0, "7d %s: PC64 render equals PC24_CHOP (xr path not taken)", c.name);
 #endif

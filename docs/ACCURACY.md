@@ -76,7 +76,8 @@ compare against an oracle.
 | candytron (fr-030) | v5 | `candytron` | PC24 round-down | bit-exact incl. Ronan; final and party versions carry the same song | sweep |
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
-| muddle in the artificial universe (Dafunk) | v5 | `werkkzeug1` via `Auto()` | PC24 nearest (D3D9 CreateDevice flags 0x40/0x20, no `FPU_PRESERVE`: 0x007f) | bit-exact vs its own engine, 210 s, PC64 chop render incl. Ronan; host code byte-identical to ino | `oracle/run_generic.py --host-cw 0x007f` (not in the sweep) |
+| muddle in the artificial universe (Dafunk) | v5 | `werkkzeug1` via `Auto()` | PC24 nearest (D3D9 CreateDevice flags 0x40/0x20, no `FPU_PRESERVE`: 0x007f) | bit-exact vs its own engine, 210 s, PC64 chop render incl. Ronan; host code byte-identical to ino | sweep, optional (needs `oracle/images.sh`) |
+| applied mediocrity (KakiArts, Evoke 2009) | v6 | `release2004` via `Auto()` | PC53 nearest (host CW 0x027f, moderate confidence) | bit-exact, 198 s; light CC4 Ronan reset, fist pow, ch7 Moog HP | sweep, optional (needs `oracle/images.sh`) |
 | fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (host `fldcw` 0x103f @0x817330 before Open/Play) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
 | fr-041 debris (Breakpoint 2007) | v6 | `release2004` + `DELTA_RDTSC_SEED` old (via `Auto()`) | PC24 nearest (host `fldcw` 0x103f @0x839dbf before the main-tune Start) | bit-exact vs its own engine, whole 429.4 s song plus tail (sweep renders 435 s). Covers the Moog filter (lo/hi), the AuxA oscillator and aux A send/receive; Aux B is covered by spherical (next row: AuxB osc, aux B sends and aux B receive) | sweep, optional (needs `fr-041_debris.zip`) |
 | spark, spherical, scottie, TO-MA-TO (third-party 64k intros and exe music, 2009 to 2012) | v6 | `release2004` via `Auto()` | spark, spherical PC53 nearest (0x027f); scottie, TO-MA-TO PC24 nearest (0x007f) | bit-exact over the whole song (+10 s tail). The public V2 1.5 core is verified on these four third-party productions: LFO sample&hold (spark), Aux B osc (spherical), Moog filter (spherical, scottie), keysync full (spark, spherical, scottie), global compressor RMS + mono (TO-MA-TO) | sweep, optional (`FETCH=1 oracle/images.sh`; [oracle/SOURCES.md](../oracle/SOURCES.md)) |
@@ -122,7 +123,7 @@ trailers do not matter) and look it up in the exception table. A hit gives the
 era and its host CW. Otherwise a v5 file gets `kkrieger2004` and every other
 version gets `Era::v(version)`. The table has 35 entries: 5 early v5
 Farbrausch songs (`candytron`), 10 songs of the brullwurfel musicdisk
-(`brullwurfel`), 11 traced corpus demo songs (fr-022 final and fr-027 as
+(`brullwurfel`), 12 traced corpus demo songs (fr-022 final and fr-027 as
 `fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino and muddle
 (`werkkzeug1`), applied mediocrity (`release2004`),
 and 5 v6 hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
