@@ -18,6 +18,7 @@ version ([glossary](../../docs/ACCURACY.md#glossary)).
 | `fr019.v2m` | v4 | fr-019 poem to a horse (ms2002 party) | `fr019_party.zip` `1fa7e27a8989…` | `9c7e7e07bead2067…` |  |
 | `brullwurfel.v2m` | v5 | fr-028 brüllwürfel (musicdisk) | `fr-028.zip` `2dfa53e5c470…` | `75a6192810da581e…` |  |
 | `brullwurfel_b1.v2m` | v5 | fr-028 brüllwürfel, disk song b1 (fr08 main re-export; the only song with the song-table flag set) | `fr-028.zip` `2dfa53e5c470…` | `1590f796ee982c6f…` | carved from the unpacked image, not a demo-embedded song |
+| `brullwurfel_b11.v2m` | v5 | fr-028 brüllwürfel, disk song b11 (fr-021 unreleased; image offset 0x4bb960, not in the disk's song table; the only real song with channel comp RMS + MONO) | `fr-028.zip` `2dfa53e5c470…` | `2b65587ccf434739…` | carved from the unpacked image (`era carve --extract 11`), not a demo-embedded song; `brullwurfel` + PC53 chop via hash DB |
 | `candytron.v2m` | v5 | fr-030 candytron (final == party) | `fr-030_candytron_final.zip` `3e1b7ae4577c…` | `5bf17fb8d58d608c…` |  |
 | `fr022_final.v2m` | v5 | fr-022 ein schlag (final) | `fr-022_final.zip` `2774a44e0401…` | `54c5b6982be94402…` | early-v5 old core, `eras::fr022` (docs/ACCURACY.md#early-v5-old-core) |
 | `fr024.v2m` | v5 | fr-024 | `fr024.zip` `eeffa806d154…` | `0d2ae1f73a1f6841…` |  |

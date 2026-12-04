@@ -11,6 +11,7 @@ output); oracle/images.sh and oracle/build.sh regenerate them. See fidelity/READ
 Usage:
   python3 fidelity/sweep.py [--lib build/libv2redux.a] [--secs 40]
   python3 fidelity/sweep.py --secs 240      # longer window
+  python3 fidelity/sweep.py --only fr041,brullwurfel_b11
 Samples after the last one above 1e-30 (post-song denormal tail) are not compared.
 Exit code is nonzero if any song fails its correlation OR max|d| threshold.
 max|d| = max abs sample difference over the stereo float output (full scale 1.0).
@@ -107,6 +108,17 @@ SONGS = [
          v2m="brullwurfel_b1.v2m", era="auto", corr=0.9999, maxd=0,
          patch="0x55ee71:0000803e 0x55ee70:01", minsecs=700,
          note="bit-exact; brullwurfel + ch15 speech routine (RONAN_SHAPE_BRULLWURFEL), flag set",
+         optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # b11 (fr-021 unreleased; image 0x4bb960, not in the disk's song table): the only
+    # real song using channel comp RMS + MONO (ch2 pgm2, ch13 pgm13). Song 253.2 s, but
+    # the FX tail never decays below audibility (still audible at 1500 s, measured exact
+    # over that window), so the entry renders a fixed minsecs=1500: long enough to
+    # cover the song plus its slow tail ~5x over, the cost being ~0.5 GB of f32 per
+    # side (deleted on pass). Header flag byte 0 -> no ch15 routine, like b0.
+    dict(name="brullwurfel_b11", img="brullwurfel.bin", hostcw="0x1e3f",
+         v2m="brullwurfel_b11.v2m", era="auto", corr=0.9999, maxd=0,
+         patch="0x55ee71:0000803e", minsecs=1500,
+         note="bit-exact; brullwurfel + PC53_CHOP; channel comp RMS+MONO (ch2, ch13)",
          optional=True, skipmsg="fidelity/images/brullwurfel.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
     dict(name="12dolls",   img="12dolls.bin",   hostcw="0x027f",
          v2m="12dolls.v2m",   era="12dolls",      corr=0.9999, maxd=0,      note="bit-exact; kkrieger2004 + PC53_NEAREST (0x027f)",
@@ -227,6 +239,7 @@ def main():
     ap.add_argument("--lib", default=os.path.join(ROOT, "build", "libv2redux.a"),
                     help="path to a Ronan-ON libv2redux.a (cmake -DV2_RONAN=ON)")
     ap.add_argument("--secs", type=float, default=40.0)
+    ap.add_argument("--only", help="comma-separated song names to run (default: all)")
     args = ap.parse_args()
     os.makedirs(SCR, exist_ok=True)
     # per-run scratch: concurrent sweeps must not delete each other's renders
@@ -242,7 +255,11 @@ def main():
     skipped = 0
     kept = []
     print("%-10s %-8s %-9s %-9s %-10s %s" % ("song", "verdict", "corr", "rel-rms", "max|d|", "note"))
-    for s in SONGS:
+    only = set(args.only.split(",")) if args.only else None
+    songs = [s for s in SONGS if only is None or s["name"] in only]
+    if only and len(songs) != len(only):
+        sys.exit("--only: unknown song name(s): %s" % ", ".join(sorted(only - {s["name"] for s in SONGS})))
+    for s in songs:
         img = os.path.join(FID, "images", s["img"])
         if s.get("v2mdir") == "images":
             v2m = os.path.join(FID, "images", s["v2m"])
@@ -303,7 +320,7 @@ def main():
     else:
         shutil.rmtree(run_dir, ignore_errors=True)
     print()
-    total = len(SONGS) - skipped
+    total = len(songs) - skipped
     print("FIDELITY: %s (%d/%d songs match their oracle%s)" % (
         "OK" if fails == 0 else "FAIL", total - fails, total,
         ", %d skipped" % skipped if skipped else ""))
