@@ -9,7 +9,8 @@
 //      fsin/fpatan `eras::candytron` engine. Unknown v5 files default to
 //      `eras::v5public` (that engine with the fist Ronan pow of the public
 //      VSTi and third-party tools); the fprem pow (`eras::kkrieger2004`) is
-//      reserved for the internal builds with DB entries (kkrieger beta, ...).
+//      reserved for the builds proven to use it: candytron, kkrieger beta and
+//      ino/Werkkzeug1 (muddle), which have DB entries or their own eras.
 //   2. Format v6: standard public releases use `eras::release2004`, while 5
 //      known Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff
 //      tracks ship the pre-Moog, pre-DCF, POLY=32 `eras::werkkzeug3` hybrid

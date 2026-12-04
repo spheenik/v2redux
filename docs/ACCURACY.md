@@ -183,8 +183,8 @@ in a period binary or by a render comparison against one:
   bit-exact), byte-identical in 12dolls (file 0x20ce), VSTi 1.0/1.5, spark,
   spherical, scottie, tomato and ~42 other binaries, and the Werkkzeug3 hybrids
   (so `eras::werkkzeug3` gets it new from v6). The v5 builds straddle:
-  `kkrieger2004` stays old (kkrieger beta, fr-044 and the other internal builds
-  in the table), while `v5public`, the v5 `Auto()` default, takes it new. The fist pow only exists under the N24 render policy; the
+  `kkrieger2004` stays old (fprem is proven only in candytron, kkrieger beta and
+  ino/Werkkzeug1 (muddle)), while `v5public`, the v5 `Auto()` default, takes it new. The fist pow only exists under the N24 render policy; the
   Werkkzeug1 (Xr) policy keeps fprem.
 
 Still `EV_ASSUMED`: `NO_RONAN_CHANNEL` at flipsAt 5 and `POLY_16` at 3.

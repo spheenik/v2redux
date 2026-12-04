@@ -354,8 +354,9 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // spherical, scottie, tomato and
                                                      // the Werkkzeug3 hybrids (disasm
                                                      // census). v5 has both builds:
-                                                     // kkrieger2004 forces fprem,
-                                                     // 12dolls (eradb) the fist.
+                                                     // v5public (the v5 Auto default)
+                                                     // takes the fist, kkrieger2004
+                                                     // keeps fprem.
 };
 
 // Does the OLD (pre-flip) behavior apply at this behavior version?
@@ -728,7 +729,7 @@ namespace eras {
   // the fist Ronan pow, as in the public tools (VSTi 1.0/1.5) and the third-party
   // v5 Ronan binaries scanned (12dolls file 0x20ce, hn2009y, ...). The fprem pow
   // (kkrieger2004) only exists in Farbrausch's internal 2003-04 builds (candytron,
-  // kkrieger beta) and ino, which have DB entries or their own eras. Host CW and
+  // kkrieger beta) and ino/Werkkzeug1 (muddle), which have DB entries or their own eras. Host CW and
   // Ronan shape are DB-entry properties (v2eradb.h; 12dolls uses this profile).
   inline constexpr Era v5public = kkrieger2004.with(DELTA_RONAN_POW_FIST, Era::New);
 

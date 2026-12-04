@@ -105,8 +105,8 @@ int main(int argc, char **argv)
     CHECK(pFpu.era().hostFpu == HOSTFPU_PC53_CHOP, "explicit hostFpu not applied");
   }
 
-  // 4. v5 default: kkrieger.v2m resolves to eras::kkrieger2004 under Era::Auto(),
-  //    and explicit eras::candytron override still works and renders differently.
+  // 4. v5 table hit: kkrieger.v2m has its own table entry and resolves to eras::kkrieger2004 under Era::Auto()
+  //    (not the non-table v5 default, v5public); an explicit eras::candytron override still works and renders differently.
   {
     Player pAuto, pCandy;
     CHECK(pAuto.open(kk, kkLen, Era::Auto()) == Result::OK, "kkrieger Auto open failed");
@@ -198,7 +198,7 @@ int main(int argc, char **argv)
 
 #if V2_VER_MIN <= 5 && V2_VER_MAX >= 5
   // 7. v5 fallback: a v5 file that is NOT in the table resolves to
-  //    eras::kkrieger2004 with default host math (kkrieger.v2m above hits its
+  //    eras::v5public with default host math (kkrieger.v2m above hits its
   //    own table entry, so it does not exercise this path). Also verify
   //    12dolls.v2m resolves to eras::v5public + HOSTFPU_PC53_NEAREST.
   {
