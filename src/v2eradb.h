@@ -132,7 +132,7 @@ inline constexpr EraException kEraExceptions[] = {
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_DOWN), "kkrieger (2004 beta)" },
   // 12 dolls for a december moon (Breakpoint 2005): CW 0x027f (Win32 default, PC53 nearest)
   { "702a4c42c17e672bfa416d651a9564e849cfc7771ae0d094e979f5de1ea370cf",
-    eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
+    eras::dolls12.withHostFpu(HOSTFPU_PC53_NEAREST).withRonanShape(RONAN_SHAPE_12DOLLS),
     "12 dolls for a december moon" },
   // fr-044 patient zero (Simulaatio 2005, music Melwyn + LB; kkrunchy_k7): the
   // kkrieger 2004 engine. The host sets CW 0x103f (PC24 nearest, same as 0x007f) itself:

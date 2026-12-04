@@ -155,6 +155,12 @@ enum V2Delta {
                            // rebuilt at the current pitch, curp1=curp2=18,
                            // spos=4; wait4on/wait4off, framecount, scounter,
                            // cursyl, durfactor, invdur and filter state stay.
+  DELTA_RONAN_POW_FIST,    // Ronan's phoneme-transition pow(x, rank1/rank2). Old:
+                           // the fprem build (fyl2x; fld1; fld st1; fprem;
+                           // f2xm1; faddp; fscale, truncating split). New: the
+                           // fist build (fyl2x; fist round-to-nearest; fisub
+                           // fraction at PC24; f2xm1; faddp at PC24; 2^int built
+                           // directly).
 
   DELTA_COUNT
 };
@@ -337,6 +343,19 @@ inline constexpr V2DeltaRow kDeltas[DELTA_COUNT] = {
                                                      // curp=0x12, spos=4 @0x418274..80),
                                                      // VSTi 1.5, spark/spherical/scottie/
                                                      // tomato
+  /* DELTA_RONAN_POW_FIST     */ { 6, EV_PROVEN   }, // old (fprem pow): candytron 0x12c73,
+                                                     // kkrieger beta 0x456db, ino/muddle
+                                                     // 0x3278b (file offsets; v5 builds);
+                                                     // new (fist pow): applied mediocrity
+                                                     // 0x417f06..0x417f71 (VA, base
+                                                     // 0x3d0000; whole song bit-exact),
+                                                     // byte-identical in 12dolls (file
+                                                     // 0x20ce), VSTi 1.0/1.5, spark,
+                                                     // spherical, scottie, tomato and
+                                                     // the Werkkzeug3 hybrids (disasm
+                                                     // census). v5 has both builds:
+                                                     // kkrieger2004 forces fprem,
+                                                     // 12dolls (eradb) the fist.
 };
 
 // Does the OLD (pre-flip) behavior apply at this behavior version?
@@ -705,6 +724,11 @@ namespace eras {
   inline constexpr Era werkkzeug1 =
       kkrieger2004.with(DELTA_NO_MODSRC_NOTE, Era::Old).withRenderFpu(RENDERFPU_PC64_CHOP);
 
+  // 12 dolls for a december moon (2005): the kkrieger 2004 engine with the fist
+  // Ronan pow (file 0x20ce; kkrieger2004 has the fprem pow). Host CW and Ronan
+  // shape are DB-entry properties (v2eradb.h).
+  inline constexpr Era dolls12 = kkrieger2004.with(DELTA_RONAN_POW_FIST, Era::New);
+
   // Werkkzeug3 / tidex / fr-048 / fr-052 / ELEKTROSPACK / Short Stuff (2005-2008):
   // a format-v6 file rendered by an intermediate v6 hybrid engine (pre-Moog,
   // pre-DCF, POLY=32). PROVEN by disassembly + 180s deterministic x86 oracle A/B
@@ -794,6 +818,7 @@ inline const char *eraProfileName(const Era &e)
   const Era b = e.withHostFpu(HOSTFPU_DEFAULT).withRonanShape(RONAN_SHAPE_DEFAULT);
   if (b == eras::candytron) return "candytron";   // first: in a reduced build the catalog collapses onto it
   if (b == eras::kkrieger2004) return "kkrieger2004";
+  if (b == eras::dolls12) return "12dolls";
   if (b == eras::werkkzeug1) return "werkkzeug1";
   if (b == eras::werkkzeug3) return "werkkzeug3";
   if (b == eras::werkkzeug3.with(DELTA_NO_RONAN_CHANNEL, Era::Old))
@@ -858,6 +883,10 @@ static_assert(eras::brullwurfel.old(DELTA_NOISE_LCG_MSVC) && eras::brullwurfel.o
               "brullwurfel: old osc noise + freq const + no ch15 Ronan, candytron render driver/reverb/LFO S&H");
 static_assert(eras::brullwurfel != eras::candytron && eras::brullwurfel != eras::fr022,
               "brullwurfel is its own build");
+static_assert(eras::candytron.old(DELTA_RONAN_POW_FIST) && eras::kkrieger2004.old(DELTA_RONAN_POW_FIST) &&
+              eras::werkkzeug1.old(DELTA_RONAN_POW_FIST), "v5 Ronan builds use the fprem pow");
+static_assert(!eras::werkkzeug3.old(DELTA_RONAN_POW_FIST) && !eras::release2004.old(DELTA_RONAN_POW_FIST),
+              "v6 Ronan builds use the fist pow");
 static_assert(eras::werkkzeug3.old(DELTA_NO_MOOG), "werkkzeug3 has no moog");
 static_assert(eras::werkkzeug3.old(DELTA_NO_VOICE_DCF), "werkkzeug3 has no voice DCF");
 static_assert(eras::werkkzeug3.old(DELTA_NO_CHAN_DCF), "werkkzeug3 has no chan DCF");

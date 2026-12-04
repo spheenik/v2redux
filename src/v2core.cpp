@@ -4667,6 +4667,7 @@ extern "C"
   void __stdcall ronanCBSetHostFpu(syWRonan *pthis, sInt mode);
   void __stdcall ronanCBSetShape(syWRonan *pthis, sInt shape);
   void __stdcall ronanCBSetLightReset(syWRonan *pthis, sInt light);
+  void __stdcall ronanCBSetFistPow(syWRonan *pthis, sInt fist);
   void __stdcall ronanCBSetRenderMode(syWRonan *pthis, sInt xr);
 }
 
@@ -4682,6 +4683,7 @@ static inline void ronanCBSetSR(syWRonan *, sInt) {}
 static inline void ronanCBSetHostFpu(syWRonan *, sInt) {}
 static inline void ronanCBSetShape(syWRonan *, sInt) {}
 static inline void ronanCBSetLightReset(syWRonan *, sInt) {}
+static inline void ronanCBSetFistPow(syWRonan *, sInt) {}
 static inline void ronanCBSetRenderMode(syWRonan *, sInt) {}
 
 extern "C" void __stdcall synthSetLyrics(void *, const char **) {}
@@ -4835,6 +4837,7 @@ struct V2Synth
     delay.init(&instance, maindelbuf[0], maindelbuf[1], COUNTOF(maindelbuf[0]));
     ronanCBInit(&ronan);
     ronanCBSetLightReset(&ronan, !instance.old(DELTA_RONAN_MEMSET_RESET));
+    ronanCBSetFistPow(&ronan, !instance.old(DELTA_RONAN_POW_FIST));
     instance.bwSpeech.init();
     compr.init(&instance);
     dcf.init(&instance);
@@ -5864,6 +5867,7 @@ static void synthApplyEra(V2Synth *syn)
   V2Instance &inst = syn->instance;
   inst.applyHostFpuConsts(); // era (hostFpu = DEFAULT here) -> default constants
   ronanCBSetLightReset(&syn->ronan, !inst.old(DELTA_RONAN_MEMSET_RESET));
+  ronanCBSetFistPow(&syn->ronan, !inst.old(DELTA_RONAN_POW_FIST));
   synthSyncRonanRender(syn);
   // ROOT delta: the year-2000 synth ran the control
   // rate at a 256-sample frame (driver resets the frame counter to 0x100), vs

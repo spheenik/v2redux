@@ -28,6 +28,11 @@
 // route ch15 through the vocal tract; with it OFF that channel leaks raw noise);
 // build a speech-silent variant with -DV2_RONAN=0.
 //
+// The phoneme-transition pow(x, rank1/rank2) exists in two builds (era row
+// DELTA_RONAN_POW_FIST): the fprem/fscale pow (candytron, kkrieger, ino; sFPow)
+// and the fist pow (public V2 1.5 core, 12dolls, VSTi, Werkkzeug3 hybrids;
+// sFPowFist), selected per instance by ronanCBSetFistPow.
+//
 // Render arithmetic is a per-instance mode (ronanCBSetRenderMode): PC24 nearest
 // (N24) everywhere except eras::werkkzeug1 (ino, muddle), whose render CW is
 // PC64+chop: there the Xr policy runs the render-time code on x87 register values
@@ -145,6 +150,20 @@ using namespace v2redux;
 		return ldexp(vm::exp2Core(t - ti), (int)ti);
 	}
 
+	// the FIST build's pow (DELTA_RONAN_POW_FIST new; applied mediocrity
+	// 0x417f06..0x417f71, byte-identical in 12dolls, VSTi 1.0/1.5, spark, ...):
+	// fyl2x; fist (round to nearest under the PC24-nearest render CW); fisub
+	// (the fraction, rounded at PC24); f2xm1; fld1; faddp (PC24); 2^ti built
+	// directly. Only meaningful under the N24 render policy.
+	static sF64 sFPowFist(sF64 a, sF64 b)
+	{
+		if (!(a > 0.0)) return 0.0;
+		double t = b * vm::log2Core((float)a);
+		double ti = nearbyint(t);
+		double fr = (double)(sF32)(t - ti);
+		return ldexp((double)(sF32)vm::exp2Core(fr), (int)ti);
+	}
+
 	// ---- x87 rounding policies ------------------------------------------------
 	// The demo's Ronan is x87 code. Per op it rounds to the control word's
 	// precision: R() after every fadd/fsub/fmul/fdiv, St() on a store to a
@@ -180,6 +199,8 @@ using namespace v2redux;
 	//   Pow2(v)    2^v: the pow(2,.) tail, unrounded (db2lin, resonator exp)
 	//   Exp(v)     e^(v*ln2) result as exp() hands it back (ResDef::set's r)
 	//   Pow(a,b)   a^b (the phoneme-transition curve); a==0 -> 0
+//   PowFist    the same in the fist build (DELTA_RONAN_POW_FIST new); only N24
+//              has one, the others alias Pow
 	//   Ftoi(v)    float -> int conversion (fistp: round or chop)
 	//   RankFar(d) the |rank difference| > 8 test selecting the second target
 	// N24/D24/N53 work on double and share the DblOps defaults; Xr works on the
@@ -216,6 +237,7 @@ using namespace v2redux;
 		}
 		static double Exp(double t) { return Pow2(t); }
 		static double Pow(double a, double b) { return sFPow(a,b); }
+		static double PowFist(double a, double b) { return sFPowFist(a,b); }
 		static sInt Ftoi(double v) { return sFtol((sF32)v); }
 		static bool RankFar(double d) { return fabsf((sF32)d)>8.0f; }
 	};
@@ -255,6 +277,8 @@ using namespace v2redux;
 		static T Exp(T v) { return (T)(sF32)vm::xrPow2(v); }
 		// pow @0x100278b: fyl2x feeding the pow2 tail; base==0 -> 0 (ftst/je)
 		static T Pow(T a, T b) { return a==(T)0 ? a : vm::xrPow2(vm::xrFyl2x(b,a)); }
+		// the Werkkzeug1 build has only the fprem pow
+		static T PowFist(T a, T b) { return Pow(a,b); }
 		// fistp under chop: truncation
 		static sInt Ftoi(T v) { return vm::xrFistp(v); }
 		static bool RankFar(T d) { sS32 r=vm::xrFistp(d); return (r<0?-r:r)>8; }
@@ -389,6 +413,7 @@ using namespace v2redux;
 		sInt started; // set at the first tick/ctl: init-time state is then frozen
 		sInt shape;   // RonanShape: the Ronan BUILD's code shape (Era::ronanShape)
 		sInt lightreset; // CC4 text-select does the light reset (!DELTA_RONAN_MEMSET_RESET)
+		sInt fistpow;    // the phoneme-transition pow is the fist build's (DELTA_RONAN_POW_FIST new)
 		sInt rendermode; // RonanRender: the arithmetic of the render-time code
 
 		template<class P> void setSR(sInt sr)
@@ -578,7 +603,7 @@ using namespace v2redux;
 			const Phoneme &p2=phonemes[curp2];
 			T x0=P::R(P::R((T)(scounter*framerate+framecount))*(T)invdur);
 			T y=P::R((T)p1.rank/(T)p2.rank);
-			sF32 x=P::St(P::Pow(P::D(x0),P::D(y)));
+			sF32 x=P::St(fistpow?P::PowFist(P::D(x0),P::D(y)):P::Pow(P::D(x0),P::D(y)));
 			SetFrameS<P,S>(p2,P::RankFar(P::R((T)p2.rank-(T)p1.rank))?p2:p1,x,newframe);
 		}
 
@@ -696,13 +721,13 @@ using namespace v2redux;
 			for (sInt i=0; i<64; i++) sv_texts[i]=texts[i];
 			sF32 sv_pitch=pitch; sInt sv_framerate=framerate;
 			sU32 sv_sr=samplerate; sF32 sv_fcm=fcminuspi_sr, sv_fc2=fc2pi_sr;
-			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape, sv_lr=lightreset, sv_rm=rendermode;
+			ResDef sv_peq=d_peq1; sInt sv_hf=hostfpu, sv_st=started, sv_sh=shape, sv_lr=lightreset, sv_fp=fistpow, sv_rm=rendermode;
 
 			memset((void*)this, 0, sizeof(*this));
 
 			for (sInt i=0; i<64; i++) texts[i]=sv_texts[i];
 			pitch=sv_pitch; framerate=sv_framerate;
-			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh; lightreset=sv_lr; rendermode=sv_rm;
+			samplerate=sv_sr; fcminuspi_sr=sv_fcm; fc2pi_sr=sv_fc2; d_peq1=sv_peq; hostfpu=sv_hf; started=sv_st; shape=sv_sh; lightreset=sv_lr; fistpow=sv_fp; rendermode=sv_rm;
 
 			for (sInt i=0; i<7; i++) res[i].setdef(rdef[i]);
 			peq1.setdef(d_peq1);
@@ -744,6 +769,13 @@ extern "C" void __stdcall ronanCBSetRenderMode(syWRonan *wsptr,sInt xr)
 extern "C" void __stdcall ronanCBSetLightReset(syWRonan *wsptr,sInt light)
 {
 	wsptr->lightreset=light;
+}
+
+// phoneme-transition pow flavor: nonzero = the fist build (DELTA_RONAN_POW_FIST
+// new), 0 = the fprem build. Pure flag; only the N24 render policy has a fist pow.
+extern "C" void __stdcall ronanCBSetFistPow(syWRonan *wsptr,sInt fist)
+{
+	wsptr->fistpow=fist;
 }
 
 // the demo host's x87 mode (HostFpu) for the init-time arithmetic; re-runs it.
@@ -826,7 +858,8 @@ extern "C" void __stdcall ronanCBSetCtl(syWRonan *wsptr,sU32 ctl, sU32 val)
 			wsptr->framerate=val-63;
 		break;
 	case 5:
-		wsptr->pitch=(sF32)sFPow(2.0f,(val-64.0f)/128.0f);
+		// the same pow routine as the phoneme transition (applied mediocrity call @0x418675)
+		wsptr->pitch=(sF32)(wsptr->fistpow?sFPowFist(2.0f,(val-64.0f)/128.0f):sFPow(2.0f,(val-64.0f)/128.0f));
 		break;
 
 	}

@@ -80,7 +80,7 @@ compare against an oracle.
 | fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (host `fldcw` 0x103f @0x817330 before Open/Play) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
 | fr-041 debris (Breakpoint 2007) | v6 | `release2004` + `DELTA_RDTSC_SEED` old (via `Auto()`) | PC24 nearest (host `fldcw` 0x103f @0x839dbf before the main-tune Start) | bit-exact vs its own engine, whole 429.4 s song plus tail (sweep renders 435 s). Covers the Moog filter (lo/hi), the AuxA oscillator and aux A send/receive; Aux B is covered by spherical (next row: AuxB osc, aux B sends and aux B receive) | sweep, optional (needs `fr-041_debris.zip`) |
 | spark, spherical, scottie, TO-MA-TO (third-party 64k intros and exe music, 2009 to 2012) | v6 | `release2004` via `Auto()` | spark, spherical PC53 nearest (0x027f); scottie, TO-MA-TO PC24 nearest (0x007f) | bit-exact over the whole song (+10 s tail). The public V2 1.5 core is verified on these four third-party productions: LFO sample&hold (spark), Aux B osc (spherical), Moog filter (spherical, scottie), keysync full (spark, spherical, scottie), global compressor RMS + mono (TO-MA-TO) | sweep, optional (`FETCH=1 oracle/images.sh`; [oracle/SOURCES.md](../oracle/SOURCES.md)) |
-| 12dolls (Dalezy, 2005) | v5 | `kkrieger2004`, Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
+| 12dolls (Dalezy, 2005) | v5 | `dolls12` (`kkrieger2004` with the fist Ronan pow), Ronan shape `12dolls` | PC53 nearest | bit-exact | sweep, optional (needs `dlz-dlls.zip`) |
 | fr-024 (breakpoint 2003), fr-029 (dopplerdefekt) | v5 | `candytron` via `Auto()` | PC53 chop (`fldcw` 0x1e3f) | bit-exact, whole song | sweep, optional (needs `fr024.zip`, `fr029.zip`) |
 | brullwurfel (fr-028), songs b0, b2 to b7, b9 | v5 | `brullwurfel` via `Auto()` (ch15 Ronan routing off) | PC53 chop (`fldcw` 0x1e3f at 0x40270b) | bit-exact, whole songs (max abs diff 0; b2 1.2e-41, denormal scale); transition build ([limits](#known-limits)) | sweep (b0), optional (needs `fr-028.zip`) |
 | brullwurfel b11 (fr-021 unreleased) | v5 | `brullwurfel` via `Auto()` | PC53 chop | bit-exact over a 1500 s window (song 253 s; the FX tail stays audible); the only real song with channel comp RMS + MONO (ch2, ch13) | sweep (`brullwurfel_b11`, optional) |
@@ -112,6 +112,7 @@ Catalog (`eras::` in `src/v2eras.h`), one entry per disassembled period binary:
 | `brullwurfel` | `candytron` with the osc noise LCG and the osc phase constant old: the 2002-09 transition build (render driver, reverb set and LFO S&H LCG already new) |
 | `kkrieger2004` | a v5 file played by the 2004 engine: native fsin and fpatan replaced by the polynomials, folded bitcrusher gain, no ch15 CC6 hicut, Note mod source present |
 | `werkkzeug1` | `kkrieger2004` without the Note mod source, rendering at PC64 chop (ino) |
+| `dolls12` | `kkrieger2004` with the fist Ronan pow (`DELTA_RONAN_POW_FIST` new); 12dolls only |
 | `werkkzeug3` | v6 file played by an intermediate engine: pool 32, no Moog, no DC filters, rdtsc seeds, osc-only keysync, SVF without the DC undo |
 | `release2004` | `Era::v(6)`, the public `synth.asm` |
 
@@ -172,6 +173,18 @@ in a period binary or by a render comparison against one:
   second note. The state is zeroed once at synthInit and init runs the reset
   once. Applied mediocrity has a hash DB entry (`release2004` + `PC53_NEAREST`,
   host CW 0x027f, moderate confidence: no host `fldcw` outside render/ProcessMIDI).
+- `DELTA_RONAN_POW_FIST` (flipsAt 6, proven). Ronan's phoneme-transition
+  `pow(x, rank1/rank2)` exists in two builds. Old (fprem pow: `fyl2x; fld1; fld
+  st1; fprem; f2xm1; faddp; fscale`, truncating split): candytron (file 0x12c73),
+  kkrieger beta (0x456db), ino/muddle (0x3278b). New (fist pow: `fyl2x; fist`
+  round-to-nearest, `fisub` fraction rounded at PC24, `f2xm1`, `faddp` at PC24,
+  2^int built directly): applied mediocrity 0x417f06..0x417f71 (whole song
+  bit-exact), byte-identical in 12dolls (file 0x20ce), VSTi 1.0/1.5, spark,
+  spherical, scottie, tomato and ~42 other binaries, and the Werkkzeug3 hybrids
+  (so `eras::werkkzeug3` gets it new from v6). The v5 builds straddle:
+  `kkrieger2004` (the v5 `Auto()` default) stays old, the 12dolls DB entry
+  overrides it new. The fist pow only exists under the N24 render policy; the
+  Werkkzeug1 (Xr) policy keeps fprem.
 
 Still `EV_ASSUMED`: `NO_RONAN_CHANNEL` at flipsAt 5 and `POLY_16` at 3.
 `NOISE_LCG_MSVC`, `OSC_FREQ_CONST`, `TICK_BEFORE_SET`, `SUBFRAME_RENDER` and
@@ -225,6 +238,10 @@ bits (0x4141e9), and `Resonator::tick` associates as
 `(c*p2 + b*p1) + a*in` (0x414231). The code rounds per operation by explicit
 policy (`N24`, `D24`, `N53`), with no `fesetround`, so it is the same on x86-64,
 ARM64 and MSVC.
+
+The phoneme-transition pow has two builds, picked per instance by
+`DELTA_RONAN_POW_FIST` (`ronanCBSetFistPow`): the fprem pow (`sFPow`) and the
+fist pow (`sFPowFist`, N24 only). Both are separate from the code shape.
 
 Code shape is separate from rounding. `Era::ronanShape` is a property of the
 Ronan build (except `RONAN_SHAPE_BRULLWURFEL`, which selects the brullwurfel

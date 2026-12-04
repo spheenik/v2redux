@@ -213,15 +213,17 @@ int main(int argc, char **argv)
       if (d12) {
         Player p12;
         CHECK(p12.open(d12, d12Len, Era::Auto()) == Result::OK, "12dolls Auto open failed");
-        CHECK(p12.era() == eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST)
-                                              .withRonanShape(RONAN_SHAPE_12DOLLS),
-              "12dolls Auto did not resolve to eras::kkrieger2004 + PC53_NEAREST + 12DOLLS Ronan shape");
+        CHECK(p12.era() == eras::dolls12.withHostFpu(HOSTFPU_PC53_NEAREST)
+                                        .withRonanShape(RONAN_SHAPE_12DOLLS),
+              "12dolls Auto did not resolve to eras::dolls12 + PC53_NEAREST + 12DOLLS Ronan shape");
+        CHECK(!p12.era().old(DELTA_RONAN_POW_FIST) && eras::kkrieger2004.old(DELTA_RONAN_POW_FIST),
+              "12dolls has the fist Ronan pow, kkrieger2004 the fprem pow");
         CHECK(p12.era().ronanShape == RONAN_SHAPE_12DOLLS, "12dolls Ronan shape not resolved");
-        CHECK(strcmp(eraProfileName(p12.era()), "kkrieger2004") == 0,
+        CHECK(strcmp(eraProfileName(p12.era()), "12dolls") == 0,
               "12dolls profile name '%s'", eraProfileName(p12.era()));
         CHECK(strcmp(hostFpuName(p12.era().hostFpu), "unknown") != 0, "PC53_NEAREST has no name");
         // the shape is a distinct era property (naming / equality)
-        CHECK(p12.era() != eras::kkrieger2004.withHostFpu(HOSTFPU_PC53_NEAREST),
+        CHECK(p12.era() != eras::dolls12.withHostFpu(HOSTFPU_PC53_NEAREST),
               "Ronan shape ignored by Era equality");
         CHECK(Era::Auto().ronanShape == RONAN_SHAPE_DEFAULT, "Auto shape != default");
         CHECK(eras::candytron.withRonanShape(RONAN_SHAPE_12DOLLS).withHostFpu(HOSTFPU_PC24_DOWN).ronanShape
