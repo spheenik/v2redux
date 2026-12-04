@@ -76,6 +76,7 @@ compare against an oracle.
 | candytron (fr-030) | v5 | `candytron` | PC24 round-down | bit-exact incl. Ronan; final and party versions carry the same song | sweep |
 | kkrieger (2004 beta) | v5 | `kkrieger2004` | PC24 round-down | bit-exact | sweep |
 | ino (Quite, 2010) | v5 | `werkkzeug1` | PC24 nearest | bit-exact, 405 s, PC64 chop render, NaN tail becomes 0 | sweep, optional (needs `oracle/images.sh`) |
+| muddle in the artificial universe (Dafunk) | v5 | `werkkzeug1` via `Auto()` | PC24 nearest (D3D9 CreateDevice flags 0x40/0x20, no `FPU_PRESERVE`: 0x007f) | bit-exact vs its own engine, 210 s, PC64 chop render incl. Ronan; host code byte-identical to ino | `oracle/run_generic.py --host-cw 0x007f` (not in the sweep) |
 | fr-044 patient zero (Simulaatio 2005) | v5 | `kkrieger2004` | PC24 nearest (host `fldcw` 0x103f @0x817330 before Open/Play) | bit-exact vs its own engine, whole 300 s song incl. the NaN tail (ch11 channel comp, from 228.3 s; NaN becomes 0). Needed the unconditional main-mix add ([bug list](#known-asm-bugs-reproduced)) | sweep, optional (needs `fr-044_patient_zero.zip`) |
 | fr-041 debris (Breakpoint 2007) | v6 | `release2004` + `DELTA_RDTSC_SEED` old (via `Auto()`) | PC24 nearest (host `fldcw` 0x103f @0x839dbf before the main-tune Start) | bit-exact vs its own engine, whole 429.4 s song plus tail (sweep renders 435 s). Covers the Moog filter (lo/hi), the AuxA oscillator and aux A send/receive; Aux B is covered by spherical (next row: AuxB osc, aux B sends and aux B receive) | sweep, optional (needs `fr-041_debris.zip`) |
 | spark, spherical, scottie, TO-MA-TO (third-party 64k intros and exe music, 2009 to 2012) | v6 | `release2004` via `Auto()` | spark, spherical PC53 nearest (0x027f); scottie, TO-MA-TO PC24 nearest (0x007f) | bit-exact over the whole song (+10 s tail). The public V2 1.5 core is verified on these four third-party productions: LFO sample&hold (spark), Aux B osc (spherical), Moog filter (spherical, scottie), keysync full (spark, spherical, scottie), global compressor RMS + mono (TO-MA-TO) | sweep, optional (`FETCH=1 oracle/images.sh`; [oracle/SOURCES.md](../oracle/SOURCES.md)) |
@@ -118,10 +119,11 @@ How `Era::Auto()` resolves (`src/v2eradb.h`): hash the raw v2m bytes up to the
 end of the patch block (`sha256_nospeech`, so stripped or reattached speech
 trailers do not matter) and look it up in the exception table. A hit gives the
 era and its host CW. Otherwise a v5 file gets `kkrieger2004` and every other
-version gets `Era::v(version)`. The table has 32 entries: 5 early v5
+version gets `Era::v(version)`. The table has 35 entries: 5 early v5
 Farbrausch songs (`candytron`), 10 songs of the brullwurfel musicdisk
 (`brullwurfel`), 11 traced corpus demo songs (fr-022 final and fr-027 as
-`fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino,
+`fr022`; the v3 fr-022 party and farbomat as `fr014` with their host CW), ino and muddle
+(`werkkzeug1`), applied mediocrity (`release2004`),
 and 5 v6 hybrid songs (`werkkzeug3`, two of them without Ronan). `kkrieger2004` is the
 v5 default because 59 of 60 ripped v5 demos and most Modland v5 files run that
 engine. `Era::operator==` compares behavior, not construction.
@@ -322,6 +324,19 @@ Validity gate: the `*_xr` paths hardcode what was proven on ino. A request for
 `PC24_CHOP` (`effectiveRenderFpu`). The gate is per instance, so a single-version
 build (`V2_VER_MIN == V2_VER_MAX`) degrades PC64 to PC24 chop.
 `test/renderfpucheck` pins this.
+
+Ronan follows the render mode too. `ronanCBSetRenderMode` (set from
+`synthApplyEra` / `synthSetRenderFpu` when `xr64()` holds) selects the `Xr`
+policy and the `ShXr` shape in `ronan.cpp` for `tick`, the CC4 reset's "off"
+frames and `process`: the asm (process 0x1005dd3, resonator tick 0x1005708,
+noise 0x10058ab, SetFrame 0x1005760, `ResDef::set` 0x10056bf, `db2lin` 0x100572c,
+pow 0x100278b, exp 0x1002766, muddle image base 0xfd0000, same code as ino) keeps
+register values between float stores, so the frequency/bandwidth lerps are stored
+as floats, `ResDef::set` keeps `b2` and `rr` in registers, `db2lin` multiplies by
+the float 1/6 and stores the exponent as a double, `fistp` truncates
+(`scounter`, the rank-difference test), and the phoneme curve is
+`fyl2x` plus the pow2 tail. Needs `V2_XR_EXACT`; the double fallback is an
+approximation. Muddle (210 s) and ino are bit-exact.
 
 Converted `xr` routines are the ones ino exercises: sine, FM and noise
 oscillators, pulse OSM (UP, DOWN, UP_DOWN, DOWN_UP), envelopes, LFO, mod

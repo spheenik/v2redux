@@ -275,7 +275,8 @@ int main(int argc, char **argv)
   //   * kkrieger2004 + PC24_CHOP (SSE round-toward-zero path), pinned everywhere;
   //   * kkrieger2004 + a PC64_CHOP request: invalid for that era, so it must
   //     degrade to exactly the PC24_CHOP render (renderFpuPc64Valid rule).
-  // The hashes need the Ronan speech channel (kkrieger/candytron ch15).
+  // The hashes need the Ronan speech channel (kkrieger/candytron ch15); under
+  // werkkzeug1 its render-time code runs the Ronan Xr policy too.
 #if V2_VER_MIN == 0 && V2_VER_MAX == 6 && defined(V2_RONAN) && V2_RONAN
   {
     CHECK(!renderFpuPc64Valid(eras::kkrieger2004), "PC64 chop must be invalid for kkrieger2004");
@@ -284,8 +285,8 @@ int main(int argc, char **argv)
           "invalid PC64 request must degrade to PC24_CHOP");
     struct Case { const char *name; const unsigned char *d; size_t n; const char *h64; const char *h24; };
     const Case cases[] = {
-      { "candytron", candy, candyLen, "d3c76750618469ad3c9b272b8bad624943d86a1349de66da8a8c4785456670ce", "257c57199aec83cb4944cd8f548fa9f8e6e964b1e00a2b722523439a6ed491d3" },
-      { "kkrieger",  kk,    kkLen,    "a3bdbf898eba8cdace4431f2b208cc994da45dc97aa470a18f8e7a5eadec3fa9", "46958386b216ae64f34c344b2b517f3f5240ecef503076d9511fe58f93310eac" },
+      { "candytron", candy, candyLen, "b0ba5db47929dfb4230a0eab4cf0dee8aa9fc83cf0ad72356ed23ab11ca1cba1", "257c57199aec83cb4944cd8f548fa9f8e6e964b1e00a2b722523439a6ed491d3" },
+      { "kkrieger",  kk,    kkLen,    "d3c02743981473171c3227fc2149781f4dfd5ee65098a661e238341926a1b2d7", "46958386b216ae64f34c344b2b517f3f5240ecef503076d9511fe58f93310eac" },
     };
     auto hashRender = [&](const Case &c, const Era &e, char hex[65]) -> bool {
       Player p;

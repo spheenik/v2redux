@@ -441,6 +441,40 @@ inline xr xrSqrt(xr v)
 #endif
 }
 
+// fcos at the x87 register width (unrounded under the render CW).
+inline xr xrFcos(xr v)
+{
+#if V2_XR_EXACT
+  xr r = v;
+  asm volatile("fcos" : "+t"(r));
+  return r;
+#else
+  return (xr)cosCore((double)v);
+#endif
+}
+
+// fldl2e at the current RC (chop: the round-down 64-bit log2(e)).
+inline xr xrL2e()
+{
+#if V2_XR_EXACT
+  xr r; asm volatile("fldl2e" : "=t"(r)); return r;
+#else
+  return (xr)1.4426950408889634073599246810018921L;
+#endif
+}
+
+// fyl2x: y * log2(x) at register width (the asm pow's first half).
+inline xr xrFyl2x(xr y, xr x)
+{
+#if V2_XR_EXACT
+  xr r = x;
+  asm volatile("fyl2x" : "+t"(r) : "u"(y) : "st(1)");
+  return r;
+#else
+  return y * (xr)log2Core((float)x);
+#endif
+}
+
 // asm pow (synth.asm:399): base^e via fyl2x (64-bit) feeding the pow2 tail.
 inline float powf24(float base, float e)
 {

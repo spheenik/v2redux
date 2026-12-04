@@ -39,7 +39,7 @@ inline constexpr Era kWerkkzeug3NoRonan =
 
 inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
 
-// Verified sha256_nospeech exception table (34 entries):
+// Verified sha256_nospeech exception table (35 entries):
 //   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
 //        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
 //   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
@@ -47,7 +47,7 @@ inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_C
 //   - 12 traced corpus demo songs carrying their host x87 mode: fr-022 final
 //        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
 //        fr019, kkrieger, 12dolls, fr-044, fr-041 debris
-//   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
+//   -  2 Werkkzeug1 songs (ino, muddle; eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 //   -  1 v6 song on a host with a non-default x87 CW (applied mediocrity)
 inline constexpr EraException kEraExceptions[] = {
@@ -158,6 +158,12 @@ inline constexpr EraException kEraExceptions[] = {
   // song is not in the repo.
   { "d7968953047585d7bbc44299aec44c3eb67c46b918510b2ce0f0ae3b6e51ea84",
     eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "ino (Quite, DiHALT 2010)" },
+  // Dafunk "muddle in the artificial universe": host code byte-identical to ino
+  // (0x1001000-0x1100000 except one title char); D3D9 CreateDevice flags
+  // 0x40/0x20 without FPU_PRESERVE -> CW 0x007f at setup, render entries run
+  // PC64+chop like ino's.
+  { "6c485d9830e892387d6c1f97c287038e0bbe15760ee7bd97b10a5e9db5a77d03",
+    eras::werkkzeug1.withHostFpu(HOSTFPU_PC24_NEAREST), "muddle in the artificial universe (Dafunk)" },
 
   // --- v6 Werkkzeug3 / tidex hybrids (eras::werkkzeug3) --------------------
   // V2/Groovemasta 04/elektrospack.v2m / demo #2716 (8f33b0abf340, Ronan ON)

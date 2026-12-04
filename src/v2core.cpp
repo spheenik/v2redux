@@ -4667,6 +4667,7 @@ extern "C"
   void __stdcall ronanCBSetHostFpu(syWRonan *pthis, sInt mode);
   void __stdcall ronanCBSetShape(syWRonan *pthis, sInt shape);
   void __stdcall ronanCBSetLightReset(syWRonan *pthis, sInt light);
+  void __stdcall ronanCBSetRenderMode(syWRonan *pthis, sInt xr);
 }
 
 #else
@@ -4681,6 +4682,7 @@ static inline void ronanCBSetSR(syWRonan *, sInt) {}
 static inline void ronanCBSetHostFpu(syWRonan *, sInt) {}
 static inline void ronanCBSetShape(syWRonan *, sInt) {}
 static inline void ronanCBSetLightReset(syWRonan *, sInt) {}
+static inline void ronanCBSetRenderMode(syWRonan *, sInt) {}
 
 extern "C" void __stdcall synthSetLyrics(void *, const char **) {}
 
@@ -5845,6 +5847,14 @@ void __stdcall synthSetGlobals(void *pthis, const void *ptr)
 }
 
 
+// Ronan's render-time arithmetic follows the instance's render mode: PC64+chop
+// (the xr paths) for werkkzeug1, PC24 nearest otherwise. Call whenever the era
+// or its renderFpu changes.
+static void synthSyncRonanRender(V2Synth *syn)
+{
+  ronanCBSetRenderMode(&syn->ronan, syn->instance.xr64());
+}
+
 // Apply the side effects of a just-set era (the inst.era field is already
 // updated). Shared by synthSetSourceVersion and synthSetEra. Call after
 // synthInit (which sets the modern 128-sample frame); we recompute the
@@ -5854,6 +5864,7 @@ static void synthApplyEra(V2Synth *syn)
   V2Instance &inst = syn->instance;
   inst.applyHostFpuConsts(); // era (hostFpu = DEFAULT here) -> default constants
   ronanCBSetLightReset(&syn->ronan, !inst.old(DELTA_RONAN_MEMSET_RESET));
+  synthSyncRonanRender(syn);
   // ROOT delta: the year-2000 synth ran the control
   // rate at a 256-sample frame (driver resets the frame counter to 0x100), vs
   // 128 in 2004. This single change is the root of the envelope decay/release
@@ -5892,11 +5903,13 @@ void __stdcall synthSetHostFpu(void *pthis, int mode)
 // Render-time x87 CW mode (Era::renderFpu, RenderFpu as int). Call after
 // synthSetEra/SetSourceVersion (which reset it). It only records the mode;
 // synthRender/synthProcessMIDI read it per call (RenderFpuScope). No init
-// constant depends on it (the host-CW constants follow Era::hostFpu).
+// constant depends on it (the host-CW constants follow Era::hostFpu). Ronan's
+// render-time mode follows it (ronanCBSetRenderMode).
 void __stdcall synthSetRenderFpu(void *pthis, int mode)
 {
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.era.renderFpu = (RenderFpu)mode;
+  synthSyncRonanRender(syn);
 }
 
 // Ronan build code shape (Era::ronanShape); call after synthSetEra. Also carries

@@ -27,6 +27,11 @@
 // (rms 0.0090 = the music-bed eps floor). V2_RONAN defaults to 1 (speech songs
 // route ch15 through the vocal tract; with it OFF that channel leaks raw noise);
 // build a speech-silent variant with -DV2_RONAN=0.
+//
+// Render arithmetic is a per-instance mode (ronanCBSetRenderMode): PC24 nearest
+// (N24) everywhere except eras::werkkzeug1 (ino, muddle), whose render CW is
+// PC64+chop: there the Xr policy runs the render-time code on x87 register values
+// (docs/ACCURACY.md#render-time-chop), bit-exact vs the Werkkzeug1 player.
 
 #include "v2redux.h" // V2_RONAN
 
@@ -177,7 +182,8 @@ using namespace v2redux;
 	//   Pow(a,b)   a^b (the phoneme-transition curve); a==0 -> 0
 	//   Ftoi(v)    float -> int conversion (fistp: round or chop)
 	//   RankFar(d) the |rank difference| > 8 test selecting the second target
-	// N24/D24/N53 work on double and share the DblOps defaults.
+	// N24/D24/N53 work on double and share the DblOps defaults; Xr works on the
+	// x87 register type (vm::xr).
 	// Shape is the code shape of the Ronan BUILD, independent of the policy:
 	//   lerpReg  the frequency lerp stays in the register into the pitch fmul
 	//            (else it is stored to a float first)
@@ -187,6 +193,11 @@ using namespace v2redux;
 	// (literals: no run-time divide under RZ)
 	struct ShReg { static const bool lerpReg=true,  setReg=true;  static double Inv6() { return 0.1666666716337204; } };
 	struct ShSto { static const bool lerpReg=false, setReg=false; static double Inv6() { return 0.16666666666666666; } };
+	// the Werkkzeug1 build (ino, muddle; used with the Xr policy): the frequency
+	// lerp is stored as a float before the pitch fmul (SetFrame @0x1005760),
+	// ResDef::set keeps b2 / rr in registers (@0x10056bf), db2lin multiplies by
+	// the float 1/6.
+	struct ShXr  { static const bool lerpReg=false, setReg=true;  static double Inv6() { return 0.1666666716337204; } };
 
 	static const double kLog2e = 1.4426950408889634074;
 
@@ -225,6 +236,29 @@ using namespace v2redux;
 	struct N53 : DblOps<N53> { static double R(double v) { return v; }
 	             static sF32 St(double v) { return (sF32)v; }
 	             static double Pi() { return 3.14159265358979323846; } };
+	// PC64+chop (RENDERFPU_PC64_CHOP, the Werkkzeug1 render CW, docs/ACCURACY.md
+	// #render-time-chop): the asm keeps 64-bit register values between m32 stores
+	// and truncates (fistp, every op). The helpers are the real x87 instructions
+	// where V2_XR_EXACT, so the arithmetic is the binary's own.
+	struct Xr {
+		typedef vm::xr T;
+		static T R(T v) { return v; }               // every op already runs at xr width
+		static sF32 St(T v) { return (sF32)v; }     // fstp dword: a chop under RZ
+		static T D(T v) { return (T)(double)v; }    // fstp qword; fld qword
+		static T Pi() { return vm::xrPi(); }
+		static T Log2e() { return vm::xrL2e(); }
+		static T Cos(T v) { return vm::xrFcos(v); }
+		// the 2^x tail (fld1/fprem/f2xm1/faddp/fscale) at 64 bits; db2lin's pow(2,.)
+		// @0x100278b (fyl2x with x=2 gives y exactly) and the exp @0x1002766
+		static T Pow2(T v) { return vm::xrPow2(v); }
+		// exp() @0x1002766 returns a float-rounded r (fstp/fld dword)
+		static T Exp(T v) { return (T)(sF32)vm::xrPow2(v); }
+		// pow @0x100278b: fyl2x feeding the pow2 tail; base==0 -> 0 (ftst/je)
+		static T Pow(T a, T b) { return a==(T)0 ? a : vm::xrPow2(vm::xrFyl2x(b,a)); }
+		// fistp under chop: truncation
+		static sInt Ftoi(T v) { return vm::xrFistp(v); }
+		static bool RankFar(T d) { sS32 r=vm::xrFistp(d); return (r<0?-r:r)>8; }
+	};
 
 	// filter type 1: 2-pole resonator (coefficient set needs the per-instance
 	// samplerate constants -- passed in, the original read file-scope `g`).
@@ -299,10 +333,12 @@ using namespace v2redux;
 	};
 
 	// the arithmetic of the render-time code (tick, CC4 reset, process): the
-	// policy it runs under. Only the PC24-nearest policy exists so far; a mode
-	// with its own policy (+ shape) is one more value here and one more case in
+	// policy it runs under (set per instance by ronanCBSetRenderMode). A mode with
+	// its own policy (+ shape) is one more value here and one more case in
 	// syWRonan::tick/framesOffRender/process.
-	enum RonanRender { RONAN_RENDER_N24 = 0 };
+	//   RONAN_RENDER_N24  PC24 nearest (every era but werkkzeug1)
+	//   RONAN_RENDER_XR   PC64 + chop (eras::werkkzeug1): the Xr policy, ShXr shape
+	enum RonanRender { RONAN_RENDER_N24 = 0, RONAN_RENDER_XR = 1 };
 
 	struct syWRonan : syVRonan
 	{
@@ -549,14 +585,16 @@ using namespace v2redux;
 		// the render-time "off" frames (the memset CC4 reset) at the current pitch
 		void framesOffRender()
 		{
-			if (shape==RONAN_SHAPE_12DOLLS) framesOff<N24,ShSto>(); else framesOff<N24,ShReg>();
+			if (rendermode==RONAN_RENDER_XR) framesOff<Xr,ShXr>();
+			else if (shape==RONAN_SHAPE_12DOLLS) framesOff<N24,ShSto>(); else framesOff<N24,ShReg>();
 		}
 
 		// the render-time dispatch point: a new x87 mode (RonanRender) adds one
 		// case here, in framesOffRender and in process
 		void tick()
 		{
-			if (shape==RONAN_SHAPE_12DOLLS) tickFrame<N24,ShSto>(); else tickFrame<N24,ShReg>();
+			if (rendermode==RONAN_RENDER_XR) tickFrame<Xr,ShXr>();
+			else if (shape==RONAN_SHAPE_12DOLLS) tickFrame<N24,ShSto>(); else tickFrame<N24,ShReg>();
 		}
 
 		// the vocal tract over len samples (mono in buf[2*i], written to both
@@ -622,7 +660,8 @@ using namespace v2redux;
 
 		void process(sF32 *buf, sU32 len)
 		{
-			processP<N24>(buf,len);
+			if (rendermode==RONAN_RENDER_XR) processP<Xr>(buf,len);
+			else processP<N24>(buf,len);
 		}
 
 		// full=true: the init reset and the memset builds' CC4 text-select (see
@@ -690,6 +729,14 @@ extern "C" void __stdcall ronanCBSetShape(syWRonan *wsptr,sInt shape)
 {
 	wsptr->shape=shape;
 	wsptr->initHost();
+}
+
+// the arithmetic of the render-time code (tick, CC4 reset, process): nonzero =
+// PC64+chop (Xr policy, eras::werkkzeug1 at xr64() time), 0 = PC24 nearest.
+// Pure per-instance flag; the init-time code is unaffected.
+extern "C" void __stdcall ronanCBSetRenderMode(syWRonan *wsptr,sInt xr)
+{
+	wsptr->rendermode=xr?RONAN_RENDER_XR:RONAN_RENDER_N24;
 }
 
 // CC4 text-select reset flavor: nonzero = the light reset (DELTA_RONAN_MEMSET_RESET
