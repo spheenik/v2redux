@@ -29,18 +29,29 @@ static std::vector<float> render(const std::vector<uint8_t> &song, bool useSeed,
   return out;
 }
 
+static int check(const char *f, uint32_t frames)
+{
+  std::vector<uint8_t> song = slurp(f);
+  std::vector<float> def = render(song, false, 0, frames);
+  std::vector<float> z = render(song, true, 0, frames);
+  std::vector<float> s1 = render(song, true, 12345, frames);
+  std::vector<float> s1b = render(song, true, 12345, frames);
+  if (def != z) { printf("FAIL %s: setSeed(0) != default\n", f); return 1; }
+  if (s1 != s1b) { printf("FAIL %s: same seed not reproducible\n", f); return 1; }
+  if (s1 == def) { printf("FAIL %s: setSeed(12345) did not change the output\n", f); return 1; }
+  printf("ok %s\n", f);
+  return 0;
+}
+
+// usage: seedcheck <seconds> <song>...   Each song must make the seed audible.
+// fr019 uses an S&H LFO within 20 s; flybye has no S&H LFO but an audible noise
+// oscillator without keysync (its seed is not re-applied by any note-on re-init).
 int main(int argc, char **argv)
 {
-  const char *f = argc > 1 ? argv[1] : "corpus/embedded/fr019.v2m"; // S&H LFO used within 20 s
-  const uint32_t FRAMES = 44100 * (argc > 2 ? atoi(argv[2]) : 20);
-  std::vector<uint8_t> song = slurp(f);
-  std::vector<float> def = render(song, false, 0, FRAMES);
-  std::vector<float> z = render(song, true, 0, FRAMES);
-  std::vector<float> s1 = render(song, true, 12345, FRAMES);
-  std::vector<float> s1b = render(song, true, 12345, FRAMES);
-  if (def != z) { printf("FAIL: setSeed(0) != default\n"); return 1; }
-  if (s1 != s1b) { printf("FAIL: same seed not reproducible\n"); return 1; }
-  if (s1 == def) { printf("FAIL: setSeed(12345) did not change the output\n"); return 1; }
-  printf("seedcheck OK\n");
-  return 0;
+  if (argc < 3) { fprintf(stderr, "usage: seedcheck <seconds> <song>...\n"); return 2; }
+  uint32_t frames = 44100 * (uint32_t)atoi(argv[1]);
+  int bad = 0;
+  for (int i = 2; i < argc; i++) bad |= check(argv[i], frames);
+  if (!bad) printf("seedcheck OK\n");
+  return bad;
 }

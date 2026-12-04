@@ -122,7 +122,8 @@ if(V2_BUILD_TESTS)
       ${V2M_DIR}/pzero_new.v2m ${V2M_DIR}/v2_zeitmaschine_new.v2m)
   endif()
   if(TARGET seedcheck)
-    add_test(NAME seedcheck COMMAND seedcheck ${V2M_DIR}/embedded/fr019.v2m)
+    add_test(NAME seedcheck COMMAND seedcheck 30
+      ${V2M_DIR}/embedded/fr019.v2m ${V2M_DIR}/embedded/flybye.v2m)
   endif()
   if(TARGET songend)
     add_test(NAME songend COMMAND songend

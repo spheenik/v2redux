@@ -1134,11 +1134,17 @@ struct V2Osc
 
   V2Instance *inst;   // V2 instance we belong to.
 
-  void init(V2Instance *instance, sInt idx)
+  // Noise seed of oscillator idx under the instance's era and user seed.
+  static sU32 seedFor(const V2Instance *instance, sInt idx)
   {
     static const sU32 seeds[] = { 0xdeadbeefu, 0xbaadf00du, 0xd3adc0deu };
     assert(idx < COUNTOF(seeds));
+    return seedMix(instance->userSeed,
+                   instance->old(DELTA_RDTSC_SEED) ? 0u : seeds[idx], idx);
+  }
 
+  void init(V2Instance *instance, sInt idx)
+  {
     cnt = 0;
     nf.init();
     // era <v1 (fr08): the 2000 syOscInit seeds nseed from rdtsc; the C1 ground
@@ -1149,8 +1155,7 @@ struct V2Osc
     // SEED source (DELTA_RDTSC_SEED, flips at v6) is independent of the LCG
     // CONSTANTS (DELTA_NOISE_LCG_MSVC): at v5 the LCG is modern but the seed is
     // still rdtsc (== 0 here). The fixed seeds[] table is a v6 addition.
-    nseed = seedMix(instance->userSeed,
-                    instance->old(DELTA_RDTSC_SEED) ? 0u : seeds[idx], idx);
+    nseed = seedFor(instance, idx);
     inst = instance;
   }
 
@@ -5917,11 +5922,16 @@ void __stdcall synthSetSeed(void *pthis, unsigned long long seed)
 {
   V2Synth *syn = (V2Synth *)pthis;
   syn->instance.userSeed = (sU64)seed;
-  // LFO S&H seeds are set at voice init (before this call), so re-seed them
-  // now; with seed 0 seedMix returns 0 = the init value, so this is a no-op.
+  // Osc noise and LFO S&H seeds are set at voice init (before this call), so
+  // re-seed them now (osc: exactly what init/keysync would produce). With
+  // seed 0 this restores the init values, so it is a no-op.
   for (sInt v=0; v < V2Synth::POLY; v++)
+  {
+    for (sInt o=0; o < syVV2::NOSC; o++)
+      syn->voicesw[v].osc[o].nseed = V2Osc::seedFor(&syn->instance, o);
     for (sInt l=0; l < syVV2::NLFO; l++)
       syn->voicesw[v].lfo[l].nseed = seedMix(syn->instance.userSeed, 0u, V2LFO::seedIdx(v, l));
+  }
 }
 
 void __stdcall synthSetChanMute(void *pthis, unsigned int muteMask)
