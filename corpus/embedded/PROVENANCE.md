@@ -26,6 +26,7 @@ version ([glossary](../../docs/ACCURACY.md#glossary)).
 | `kkrieger.v2m` | v5 | .kkrieger (beta) | `kkrieger-beta.zip` `0de0b9abafd7…` | `a497ccb3c4626d5b…` |  |
 | `12dolls.v2m` | v5 | 12 dolls for a december moon (Breakpoint 2005) | `dlz-dlls.zip` `6da61485f596…` | `792a4e7549dc6f0f…` | Dalezy / Scoopex & Triad (UPX exec-music, Win32 default CW `0x027f`) |
 | `pzero_fr044.v2m` | v5 | fr-044 patient zero (Simulaatio 2005, music Melwyn + LB) | `fr-044_patient_zero.zip` `96f23211cd19…` | `dbf9f5bc39b85fc2…` | kkrunchy_k7, image base 0x7d0000; `era unpack` + `era carve --extract 0`; `kkrieger2004` + PC24 nearest |
+| `debris_fr041.v2m` | v6 | fr-041 debris (Breakpoint 2007, soundtrack ronny, synth kb) | `fr-041_debris.zip` `7cb0ffda6588…` | `33cc9ef1ad41…` | kkrunchy_k7, image base 0x790000 (unpack ~100 s); byte-identical to fr_public `werkkzeug3/data/debris/debris_ost.v2m`; `release2004` + `DELTA_RDTSC_SEED` old + PC24 nearest (hash DB) |
 
 `../pzero_new.v2m` and `../v2_zeitmaschine_new.v2m` are format v6 songs, the
 version the public `synth.asm` implements (`release2004` era). They are not

@@ -39,14 +39,14 @@ inline constexpr Era kWerkkzeug3NoRonan =
 
 inline constexpr Era kBrullwurfel = eras::brullwurfel.withHostFpu(HOSTFPU_PC53_CHOP);
 
-// Verified sha256_nospeech exception table (32 entries):
+// Verified sha256_nospeech exception table (33 entries):
 //   -  5 early pre-2004 format-v5 Farbrausch songs using eras::candytron
 //        (josie final also carries its traced host x87 mode; fr-024/fr-029 PC53 chop)
 //   - 10 songs of the fr-028 brullwurfel musicdisk (eras::brullwurfel + PC53 chop;
 //        ch15 Ronan routing off; b1 adds the disk's own ch15 speech routine)
-//   - 11 traced corpus demo songs carrying their host x87 mode: fr-022 final
+//   - 12 traced corpus demo songs carrying their host x87 mode: fr-022 final
 //        and fr-027 (eras::fr022), fr08, flybye, fr014, fr-022 party, farbomat,
-//        fr019, kkrieger, 12dolls, fr-044
+//        fr019, kkrieger, 12dolls, fr-044, fr-041 debris
 //   -  1 Werkkzeug1 song (ino, eras::werkkzeug1)
 //   -  5 format-v6 hybrid songs using eras::werkkzeug3 (2 without Ronan)
 inline constexpr EraException kEraExceptions[] = {
@@ -140,6 +140,14 @@ inline constexpr EraException kEraExceptions[] = {
   // its own engine incl. the NaN tail (ch11 channel comp, from 228.3 s).
   { "8486df7dd11aeb7fb449203b423e8599239e16db09cdaa93add482a1b4ea122f",
     eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_NEAREST), "fr-044 patient zero" },
+  // fr-041 debris (farbrausch, Breakpoint 2007; kkrunchy_k7, image base 0x790000):
+  // the v6 release2004 synth with the old rdtsc seeding (render 0x807ad4,
+  // ProcessMIDI 0x807ecb, SetGlobals 0x808196, pool 64). The host runs `fldcw`
+  // 0x103f (PC24 nearest) at 0x839dbf before the main-tune Start at 0x839eb4.
+  // Bit-exact vs its own engine over 420 s (fidelity/sweep.py).
+  { "b8deaba64a37aafd4ffd96b292410c1bee47ce83c527e1048e3083380b03abbe",
+    eras::release2004.with(DELTA_RDTSC_SEED, Era::Old).withHostFpu(HOSTFPU_PC24_NEAREST),
+    "fr-041 debris" },
 
   // --- Werkkzeug1 v1200 player (no voice Note mod source) ------------------
   // Quite - ino (DiHALT 2010, pouet 55300): D3D9 CreateDevice without

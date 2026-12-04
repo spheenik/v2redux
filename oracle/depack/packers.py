@@ -168,7 +168,7 @@ def flatten_pe(data):
     return bytes(out)
 
 
-def _emulate_stub_imports(data, pe, flat_load=False, timeout_s=60):
+def _emulate_stub_imports(data, pe, flat_load=False, timeout_s=300):
     """Run a self-decompressing stub (kkrunchy_k7 / UPX) under Unicorn with
     PE Import Directory stubs so post-import un-filtering (DisUnFilter) runs.
 

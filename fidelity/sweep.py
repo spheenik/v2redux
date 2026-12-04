@@ -120,6 +120,16 @@ SONGS = [
          v2m="pzero_fr044.v2m", era="kkrieger2004+hostfpu=nearest", corr=0.9999, maxd=0, minsecs=300,
          note="bit-exact; kkrieger2004 + PC24_NEAREST (0x007f), NaN tail -> 0",
          optional=True, skipmsg="fidelity/images/fr044.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
+    # fr-041 debris (Breakpoint 2007; kkrunchy_k7, base 0x790000): the v6 release2004
+    # synth with the old rdtsc seeding (hash DB: release2004 + DELTA_RDTSC_SEED old +
+    # PC24_NEAREST), host `fldcw` 0x103f @0x839dbf before the main-tune Start. The
+    # song is 429.4 s (+2 s tail); minsecs covers all of it. Covers the Moog filter
+    # (lo/hi), AuxA osc and aux A send/receive; Aux B is not exercised by any real
+    # song. Image from fr-041_debris.zip via oracle/images.sh (the unpack takes ~100 s).
+    dict(name="fr041",     img="fr041.bin",     hostcw="0x103f",
+         v2m="debris_fr041.v2m", era="auto",    corr=0.9999, maxd=0, minsecs=435,
+         note="bit-exact; release2004 + RDTSC_SEED old + PC24_NEAREST (fldcw 0x103f @0x839dbf)",
+         optional=True, skipmsg="fidelity/images/fr041.bin not present; run oracle/images.sh (zip: oracle/SOURCES.md)"),
 ]
 
 

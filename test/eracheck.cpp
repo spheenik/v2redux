@@ -45,8 +45,8 @@ static float *renderFrames(Player &pl, uint32_t frames)
 
 int main(int argc, char **argv)
 {
-  if (argc != 12) {
-    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m> <fr024.v2m> <fr029.v2m> <fr044.v2m>\n", argv[0]);
+  if (argc != 13) {
+    printf("usage: %s <candytron.v2m> <kkrieger.v2m> <pzero_new.v2m> <12dolls.v2m> <fr027.v2m> <fr022_final.v2m> <fr022_party.v2m> <farbomat.v2m> <fr024.v2m> <fr029.v2m> <fr044.v2m> <debris_fr041.v2m>\n", argv[0]);
     return 2;
   }
 
@@ -546,6 +546,18 @@ int main(int argc, char **argv)
     CHECK(p44.open(a44, cLen, Era::Auto()) == Result::OK, "fr044 Auto open failed");
     CHECK(p44.era() == eras::kkrieger2004.withHostFpu(HOSTFPU_PC24_NEAREST), "fr044 not kkrieger2004 + PC24_NEAREST");
     free(a44);
+
+    // fr-041 debris (Breakpoint 2007): v6 release2004 engine with the old rdtsc
+    // seeding, host CW 0x103f (PC24 nearest).
+    size_t dLen = 0;
+    unsigned char *a41 = loadFile(argv[12], dLen);
+    if (!a41) return 2;
+    Player p41;
+    CHECK(p41.open(a41, dLen, Era::Auto()) == Result::OK, "fr041 Auto open failed");
+    CHECK(p41.era() == eras::release2004.with(DELTA_RDTSC_SEED, Era::Old)
+                           .withHostFpu(HOSTFPU_PC24_NEAREST),
+          "fr041 not release2004 + RDTSC_SEED old + PC24_NEAREST");
+    free(a41);
   }
 #endif
 

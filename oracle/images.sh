@@ -9,8 +9,8 @@
 # Zip provenance + sha256: oracle/SOURCES.md. The zips and images are third-party
 # code and are never committed. Every produced image is md5-checked against the
 # value the oracles were validated with; a mismatch aborts. brullwurfel
-# (fr-028.zip), 12dolls (dlz-dlls.zip), ino (quite_ino_afterparty.zip) and fr-044
-# (fr-044_patient_zero.zip) are
+# (fr-028.zip), 12dolls (dlz-dlls.zip), ino (quite_ino_afterparty.zip), fr-044
+# (fr-044_patient_zero.zip) and fr-041 (fr-041_debris.zip) are
 # produced last and are optional (as are fr-022 final, fr-027, fr-022 party and farbomat).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -109,6 +109,27 @@ if [ -f "$ZIPDIR/fr-044_patient_zero.zip" ]; then
     echo "ok  fr044.v2m (carved)  $got"
 else
     echo "images.sh: WARNING: $ZIPDIR/fr-044_patient_zero.zip missing, skipping fr044.bin (optional; see oracle/SOURCES.md)" >&2
+fi
+
+# optional: fr-041 debris (fr-041_debris.zip; kkrunchy_k7, image base 0x790000; the
+# `era unpack` stub run takes ~100 s). The carved song must be corpus/embedded/debris_fr041.v2m.
+if [ -f "$ZIPDIR/fr-041_debris.zip" ]; then
+    mkdir -p "$TMP/fr041"
+    unzip -oq "$ZIPDIR/fr-041_debris.zip" fr-041_debris.exe -d "$TMP/fr041"
+    got=$(md5sum "$TMP/fr041/fr-041_debris.exe" | cut -d' ' -f1)
+    if [ "$got" != ddb0c88e087f0f55d506a1ecccac8df2 ]; then
+        echo "images.sh: MD5 MISMATCH for fr-041_debris.exe: got $got" >&2; exit 1
+    fi
+    python3 -I "$HERE/depack/era" unpack "$TMP/fr041/fr-041_debris.exe" "$OUT/fr041.bin" || true   # stub-stop exit is normal; md5 below decides
+    check fr041 8ee21ddce5f728af476bd66f2c759525
+    python3 -I "$HERE/depack/era" carve "$OUT/fr041.bin" --extract 0 --out "$TMP/fr041.v2m" >/dev/null
+    got=$(md5sum "$TMP/fr041.v2m" | cut -d' ' -f1)
+    if [ "$got" != 71be21aa3a98eee8de733d3661dfa559 ]; then
+        echo "images.sh: MD5 MISMATCH for carved fr041.v2m: got $got" >&2; exit 1
+    fi
+    echo "ok  fr041.v2m (carved)  $got"
+else
+    echo "images.sh: WARNING: $ZIPDIR/fr-041_debris.zip missing, skipping fr041.bin (optional; see oracle/SOURCES.md)" >&2
 fi
 
 # optional: the early-v5 old-core demos fr-022 final (fr-022_final.zip) and
