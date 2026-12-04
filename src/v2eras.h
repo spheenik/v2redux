@@ -446,12 +446,18 @@ static_assert(DELTA_COUNT <= 64, "Era override masks are 64-bit");
 //                           matches EXCEPT (a) the global reverb e = sqr(64/
 //                           (rt+1)), which is then computed as if
 //                           DELTA_RVB_E_FULLPREC were New (global reverb only),
-//                           and (b) the boost-EQ sin constant (fsincos at this
-//                           CW gives 0x3caf0f9f; the port's v2_fsin ...9e;
-//                           44100 Hz only; v5-family code only -- the v6
-//                           release2004 build, fr-041 debris at CW 0x103f, is
-//                           exact without it). (b) was traced from kkrieger.bin /
-//                           ino.bin run at CW 0x007f; neither fr08 (no boost
+//                           and (b) the boost-EQ sin constant: calcNewSampleRate
+//                           multiplies (1/sr)*150*2pi in the 150-first builds
+//                           (kkrieger 0x808220, fr-044, ino, candytron,
+//                           brullwurfel, fr-024, fr-029), which under PC24 gives
+//                           fsincos arg 0x3caf1308 / sin 0x3caf0f9f; the port's
+//                           2pi-first order (as fr-041 0x805af4, 12dolls and the
+//                           public synth.asm) gives ...1307 / ...9e. 44100 Hz
+//                           only. old(DELTA_NO_DCOFFSET) is a proxy for 150-first,
+//                           right for every DB entry today; 12dolls (v5
+//                           kkrieger2004 build, 2pi-first) is the known exception,
+//                           harmless since its host is PC53_NEAREST. Traced from
+//                           kkrieger.bin / ino.bin run at CW 0x007f; neither fr08 (no boost
 //                           channel: V2Boost::set never called) nor fr019
 //                           (boost 24/30/39/51/84/96/99, bit-identical output
 //                           with or without it) discriminates it.

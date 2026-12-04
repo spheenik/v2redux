@@ -305,7 +305,7 @@ def main():
                     s["name"], la, lb, need))
                 ok = False
             fails += not ok
-            if ok:                  # up to ~235 MB each at --secs 700
+            if ok:                  # up to ~529 MB each (b11, 1500 s)
                 for f in (of, pf):
                     os.remove(f)
             else:                   # keep the evidence of a failure

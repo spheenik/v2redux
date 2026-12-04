@@ -144,7 +144,8 @@ inline constexpr EraException kEraExceptions[] = {
   // the v6 release2004 synth with the old rdtsc seeding (render 0x807ad4,
   // ProcessMIDI 0x807ecb, SetGlobals 0x808196, pool 64). The host runs `fldcw`
   // 0x103f (PC24 nearest) at 0x839dbf before the main-tune Start at 0x839eb4.
-  // Bit-exact vs its own engine over 420 s (fidelity/sweep.py).
+  // Bit-exact vs its own engine over the whole song (429.4 s) plus its tail
+  // (fidelity/sweep.py renders >= 435 s).
   { "b8deaba64a37aafd4ffd96b292410c1bee47ce83c527e1048e3083380b03abbe",
     eras::release2004.with(DELTA_RDTSC_SEED, Era::Old).withHostFpu(HOSTFPU_PC24_NEAREST),
     "fr-041 debris" },

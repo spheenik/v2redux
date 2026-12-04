@@ -32,7 +32,7 @@ defined in the [glossary](docs/ACCURACY.md#glossary).
 | v5 | *candytron*, *.kkrieger* beta, fr-022 (final), fr-024, fr-027, fr-029, *brullwurfel*, 12dolls, fr-044, *ino* |
 | v6 | the 2004 public release; fr-041 debris; Werkkzeug3 hybrids (fr-048, fr-052, ...) |
 
-Fifteen songs (fr08, flybye, fr014, fr019, fr-022 final and party, fr-027, farbomat, candytron, kkrieger, ino, 12dolls, fr-044, fr-041 debris, brullwurfel b11) are
+Nineteen sweep entries (fr08, flybye, fr014, fr019, candytron, kkrieger, ino, fr-022 final and party, fr-027, farbomat, fr-024, fr-029, brullwurfel b0, b1 and b11, 12dolls, fr-044, fr-041 debris) are
 checked sample for sample against the demo's own synth, rendered offline. All
 match bit for bit over the whole song; fr019, fr-022 final and fr-027 additionally
 differ in a post-song tail (from 392 s, 345 s and 438 s) where the signal is

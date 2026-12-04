@@ -1071,11 +1071,17 @@ struct V2Instance
       SRfcBoostSin = bits2float(hostfpu::kPc53ChopLinBoostSin);
       SRfcBoostCos = bits2float(hostfpu::kPc53ChopLinBoostCos);
     }
-    // x87 fsincos at CW 0x007f (PC24 nearest) yields boost sin 0x3caf0f9f; the
-    // port's v2_fsin gives ...9e (1 ulp). Traced from kkrieger.bin 0x8081e9 and
-    // ino.bin 0x1006b21 run at CW 0x007f. Domain: v5-family code only (no 2^-18
-    // dcoffset). The v6 release2004 build (fr-041 debris, CW 0x103f) computes
-    // 0x3caf0f9e itself and is exact with the plain constant.
+    // Multiply order in calcNewSampleRate under PC24 decides the boost sin.
+    // (1/sr)*150*2pi gives fsincos arg 0x3caf1308 -> sin 0x3caf0f9f; the port's
+    // (1/sr)*2pi*150 gives arg 0x3caf1307 -> sin 0x3caf0f9e (in double both are
+    // ...9e). 150-first builds: kkrieger (0x808220, 150 @0x808120 then 2pi),
+    // fr-044, ino, candytron, brullwurfel, fr-024, fr-029. 2pi-first builds:
+    // fr-041 (0x805af4), 12dolls, public synth.asm:335-336 and computeSRConsts;
+    // those match the plain constant. v0-v4, fr-022 and fr-027 builds have no
+    // fsincos at this spot (not traced). old(DELTA_NO_DCOFFSET) is only a proxy
+    // for "150-first", right for every hash-DB entry today. Known exception:
+    // 12dolls (a v5 kkrieger2004 build, release order) -- harmless, its host is
+    // PC53_NEAREST, so the HOSTFPU_PC24_NEAREST gate never fires for it.
     if (SRsamplerate == 44100 && era.hostFpu == HOSTFPU_PC24_NEAREST &&
         old(DELTA_NO_DCOFFSET))
       SRfcBoostSin = bits2float(0x3caf0f9fu);
